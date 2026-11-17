@@ -6,6 +6,8 @@
   "license": "MIT",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "start:crypt-files": "node dist/crypt-files-stdio.js",
+    "start:mailer-export": "node dist/mailer-export-stdio.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
