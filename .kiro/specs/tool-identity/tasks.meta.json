@@ -152,6 +152,11 @@
         "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1794917808273
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794918148501
       }
     ],
     "5.1 Build the in-process demo servers and tool tests": [
@@ -159,6 +164,16 @@
         "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1794917287687
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794918158871
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794918264490
       }
     ],
     "5.2 Add both changeling modes and their tests": [
@@ -166,6 +181,16 @@
         "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1794917287710
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794918274111
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794918422747
       }
     ],
     "5.3 Add the stdio entry files and the build": [
@@ -173,6 +198,16 @@
         "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1794917287736
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794918429659
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794918506568
       }
     ],
     "5.5 Final checkpoint: verify, commit, and push": [
@@ -180,6 +215,11 @@
         "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1794917287784
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794918513889
       }
     ],
     "1. Workspace scaffolding": [
@@ -201,6 +241,13 @@
         "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1794917796391
+      }
+    ],
+    "4. CLI and first checkpoint": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794918148543
       }
     ]
   }
