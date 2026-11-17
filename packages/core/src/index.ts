@@ -1,3 +1,15 @@
+export { canonicalize, CanonicalizeError } from './canonicalize.js';
+export type { Json } from './canonicalize.js';
+export { fingerprintTool, diffTools, FINGERPRINT_FIELDS } from './fingerprint.js';
+export type { Fingerprint, FingerprintField, FieldChange, ToolDefinition } from './fingerprint.js';
+export { serverIdentity } from './server-identity.js';
+export type {
+  FileDigest,
+  ServerSpec,
+  IdentityReason,
+  ServerIdentityResult,
+} from './server-identity.js';
+
 /** Result of a gateway check. The UI calls a DENY "UnInvited". */
 export type Verdict = 'ALLOW' | 'DENY';
 
