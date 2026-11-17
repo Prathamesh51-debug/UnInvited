@@ -1,0 +1,207 @@
+{
+  "pbtResults": {
+    "2.3 Write the property tests P2 and Property 1": {
+      "status": "passed",
+      "lastRunTimestamp": 1794917724435
+    }
+  },
+  "executionHistory": {
+    "1.1 Create the manifests and configs for the two new packages (no install)": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287389
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917293963
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917365291
+      }
+    ],
+    "1.2 Install and check the SDK typings": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287456
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917372660
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917439803
+      }
+    ],
+    "2.1 Implement `canonicalize` with RFC 8785 vector tests": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287486
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917448607
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917547485
+      }
+    ],
+    "2.2 Implement `fingerprintTool`, `diffTools`, and their types": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287528
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917555601
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917643640
+      }
+    ],
+    "2.3 Write the property tests P2 and Property 1": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287552
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917655572
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917795342
+      }
+    ],
+    "3.1 Implement `serverIdentity` in core with tests": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287577
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917656201
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917796347
+      }
+    ],
+    "3.2 Implement `hashServerFiles` in gateway": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287602
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917555871
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917643956
+      }
+    ],
+    "4.1 Implement `uninvited fingerprint` in gateway": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287644
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917656275
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917796600
+      }
+    ],
+    "4.2 Checkpoint: verify and commit core, gateway, and scaffolding": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287666
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917808273
+      }
+    ],
+    "5.1 Build the in-process demo servers and tool tests": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287687
+      }
+    ],
+    "5.2 Add both changeling modes and their tests": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287710
+      }
+    ],
+    "5.3 Add the stdio entry files and the build": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287736
+      }
+    ],
+    "5.5 Final checkpoint: verify, commit, and push": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917287784
+      }
+    ],
+    "1. Workspace scaffolding": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917439839
+      }
+    ],
+    "2. Tool fingerprint in core": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917795388
+      }
+    ],
+    "3. Server identity": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794917796391
+      }
+    ]
+  }
+}
