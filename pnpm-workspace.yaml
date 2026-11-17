@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+  - apps/*
+  - spikes
+
+# One version per shared dev tool. Exact versions are re-checked with npm view at implementation time.
+catalog:
+  typescript: 7.0.2
+  vitest: 5.1.0
+  fast-check: 4.10.2
+  '@types/node': 24.19.2
