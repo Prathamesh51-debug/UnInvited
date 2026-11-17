@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "kiro-journal",
+      "description": "Before each spec task starts, ask the agent doing the task to write one journal entry file when it finishes.",
+      "trigger": "PreTaskExec",
+      "action": {
+        "type": "agent",
+        "prompt": "Journal step for this spec task. Do the task as usual. When you have finished it, create one new file in docs/kiro-journal/ named YYYY-MM-DD-<spec name>-<task id>.md with today's date, for example 2026-11-17-project-foundation-8.6.md. If that name is taken, add -2, -3, and so on. Do not edit docs/kiro-journal.md or any existing file in docs/kiro-journal/.\n\nFormat:\n## YYYY-MM-DD: <spec name> task <task id> <task title>\n- Kiro features: one line for each Kiro feature that helped in this task (specs, steering, hooks, MCP, property-based testing, powers) and how it helped.\n- PBT catches: each bug a property-based test caught, with the property name and the shrunk counterexample, or \"none\".\n- Notes: at most one optional line. If the task failed or stopped early, say so here.\n\nRules: never write secrets, tokens, keys, or API keys into the journal. Keep the entry under 12 lines."
+      },
+      "enabled": true
+    }
+  ]
+}

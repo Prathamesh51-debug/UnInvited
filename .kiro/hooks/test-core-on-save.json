@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "test-core-on-save",
+      "description": "Run the @uninvited/core tests when the agent saves a .ts file under packages/core.",
+      "trigger": "PostFileSave",
+      "matcher": "packages[\\\\/]core[\\\\/].*\\.ts$",
+      "action": { "type": "command", "command": "node scripts/hooks/run-core-tests.mjs" },
+      "timeout": 120,
+      "enabled": true
+    }
+  ]
+}
