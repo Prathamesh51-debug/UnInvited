@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7      # latest major as of 2026-11-17 (release v7.0.1)
+      # Runs before setup-node, whose "cache: pnpm" needs pnpm on the PATH.
+      # No "version" input: the action reads packageManager from package.json.
+      - uses: pnpm/action-setup@v6     # latest major as of 2026-11-17 (release v6.1.1)
+      - uses: actions/setup-node@v7    # latest major as of 2026-11-17 (release v7.1.0)
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r typecheck
+      - run: pnpm test
+        env:
+          FC_NUM_RUNS: "200"
