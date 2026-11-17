@@ -25,18 +25,19 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 
 | Package | Version | Kind | Used by |
 |---|---|---|---|
-| `@types/node` | 24.19.2 | dev, catalog | `@uninvited/core`, `@uninvited/spikes` |
+| `@types/node` | 24.19.2 | dev, catalog | core, gateway, demo-servers, spikes (all `@uninvited/*`) |
 | `fast-check` | 4.10.2 | dev, catalog | `@uninvited/core`, `@uninvited/spikes` |
-| `typescript` | 7.0.2 | dev, catalog | `@uninvited/core`, `@uninvited/spikes` |
-| `vitest` | 5.1.0 | dev, catalog | `@uninvited/core`, `@uninvited/spikes` |
+| `typescript` | 7.0.2 | dev, catalog | core, gateway, demo-servers, spikes (all `@uninvited/*`) |
+| `vitest` | 5.1.0 | dev, catalog | core, gateway, demo-servers, spikes (all `@uninvited/*`) |
 | `@biscuit-auth/biscuit-wasm` | 0.6.0 | prod, exact | `@uninvited/spikes` |
-| `@modelcontextprotocol/server` | 2.4.0 | prod, exact | `@uninvited/spikes` |
-| `@modelcontextprotocol/client` | 2.4.0 | prod, exact | `@uninvited/spikes` |
-| `zod` | 4.6.7 | prod, exact | `@uninvited/spikes` |
+| `@modelcontextprotocol/server` | 2.4.0 | prod, exact | `@uninvited/spikes`, `@uninvited/demo-servers` |
+| `@modelcontextprotocol/client` | 2.4.0 | prod (spikes), dev (demo-servers), exact | `@uninvited/spikes`, `@uninvited/demo-servers` |
+| `zod` | 4.6.7 | prod, exact | `@uninvited/spikes`, `@uninvited/demo-servers` |
 | `vite` | 8.3.8 | dev, exact | `@uninvited/spikes` |
 | `vite-plugin-wasm` | 3.6.0 | dev, exact | `@uninvited/spikes` |
 
 - The root `package.json` has no dependencies.
+- `@uninvited/gateway` depends on `@uninvited/core` (`workspace:*`) only. `@uninvited/demo-servers` also uses `@uninvited/core` and `@uninvited/gateway` as workspace devDependencies. `fast-check` stays in core and spikes.
 - `vite` is a direct devDependency of spikes (Vite load check). Core does not depend on it.
 - TypeScript 7 is the native compiler. `tsc` runs a binary from an optional per-platform package (`@typescript/typescript-win32-x64` on this machine).
 - Spike dependencies (Biscuit, the MCP SDK, zod, vite, vite-plugin-wasm) go into `@uninvited/spikes` only, at exact versions.
@@ -55,14 +56,17 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 
 ## Repository layout
 
-Layout at the end of Day 1:
+Layout after the tool-identity spec:
 
 ```text
 .github/workflows/ci.yml   CI workflow
 .kiro/                     specs/, steering/ (four files), hooks/; always committed (hackathon rule)
 docs/                      kiro-journal.md (header and Day 1 summary); kiro-journal/ (one entry file per task)
 packages/core/             @uninvited/core: src/index.ts; test/ (setup/fast-check.ts, *.test.ts)
-apps/                      in the workspace globs; empty until the gateway and dashboard tasks
+packages/gateway/          @uninvited/gateway: hash-files (hashServerFiles) and the `uninvited fingerprint` CLI (src/cli.ts, bin/uninvited.mjs)
+packages/demo-servers/     @uninvited/demo-servers: crypt-files and mailer-export servers (src/), servers/ behavior modules
+                           (crypt-files, crypt-files-changeling), stdio entries (src/*-stdio.ts), test/
+apps/                      in the workspace globs; empty until the dashboard task
 scripts/hooks/             run-core-tests.mjs, the hook runner (Node built-ins only)
 spikes/                    @uninvited/spikes: private, throwaway; biscuit/, mcp/, vite-check/, EVIDENCE.md logs
 ```
