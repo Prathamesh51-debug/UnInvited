@@ -1,0 +1,200 @@
+---
+inclusion: always
+---
+# UnInvited: tech
+
+Stack, commands, and conventions for every package. Product terms are in `product.md`, security rules in `security-invariants.md`, and test conventions in `testing.md` (loaded for `*.test.ts` files).
+
+## Stack
+
+- TypeScript 7 (strict, ES2022, NodeNext), Node 24, pnpm 10.34.9 through Corepack, Vitest 5 with fast-check 4, GitHub Actions.
+- Development runs on Windows with PowerShell 7 in the repo root `d:\Kiroween`. CI runs on `ubuntu-latest`.
+- Tool check on 2026-11-17, run in `d:\Kiroween` with `$env:COREPACK_ENABLE_DOWNLOAD_PROMPT = '0'`:
+
+| Command | Output |
+|---|---|
+| `node --version` | `v24.11.1` |
+| `git --version` | `git version 2.52.0.windows.1` |
+| `pnpm --version` | `10.34.9` |
+
+- `corepack --version` prints `0.34.2`. Its pnpm shims (`pnpm.CMD`, `pnpm.ps1`) live in the user-level npm folder `$env:APPDATA\npm`, which is on PATH. DR-0 explains the pin.
+
+## Packages and versions
+
+Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.yaml`. Shared dev tools come from the `catalog` in `pnpm-workspace.yaml`, and packages reference them as `"catalog:"`.
+
+| Package | Version | Kind | Used by |
+|---|---|---|---|
+| `@types/node` | 24.19.2 | dev, catalog | `@uninvited/core`, `@uninvited/spikes` |
+| `fast-check` | 4.10.2 | dev, catalog | `@uninvited/core`, `@uninvited/spikes` |
+| `typescript` | 7.0.2 | dev, catalog | `@uninvited/core`, `@uninvited/spikes` |
+| `vitest` | 5.1.0 | dev, catalog | `@uninvited/core`, `@uninvited/spikes` |
+| `@biscuit-auth/biscuit-wasm` | 0.6.0 | prod, exact | `@uninvited/spikes` |
+| `@modelcontextprotocol/server` | 2.4.0 | prod, exact | `@uninvited/spikes` |
+| `@modelcontextprotocol/client` | 2.4.0 | prod, exact | `@uninvited/spikes` |
+| `zod` | 4.6.7 | prod, exact | `@uninvited/spikes` |
+| `vite` | 8.3.8 | dev, exact | `@uninvited/spikes` |
+| `vite-plugin-wasm` | 3.6.0 | dev, exact | `@uninvited/spikes` |
+
+- The root `package.json` has no dependencies.
+- `vite` is a direct devDependency of spikes (Vite load check). Core does not depend on it.
+- TypeScript 7 is the native compiler. `tsc` runs a binary from an optional per-platform package (`@typescript/typescript-win32-x64` on this machine).
+- Spike dependencies (Biscuit, the MCP SDK, zod, vite, vite-plugin-wasm) go into `@uninvited/spikes` only, at exact versions.
+
+## Import paths
+
+| Purpose | Import specifier |
+|---|---|
+| Biscuit (`KeyPair`, `SignatureAlgorithm`, `Biscuit`, `biscuit`, `block`, `authorizer`) | `@biscuit-auth/biscuit-wasm` |
+| Biscuit type | `import type { PublicKey } from '@biscuit-auth/biscuit-wasm'` |
+| MCP server class | `import { McpServer } from '@modelcontextprotocol/server'` |
+| MCP client class | `import { Client } from '@modelcontextprotocol/client'` |
+| In-process transport | `import { InMemoryTransport } from '@modelcontextprotocol/client'` |
+| Stdio server transport | `import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'` (docs only, not checked against typings) |
+| zod | `import * as z from 'zod/v4'` |
+
+## Repository layout
+
+Layout at the end of Day 1:
+
+```text
+.github/workflows/ci.yml   CI workflow
+.kiro/                     specs/, steering/ (four files), hooks/; always committed (hackathon rule)
+docs/                      kiro-journal.md (header and Day 1 summary); kiro-journal/ (one entry file per task)
+packages/core/             @uninvited/core: src/index.ts; test/ (setup/fast-check.ts, *.test.ts)
+apps/                      in the workspace globs; empty until the gateway and dashboard tasks
+scripts/hooks/             run-core-tests.mjs, the hook runner (Node built-ins only)
+spikes/                    @uninvited/spikes: private, throwaway; biscuit/, mcp/, vite-check/, EVIDENCE.md logs
+```
+
+Root files: `package.json` (pnpm pin, scripts, no dependencies), `pnpm-workspace.yaml` (globs `packages/*`, `apps/*`, `spikes`, and the catalog), `pnpm-lock.yaml`, `tsconfig.base.json`, `.nvmrc` (`24`), `.editorconfig`, `.gitattributes`, `.gitignore`, `LICENSE`, `README.md`.
+
+`spikes/` is isolated from `packages/*`. pnpm's isolated linker (`publicHoistPattern: []`) keeps spike dependencies in `spikes/node_modules`, off core's resolution path. Core imports nothing from `spikes/` or from any spike dependency.
+
+## Commands (PowerShell)
+
+```powershell
+$env:COREPACK_ENABLE_DOWNLOAD_PROMPT = '0'   # once per shell, before any pnpm command
+pnpm install                                  # CI runs pnpm install --frozen-lockfile
+pnpm test                                     # vitest run in every package
+pnpm -r typecheck                             # tsc --noEmit in every package
+pnpm --filter @uninvited/core test            # one package
+pnpm --filter <pkg> exec vitest run <files>   # only some test files
+pnpm spike                                    # Biscuit spike CLI: an ALLOW line, a DENY line, exit code 0
+pnpm --filter @uninvited/spikes spike:vite    # Vite load check for Biscuit
+$env:FC_NUM_RUNS = '1000'; pnpm --filter @uninvited/core test; Remove-Item Env:FC_NUM_RUNS
+node scripts/hooks/run-core-tests.mjs; $LASTEXITCODE   # what the test-core-on-save hook runs
+```
+
+- Every `test` script is `vitest run`. Never start watch mode, because it does not exit.
+- `FC_NUM_RUNS` defaults to 100 and CI sets 200. Any value other than a positive integer fails the run on purpose (see `testing.md`).
+
+## Conventions
+
+- ESM only: every `package.json` sets `"type": "module"`.
+- Compiler settings come from `tsconfig.base.json` (strict, ES2022, NodeNext, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, `skipLibCheck`). The base sets `types: []`, so each package lists the types it needs, such as `"types": ["node"]`.
+- Relative imports use the `.js` suffix in `packages/*` (`../src/index.js`) and the `.ts` suffix in `spikes/` (`./scenario.ts`), because spikes run on Node's built-in type stripping.
+- Erasable syntax only: no `enum`, `namespace`, or constructor parameter properties. Use unions and `as const` objects. Import types with `import type`.
+- Change shared tool versions in the catalog only. Pin pre-1.0 and security-relevant packages (Biscuit, the MCP SDK) to exact versions (`--save-exact`).
+- pnpm 10 skips dependency build scripts. Allow one in `onlyBuiltDependencies` only if the package fails without it, and record why.
+- No secrets in code or logs (see `security-invariants.md`).
+
+## Windows rules
+
+- Set environment variables with `$env:NAME = 'value'` and remove them with `Remove-Item Env:NAME`. The POSIX form `NAME=value cmd` does not work in PowerShell.
+- Hook commands are `node <script>.mjs`, never bash, `.sh`, or `.ps1` scripts.
+- On Windows, `pnpm` started from Node runs the `pnpm.CMD` shim. Since CVE-2024-27980, Node refuses to spawn `.cmd` and `.bat` files without `shell: true` (`EINVAL`). Node 24 deprecates an args array combined with `shell: true` (DEP0190), so spawn one constant command string and never interpolate input into it (see `scripts/hooks/run-core-tests.mjs`).
+- Hook scripts give the child no stdin (`'ignore'`), set `COREPACK_ENABLE_DOWNLOAD_PROMPT=0` and `NO_COLOR=1`, find the repo root from `import.meta.url`, and forward the child's exit code (1 if it cannot start or a signal stops it). A hook timeout does not stop the grandchildren on Windows (`cmd.exe`, pnpm, Vitest), so check Task Manager for leftover `node` processes.
+- Build paths with `node:path` and `node:url` (`fileURLToPath(new URL('../', import.meta.url))`). Path regexes accept both separators (`[\\/]`).
+- The system gitconfig sets `core.autocrlf=true`. The repo's `.gitattributes` (`* text=auto eol=lf`) overrides it, and `.editorconfig` sets `end_of_line = lf`. Write files with LF line endings.
+- Never write to `D:\Program Files\nodejs\`, because it needs admin rights. Don't install or upgrade global tools without asking the user.
+- Terminal output on this machine ends with a `(base)` line from a conda prompt in the PowerShell profile. It is not part of any command's output, so leave it out of evidence logs.
+
+## CI
+
+`.github/workflows/ci.yml` uses the latest major tag of each action from its GitHub releases page, checked on 2026-11-17:
+
+| Action | Tag | Latest release |
+|---|---|---|
+| `actions/checkout` | `v7` | v7.0.1 |
+| `pnpm/action-setup` | `v6` | v6.1.1 |
+| `actions/setup-node` | `v7` | v7.1.0 |
+
+- Triggers: push to `main` and `pull_request`. Permissions: `contents: read` only. One `ubuntu-latest` job with `timeout-minutes: 15`; a newer run on the same ref cancels the older one.
+- Steps in order: checkout; `pnpm/action-setup` with no `version` input (its README says `version` is optional when `package.json` has `packageManager`); `actions/setup-node` with `node-version-file: .nvmrc` and `cache: pnpm`; `pnpm install --frozen-lockfile`; `pnpm -r typecheck`; `pnpm test` with `FC_NUM_RUNS: "200"`.
+- `pnpm/action-setup` must stay before `actions/setup-node`, because `cache: pnpm` needs pnpm on the PATH.
+- Commit `pnpm-lock.yaml` with every dependency change, or `--frozen-lockfile` fails.
+- CI runs only after the user adds a remote and pushes. Pinning the actions to commit SHAs is a possible later hardening step.
+
+## Git commits
+
+- Commit each finished piece of work (a feature, fix, test, or doc change) as soon as its checks pass. Never batch a day's work into one commit, and never put day numbers in commit messages; day progress lives in the roadmap and `docs/kiro-journal/`.
+- Subject line in Conventional Commits form, imperative, under 72 characters: `type(scope): summary`. Types: `feat`, `fix`, `test`, `docs`, `chore`, `ci`, `refactor`. Scopes: `core`, `gateway`, `spikes`, `steering`, `kiro`, `spec`, `ci`. Add a short body when the reason isn't obvious.
+- Run `git status --short` first, stage by explicit path (never `git add -A` or `git add .`), and keep `pnpm-lock.yaml` in the same commit as the dependency change it records.
+- Never push, rewrite pushed history, or change git config without the user's approval.
+
+## Decision records
+
+Each record has a status with its date, a decision, a reason, evidence, and consequences. Evidence quotes a short excerpt of real Day 1 output and names the `spikes/*/EVIDENCE.md` entry (E1, E2, ...) that holds the full log.
+
+### DR-0: Which pnpm version, and why pin it through `packageManager`?
+- Status: Decided 2026-11-17
+- Decision: Pin pnpm 10.34.9 with `"packageManager": "pnpm@10.34.9"` in the root `package.json`, launched locally through the Corepack 0.34.2 shims.
+- Reason: Corepack 0.34.2 starts any pnpm version 6.0.0 or later by running its `bin/pnpm.cjs`, but pnpm 11 and later replaced that file with `bin/pnpm.mjs`, so without a pin Corepack picks npm's `latest` (12.21.0) and fails. pnpm 10.34.9 (published 2026-10-25) is the newest 10.x release (`latest-10` dist-tag) and still ships `bin/pnpm.cjs`. Corepack locally and `pnpm/action-setup` in CI both read `packageManager`, so both run the same pnpm.
+- Evidence (inline, because no spike log covers DR-0; all from 2026-11-17):
+  - `pnpm --version` in `d:\Kiroween` with `$env:COREPACK_ENABLE_DOWNLOAD_PROMPT = '0'` gave `10.34.9`, re-run in task 5.2. `corepack --version` gave `0.34.2`.
+  - Before the pin existed, Corepack picked pnpm 12.21.0 and failed with `Cannot find module '...\corepack\v1\pnpm\12.21.0\bin\pnpm.cjs'` (`MODULE_NOT_FOUND`).
+  - Corepack 0.34.2's `dist/lib/corepack.cjs` maps pnpm `">=6.0.0"` to `bin: { pnpm: "./bin/pnpm.cjs" }`.
+  - `npm view pnpm@11.28.12 bin engines` gave `"pnpm": "bin/pnpm.mjs"` and `"node": ">=22.13"`, so Node 24 is not the blocker. `npm view pnpm@10.34.9 bin engines` gave `"pnpm": "bin/pnpm.cjs"` and `"node": ">=18.12"`.
+  - `corepack enable pnpm` failed with `EPERM: operation not permitted, open 'D:\Program Files\nodejs\pnpm'`, so the shims were installed with `corepack enable --install-directory "C:\Users\user\AppData\Roaming\npm" pnpm`.
+- Consequences:
+  - Keep the `packageManager` field, and don't move to pnpm 11 or later while Corepack is 0.34.2. Revisit DR-0 when Node or Corepack changes.
+  - Set `$env:COREPACK_ENABLE_DOWNLOAD_PROMPT = '0'` in every shell and child process that runs pnpm.
+  - Without admin rights, install the shims into a user-level folder on PATH with `--install-directory`, as above.
+  - If the shim fails, try `corepack pnpm@10.34.9 --version`, then ask the user before any global install.
+  - Node 25 and later no longer bundle Corepack. On those versions, run `npm install -g corepack` first.
+
+### DR-1: Biscuit or macaroons? Includes the Vitest and Vite load results
+- Status: Decided 2026-11-17
+- Decision: Use Biscuit (`@biscuit-auth/biscuit-wasm` 0.6.0, exact). No macaroon fallback.
+- Reason: `pnpm spike` printed ALLOW and DENY on plain Node. Vitest 5.1.0 loads it with the default config. A Vite 8 build bundles it.
+- Evidence:
+  - spikes/biscuit/EVIDENCE.md E2: `ALLOW  crypt-files/read_file /case/42/notes.md`, then a logic `DENY` for `/hr/salaries.csv`, exit 0.
+  - E3: `Tests  3 passed (3)` with no worker flag and no plugin. E4: Vite 8.3.8 built with and without `vite-plugin-wasm`, both emitting a 2.35 MB `.wasm` (`biscuit_bg-DyvGvTw4.wasm  2,353.82 kB`). It was not loaded in a browser.
+  - E5: Property 4 passed 100 runs in 352 ms.
+  - Timing: the box restarted for task 8.2. ALLOW/DENY came at minute 141 from the original start (minute 19 from the restart). The extra time went to research and a cancelled run, not to Biscuit failures.
+- Consequences:
+  - Call `authorizeWithLimits({ max_time_micro: 1_000_000 })`. The first authorization in a process took about 22 ms, over the 20 ms default of `authorize()` (risk R11, E2).
+  - A thrown error is a plain object. Only `FailedLogic` holding `Unauthorized` or `NoMatchingPolicy` counts as `logic`; everything else is `error`.
+  - A request value starting with `ed25519/` panics in Rust and surfaces as `reason: 'error'` (E2). Reject or normalize such values before the authorizer.
+  - Pass request values as `${value}` template parameters (bound as `{param_i}`), never inside quotes. This keeps security invariant 10.
+
+### DR-2: MCP SDK v1 or v2, with exact import paths for the server, client, in-process transport, stdio server transport, and zod
+- Status: Decided 2026-11-17
+- Decision: MCP SDK v2: `@modelcontextprotocol/server` and `@modelcontextprotocol/client` 2.4.0, with zod 4.6.7 (all exact). Import specifiers are in "Import paths".
+- Reason: Both packages are stable 2.x on `latest`, and the SDK docs describe an in-process client-server pair (`InMemoryTransport.createLinkedPair()`). v1 (`@modelcontextprotocol/sdk` 1.32.2) was not needed.
+- Evidence: spikes/mcp/EVIDENCE.md E1 (versions, docs links) and E2: `listTools` returned only `greet`, and `callTool` returned `Hello, Ada!`. `McpServer`, `Client`, `InMemoryTransport`, and `zod/v4` were checked against the installed typings in task 9.2. `StdioServerTransport` comes from the docs only and is not yet checked.
+- Consequences:
+  - `registerTool` takes `inputSchema: z.object({...})`, a zod object.
+  - `createLinkedPair` connects only 2025-era instances, which is fine for the local gateway.
+  - Check the `@modelcontextprotocol/server/stdio` specifier against the typings when the gateway adds stdio.
+
+### DR-3: Which Node flags are needed for plain Node, for Vitest, and for future `mcp.json` `args`? Does Node print experimental warnings, and on which stream?
+- Status: Decided 2026-11-17
+- Decision: No Node flags for plain Node, for Vitest workers, or for future `.kiro/settings/mcp.json`, so `args` is `[]` (plus the script path).
+- Reason: Node 24.11.1 loads Biscuit without `--experimental-wasm-modules`. Vitest externalizes `node_modules`, so Node loads it the same way.
+- Evidence: spikes/biscuit/EVIDENCE.md E1, E2, E3.
+  - stderr: `ExperimentalWarning: Importing WebAssembly module instances is an experimental feature and might change at any time`.
+  - stdout: `biscuit-wasm loading`, printed by Biscuit's start function when the package is imported.
+- Consequences:
+  - A stdio MCP server that imports Biscuit writes that stray stdout line into the JSON-RPC stream. The gateway must keep it out of the protocol stream, for example by redirecting `console.log` before the import or by keeping Biscuit in a separate process. Roadmap task 4 must check this.
+  - The stderr warning is harmless to the protocol.
+
+### DR-4: Which Node version, and why?
+- Status: Decided 2026-11-17
+- Decision: Node 24.11.1 locally, with `.nvmrc` set to `24`.
+- Reason: It is installed, all Day 1 evidence was gathered on it, and upgrading the local install needs admin rights. Node 24 has been Maintenance LTS since 2026-10-20, with end of life on 2028-04-30. Node 26 has been Active LTS since 2026-10-28. Both are supported on the hackathon timeline.
+- Evidence: `node --version` gave `v24.11.1` (Stack section). spikes/biscuit/EVIDENCE.md E2 and E3 ran on it. The LTS dates are as given in the task brief, not re-checked in a spike log.
+- Consequences:
+  - Biscuit 0.6.0 needs Node 22 or later (`engines`), so Node 24 qualifies.
+  - Node 25 and later don't bundle Corepack (see DR-0). Revisit before moving to Node 26.

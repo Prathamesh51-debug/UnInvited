@@ -1,0 +1,32 @@
+---
+inclusion: always
+---
+# UnInvited: security invariants
+
+Each rule has a one-line reason. Rules marked (Day 1) are enforced from the first commit; the others
+apply as soon as the code they cover exists.
+
+1. Default deny: unmapped tools, unapproved tools, and unknown MCP methods are denied.
+   - Why: stops fail-open bypass, where a tool that a server adds after approval runs without either check.
+2. Normalize resource paths before any policy check. Reject `..`, encoded separators (`%2F`, `%5C`, and
+   their double-encoded forms), and paths that are not absolute.
+   - Why: stops path traversal: `/case/42/../../hr/x` passes a plain `starts_with` check but resolves to `/hr/x`.
+3. Invitations (tokens) are bound to a session; a token from another session is denied.
+   - Why: stops reuse of stolen bearer tokens; without binding, whoever copies an invitation can use it.
+4. Proxy only tool traffic (`tools/list`, `tools/call`) and `notifications/tools/list_changed`. MCP lifecycle
+   messages (`initialize`, `ping`) are answered as the protocol requires; every other method is denied.
+   - Why: other methods, such as `resources/read` or `sampling/createMessage`, would bypass both checks.
+5. No secrets in code or logs (Day 1): `.env*`, `*.key`, and `*.pem` are ignored by git; spikes never print
+   private keys or tokens.
+   - Why: the repo and CI logs are public; a leaked private key or token lets anyone mint or reuse invitations.
+6. Root keys live in `~/.uninvited/` with owner-only permissions (`0700` directory and `0600` files on POSIX;
+   an ACL limited to the current user on Windows).
+   - Why: stops forgery: another local user who reads the root private key can mint any invitation.
+7. Never log the user's LLM API key and never send it to any server.
+   - Why: stops key theft: a key in a log or on a server can be stolen there and used on the user's account.
+8. Local HTTP listens on `127.0.0.1` only and validates the `Host` and `Origin` headers.
+   - Why: stops DNS rebinding, where a web page re-points its domain to `127.0.0.1` to call the local API.
+9. The `PreToolUse` hook guards `write` only. Nothing in the project claims to protect `shell`.
+   - Why: avoids false assurance: `shell` can make any write the hook would block (`echo x > file`).
+10. Request data goes into Biscuit Datalog only as template parameters, never by string concatenation.
+    - Why: stops Datalog injection: a spliced value containing `"`, `)`, or `;` can add its own facts or policies.
