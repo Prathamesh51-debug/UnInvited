@@ -50,7 +50,7 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 | MCP server class | `import { McpServer } from '@modelcontextprotocol/server'` |
 | MCP client class | `import { Client } from '@modelcontextprotocol/client'` |
 | In-process transport | `import { InMemoryTransport } from '@modelcontextprotocol/client'` |
-| Stdio server transport | `import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'` (docs only, not checked against typings) |
+| Stdio server transport | `import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'` (verified 2026-11-17 against installed typings and at runtime) |
 | zod | `import * as z from 'zod/v4'` |
 
 ## Repository layout
@@ -173,11 +173,12 @@ Each record has a status with its date, a decision, a reason, evidence, and cons
 - Status: Decided 2026-11-17
 - Decision: MCP SDK v2: `@modelcontextprotocol/server` and `@modelcontextprotocol/client` 2.4.0, with zod 4.6.7 (all exact). Import specifiers are in "Import paths".
 - Reason: Both packages are stable 2.x on `latest`, and the SDK docs describe an in-process client-server pair (`InMemoryTransport.createLinkedPair()`). v1 (`@modelcontextprotocol/sdk` 1.32.2) was not needed.
-- Evidence: spikes/mcp/EVIDENCE.md E1 (versions, docs links) and E2: `listTools` returned only `greet`, and `callTool` returned `Hello, Ada!`. `McpServer`, `Client`, `InMemoryTransport`, and `zod/v4` were checked against the installed typings in task 9.2. `StdioServerTransport` comes from the docs only and is not yet checked.
+- Evidence: spikes/mcp/EVIDENCE.md E1 (versions, docs links) and E2: `listTools` returned only `greet`, and `callTool` returned `Hello, Ada!`. `McpServer`, `Client`, `InMemoryTransport`, and `zod/v4` were checked against the installed typings in task 9.2. `StdioServerTransport` was checked in tool-identity task 1.2.
 - Consequences:
   - `registerTool` takes `inputSchema: z.object({...})`, a zod object.
   - `createLinkedPair` connects only 2025-era instances, which is fine for the local gateway.
-  - Check the `@modelcontextprotocol/server/stdio` specifier against the typings when the gateway adds stdio.
+  - The `@modelcontextprotocol/server/stdio` specifier is verified (task 1.2).
+  - `registerTool(...).update({ description })` sends `notifications/tools/list_changed` by itself (one per update, seen over `InMemoryTransport`); `McpServer.sendToolListChanged()` sends another. A `Client` receives it through `client.setNotificationHandler('notifications/tools/list_changed', fn)` or the `listChanged` client option (debounced); after it, `listTools()` shows the new description.
 
 ### DR-3: Which Node flags are needed for plain Node, for Vitest, and for future `mcp.json` `args`? Does Node print experimental warnings, and on which stream?
 - Status: Decided 2026-11-17

@@ -1,0 +1,24 @@
+{
+  "name": "@uninvited/demo-servers",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "catalog:",
+    "@uninvited/core": "workspace:*",
+    "@uninvited/gateway": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

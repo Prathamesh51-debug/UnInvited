@@ -1,0 +1,15 @@
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@uninvited/core': fileURLToPath(new URL('../core/src/index.ts', import.meta.url)),
+      '@uninvited/gateway': fileURLToPath(new URL('../gateway/src/index.ts', import.meta.url)),
+    },
+  },
+  test: {
+    include: ['test/**/*.test.ts'],
+    passWithNoTests: true,
+  },
+});
