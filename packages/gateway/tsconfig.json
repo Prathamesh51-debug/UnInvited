@@ -3,7 +3,8 @@
   "compilerOptions": {
     "types": ["node"],
     "paths": {
-      "@uninvited/core": ["../core/src/index.ts"]
+      "@uninvited/core": ["../core/src/index.ts"],
+      "@uninvited/demo-servers": ["../demo-servers/src/index.ts"]
     }
   },
   "include": ["src", "test", "vitest.config.ts"]

@@ -52,6 +52,9 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 | MCP client class | `import { Client } from '@modelcontextprotocol/client'` |
 | In-process transport | `import { InMemoryTransport } from '@modelcontextprotocol/client'` |
 | Stdio server transport | `import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'` (verified 2026-11-17 against installed typings and at runtime) |
+| Low-level server | `import { Server } from '@modelcontextprotocol/server'` (verified 2026-11-17, gateway-pinning task 1.2) |
+| Transport type | `import type { Transport } from '@modelcontextprotocol/server'` or from `@modelcontextprotocol/client` (both export it) |
+| Stdio client transport | `import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'`; params type `StdioServerParameters` (`command`, `args`, `env`, `cwd`, `stderr`) from the same path |
 | zod | `import * as z from 'zod/v4'` |
 
 ## Repository layout
@@ -183,6 +186,10 @@ Each record has a status with its date, a decision, a reason, evidence, and cons
   - `createLinkedPair` connects only 2025-era instances, which is fine for the local gateway.
   - The `@modelcontextprotocol/server/stdio` specifier is verified (task 1.2).
   - `registerTool(...).update({ description })` sends `notifications/tools/list_changed` by itself (one per update, seen over `InMemoryTransport`); `McpServer.sendToolListChanged()` sends another. A `Client` receives it through `client.setNotificationHandler('notifications/tools/list_changed', fn)` or the `listChanged` client option (debounced); after it, `listTools()` shows the new description.
+  - Low-level `Server`: `new Server(info, { capabilities: { tools: { listChanged: true } } })`, then `server.setRequestHandler('tools/list', fn)` and `server.setRequestHandler('tools/call', fn)`. `server.sendToolListChanged()` returns a Promise. `McpServer.server` is the same class.
+  - A request with no handler gets JSON-RPC `-32601` "Method not found". The audit hook is the instance property `server.fallbackRequestHandler = async (request, ctx) => ...` (not a constructor option); it receives `request.method`, and what it throws becomes a `-32603` error, so return the error the audit needs explicitly (not verified: a MethodNotFound-preserving throw). `fallbackNotificationHandler` is the notification equivalent.
+  - `Client.setNotificationHandler('notifications/tools/list_changed', fn)` received `sendToolListChanged()` over `InMemoryTransport` (verified at runtime).
+  - `Client.listResources()` returns an empty list without sending anything when the server lacks the `resources` capability; use `client.request({ method: 'resources/list', params: {} })` to test MethodNotFound.
 
 ### DR-3: Which Node flags are needed for plain Node, for Vitest, and for future `mcp.json` `args`? Does Node print experimental warnings, and on which stream?
 - Status: Decided 2026-11-17
