@@ -26,18 +26,19 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 | Package | Version | Kind | Used by |
 |---|---|---|---|
 | `@types/node` | 24.19.2 | dev, catalog | core, gateway, demo-servers, spikes (all `@uninvited/*`) |
-| `fast-check` | 4.10.2 | dev, catalog | `@uninvited/core`, `@uninvited/spikes` |
+| `fast-check` | 4.10.2 | dev, catalog | core, gateway, test-setup, spikes |
 | `typescript` | 7.0.2 | dev, catalog | core, gateway, demo-servers, spikes (all `@uninvited/*`) |
 | `vitest` | 5.1.0 | dev, catalog | core, gateway, demo-servers, spikes (all `@uninvited/*`) |
 | `@biscuit-auth/biscuit-wasm` | 0.6.0 | prod, exact | `@uninvited/spikes` |
-| `@modelcontextprotocol/server` | 2.4.0 | prod, exact | `@uninvited/spikes`, `@uninvited/demo-servers` |
-| `@modelcontextprotocol/client` | 2.4.0 | prod (spikes), dev (demo-servers), exact | `@uninvited/spikes`, `@uninvited/demo-servers` |
-| `zod` | 4.6.7 | prod, exact | `@uninvited/spikes`, `@uninvited/demo-servers` |
+| `@modelcontextprotocol/server` | 2.4.0 | prod, exact | spikes, gateway, demo-servers |
+| `@modelcontextprotocol/client` | 2.4.0 | prod (spikes, gateway), dev (demo-servers), exact | spikes, gateway, demo-servers |
+| `zod` | 4.6.7 | prod, exact | spikes, gateway, demo-servers |
 | `vite` | 8.3.8 | dev, exact | `@uninvited/spikes` |
 | `vite-plugin-wasm` | 3.6.0 | dev, exact | `@uninvited/spikes` |
 
 - The root `package.json` has no dependencies.
-- `@uninvited/gateway` depends on `@uninvited/core` (`workspace:*`) only. `@uninvited/demo-servers` also uses `@uninvited/core` and `@uninvited/gateway` as workspace devDependencies. `fast-check` stays in core and spikes.
+- `@uninvited/gateway` depends on `@uninvited/core` (`workspace:*`), the MCP SDK, and zod. `@uninvited/demo-servers` also uses `@uninvited/core` and `@uninvited/gateway` as workspace devDependencies.
+- `@uninvited/test-setup` (private, 0.0.0) holds the shared fast-check setup. Core and gateway load it through `setupFiles: ['../test-setup/src/fast-check.ts']`, not as a dependency.
 - `vite` is a direct devDependency of spikes (Vite load check). Core does not depend on it.
 - TypeScript 7 is the native compiler. `tsc` runs a binary from an optional per-platform package (`@typescript/typescript-win32-x64` on this machine).
 - Spike dependencies (Biscuit, the MCP SDK, zod, vite, vite-plugin-wasm) go into `@uninvited/spikes` only, at exact versions.
@@ -59,22 +60,25 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 
 ## Repository layout
 
-Layout after the tool-identity spec:
+Layout after the gateway-pinning spec:
 
 ```text
 .github/workflows/ci.yml   CI workflow
 .kiro/                     specs/, steering/ (four files), hooks/; always committed (hackathon rule)
 docs/                      kiro-journal.md (header and Day 1 summary); kiro-journal/ (one entry file per task)
 packages/core/             @uninvited/core: src/index.ts; test/ (setup/fast-check.ts, *.test.ts)
-packages/gateway/          @uninvited/gateway: hash-files (hashServerFiles) and the `uninvited fingerprint` CLI (src/cli.ts, bin/uninvited.mjs)
+packages/test-setup/       @uninvited/test-setup: shared fast-check setup (src/fast-check.ts, FC_NUM_RUNS check)
+packages/gateway/          @uninvited/gateway src/: hash-files, config, names, lockfile, pins, decision, audit, upstream,
+                           proxy, serve, cli; bin/uninvited.mjs (fingerprint, serve, approve, diff, status)
 packages/demo-servers/     @uninvited/demo-servers: crypt-files and mailer-export servers (src/), servers/ behavior modules
                            (crypt-files, crypt-files-changeling), stdio entries (src/*-stdio.ts), test/
 apps/                      in the workspace globs; empty until the dashboard task
-scripts/hooks/             run-core-tests.mjs, the hook runner (Node built-ins only)
+scripts/hooks/             Node built-ins only: run-core-tests.mjs (test-core-on-save hook), check-mcp-routing.mjs
+                           (SessionStart hook .kiro/hooks/check-mcp-routing.json)
 spikes/                    @uninvited/spikes: private, throwaway; biscuit/, mcp/, vite-check/, EVIDENCE.md logs
 ```
 
-Root files: `package.json` (pnpm pin, scripts, no dependencies), `pnpm-workspace.yaml` (globs `packages/*`, `apps/*`, `spikes`, and the catalog), `pnpm-lock.yaml`, `tsconfig.base.json`, `.nvmrc` (`24`), `.editorconfig`, `.gitattributes`, `.gitignore`, `LICENSE`, `README.md`.
+Root files: `uninvited.config.json` (gateway config: upstream servers, lockfile and audit log paths), `package.json` (pnpm pin, scripts, no dependencies), `pnpm-workspace.yaml` (globs `packages/*`, `apps/*`, `spikes`, and the catalog), `pnpm-lock.yaml`, `tsconfig.base.json`, `.nvmrc` (`24`), `.editorconfig`, `.gitattributes`, `.gitignore`, `LICENSE`, `README.md`.
 
 `spikes/` is isolated from `packages/*`. pnpm's isolated linker (`publicHoistPattern: []`) keeps spike dependencies in `spikes/node_modules`, off core's resolution path. Core imports nothing from `spikes/` or from any spike dependency.
 
@@ -91,6 +95,7 @@ pnpm spike                                    # Biscuit spike CLI: an ALLOW line
 pnpm --filter @uninvited/spikes spike:vite    # Vite load check for Biscuit
 $env:FC_NUM_RUNS = '1000'; pnpm --filter @uninvited/core test; Remove-Item Env:FC_NUM_RUNS
 node scripts/hooks/run-core-tests.mjs; $LASTEXITCODE   # what the test-core-on-save hook runs
+node packages/gateway/bin/uninvited.mjs serve|approve|diff|status --config uninvited.config.json
 ```
 
 - Every `test` script is `vitest run`. Never start watch mode, because it does not exit.
