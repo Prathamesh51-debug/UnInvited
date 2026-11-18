@@ -1,0 +1,306 @@
+import { Client } from '@modelcontextprotocol/client';
+import type { Transport } from '@modelcontextprotocol/client';
+import { ProtocolError, ProtocolErrorCode, Server } from '@modelcontextprotocol/server';
+import { fingerprintTool } from '@uninvited/core';
+import type { FieldChange, ToolDefinition } from '@uninvited/core';
+import { buildAuditDiff, createArgsDigester, createFileAuditSink } from './audit.js';
+import type { AuditEvent, AuditSink } from './audit.js';
+import type { GatewayConfig } from './config.js';
+import { decideCall } from './decision.js';
+import type { AuthorityCheck, CallContext, CheckResult, ReasonCode } from './decision.js';
+import { LockError, readLock, serializeLock, writeLockAtomic } from './lockfile.js';
+import type { LockFile } from './lockfile.js';
+import { prefixName, splitName } from './names.js';
+import { evaluateIdentity, evaluateTool, recordObservation } from './pins.js';
+import { defaultConnector, listAllTools, resolveIdentity } from './upstream.js';
+import type { UpstreamConnector } from './upstream.js';
+
+export interface GatewayOptions {
+  config: GatewayConfig;
+  connector?: UpstreamConnector;
+  authority?: AuthorityCheck;
+  audit?: AuditSink;
+  now?: () => Date;
+}
+
+export interface Gateway {
+  start(): Promise<void>;
+  connect(agentTransport: Transport): Promise<void>;
+  close(): Promise<void>;
+  /** Resolves when no list_changed refresh is pending. */
+  idle(): Promise<void>;
+}
+
+interface Upstream {
+  alias: string;
+  client?: Client;
+  /** Identity id computed at start, before anything was launched. */
+  identity?: string;
+  /** Set at once by an upstream list_changed; cleared only by a successful refresh. */
+  dirty: boolean;
+  /** Counts notifications so an older refresh cannot clear a newer dirty mark. */
+  generation: number;
+}
+
+interface DeniedResult {
+  [key: string]: unknown;
+  isError: true;
+  content: { type: 'text'; text: string }[];
+}
+
+function denied(text: string): DeniedResult {
+  return { isError: true, content: [{ type: 'text', text }] };
+}
+
+/** Names changed fields only, never their values: a changed description is the injection payload. */
+export function deniedText(alias: string, tool: string, reasons: readonly ReasonCode[], diff?: readonly FieldChange[]): string {
+  const name = prefixName(alias, tool) ?? `${alias}__${tool}`;
+  if (reasons.includes('identity_mismatch')) {
+    return `Not who you invited: server "${alias}" changed since you approved it. Run: uninvited diff ${alias}`;
+  }
+  if (reasons.includes('tool_changed') || reasons.includes('tool_quarantined')) {
+    const fields = diff !== undefined && diff.length > 0 ? ` (fields: ${diff.map((c) => c.field).join(', ')})` : '';
+    return `Not who you invited: ${name} changed since you approved it${fields}. Run: uninvited diff ${alias} ${tool}`;
+  }
+  return `UnInvited denied ${name} (${reasons[0] ?? 'method_denied'})`;
+}
+
+export function createGateway(opts: GatewayOptions): Gateway {
+  const { config } = opts;
+  const connector = opts.connector ?? defaultConnector;
+  const audit = opts.audit ?? createFileAuditSink(config.auditLog);
+  const now = opts.now ?? (() => new Date());
+  const digest = createArgsDigester();
+  const upstreams = new Map<string, Upstream>();
+  let agent: Server | undefined;
+  const pending = new Set<Promise<void>>();
+
+  const emit = (e: Omit<AuditEvent, 'v' | 'ts'>): Promise<void> => audit.write({ v: 1, ts: now().toISOString(), ...e });
+
+  /** Reads the lock fresh. Returns undefined when it is unreadable (fail closed). */
+  async function freshLock(): Promise<LockFile | undefined> {
+    try {
+      return await readLock(config.lockfile);
+    } catch (e) {
+      if (!(e instanceof LockError)) process.stderr.write('uninvited: cannot read lock\n');
+      return undefined;
+    }
+  }
+
+  async function persist(before: LockFile, after: LockFile): Promise<void> {
+    if (serializeLock(before) === serializeLock(after)) return;
+    try {
+      await writeLockAtomic(config.lockfile, after);
+    } catch {
+      process.stderr.write('uninvited: cannot write lock\n');
+    }
+  }
+
+  function identityOk(lock: LockFile, up: Upstream): boolean {
+    return evaluateIdentity(lock.servers[up.alias]?.identity, up.identity).state === 'approved';
+  }
+
+  async function start(): Promise<void> {
+    for (const server of config.servers) {
+      const up: Upstream = { alias: server.alias, dirty: false, generation: 0 };
+      upstreams.set(server.alias, up);
+      const outcome = await resolveIdentity(server, config.baseDir);
+      if (!outcome.ok) {
+        await emit({ kind: 'identity', alias: server.alias, verdict: 'DENY', reasons: [outcome.reason] });
+        continue;
+      }
+      up.identity = outcome.id;
+      const lock = await freshLock();
+      if (lock === undefined) {
+        await emit({ kind: 'identity', alias: server.alias, verdict: 'DENY', reasons: ['lock_invalid'] });
+        continue;
+      }
+      const evaluation = evaluateIdentity(lock.servers[server.alias]?.identity, outcome.id);
+      await persist(lock, recordObservation(lock, server.alias, outcome.id, []));
+      if (evaluation.state !== 'approved') {
+        await emit({ kind: 'identity', alias: server.alias, verdict: 'DENY', reasons: evaluation.reasons });
+        continue;
+      }
+      try {
+        const client = new Client({ name: 'uninvited-gateway', version: '0.0.0' });
+        client.setNotificationHandler('notifications/tools/list_changed', () => {
+          up.dirty = true;
+          up.generation += 1;
+          const job: Promise<void> = refresh(up, up.generation).catch(() => {}).finally(() => pending.delete(job));
+          pending.add(job);
+        });
+        await client.connect(await connector(server, config.baseDir));
+        up.client = client;
+        await emit({ kind: 'identity', alias: server.alias, verdict: 'ALLOW', reasons: ['ok'] });
+      } catch {
+        await emit({ kind: 'identity', alias: server.alias, verdict: 'DENY', reasons: ['upstream_unavailable'] });
+      }
+    }
+  }
+
+  /** list_changed refresh: list, evaluate, record, audit, clear the flag, tell the agent. Failure leaves dirty set. */
+  async function refresh(up: Upstream, generation: number): Promise<void> {
+    if (up.client === undefined) return;
+    let tools: ToolDefinition[];
+    try {
+      tools = await listAllTools(up.client);
+    } catch {
+      return;
+    }
+    const lock = await freshLock();
+    if (lock === undefined) return;
+    const next = recordObservation(lock, up.alias, up.identity, tools);
+    await persist(lock, next);
+    const ok = identityOk(next, up);
+    let listed = 0;
+    for (const tool of tools) {
+      if (evaluateTool(ok, next.servers[up.alias]?.tools[tool.name], tool).state === 'approved') listed += 1;
+    }
+    await emit({ kind: 'refresh', alias: up.alias, verdict: 'ALLOW', reasons: ['ok'], listed, hidden: tools.length - listed });
+    if (up.generation !== generation) return;
+    up.dirty = false;
+    try {
+      await agent?.sendToolListChanged();
+    } catch {
+      // agent gone
+    }
+  }
+
+  async function handleList(): Promise<{ tools: Record<string, unknown>[] }> {
+    const lock = await freshLock();
+    if (lock === undefined) {
+      await emit({ kind: 'list', verdict: 'DENY', reasons: ['lock_invalid'], listed: 0, hidden: 0 });
+      return { tools: [] };
+    }
+    let current = lock;
+    const out: Record<string, unknown>[] = [];
+    let hidden = 0;
+    for (const up of upstreams.values()) {
+      if (up.client === undefined) continue;
+      let tools: ToolDefinition[];
+      try {
+        tools = await listAllTools(up.client);
+      } catch {
+        continue;
+      }
+      current = recordObservation(current, up.alias, up.identity, tools);
+      const ok = identityOk(current, up);
+      for (const tool of tools) {
+        const prefixed = prefixName(up.alias, tool.name);
+        const state = evaluateTool(ok, current.servers[up.alias]?.tools[tool.name], tool).state;
+        if (state === 'approved' && prefixed !== undefined) out.push({ ...(tool as unknown as Record<string, unknown>), name: prefixed });
+        else hidden += 1;
+      }
+    }
+    await persist(lock, current);
+    await emit({ kind: 'list', verdict: 'ALLOW', reasons: ['ok'], listed: out.length, hidden });
+    return { tools: out };
+  }
+
+  async function handleCall(name: string, args: unknown): Promise<Record<string, unknown>> {
+    const argsDigest = digest(args);
+    const parts = splitName(name);
+    const up = parts === undefined ? undefined : upstreams.get(parts.alias);
+    const finish = async (
+      alias: string | undefined,
+      tool: string | undefined,
+      r: CheckResult,
+      fingerprint?: string,
+    ): Promise<DeniedResult> => {
+      await emit({
+        kind: 'call',
+        ...(alias !== undefined ? { alias } : {}),
+        ...(tool !== undefined ? { tool } : {}),
+        verdict: 'DENY',
+        reasons: r.reasons,
+        ...(fingerprint !== undefined ? { fingerprint: fingerprint as AuditEvent['fingerprint'] } : {}),
+        argsDigest,
+        ...(r.diff !== undefined ? { diff: buildAuditDiff(r.diff) } : {}),
+      });
+      return denied(
+        parts === undefined || alias === undefined || tool === undefined
+          ? `UnInvited denied ${name} (${r.reasons[0] ?? 'tool_unknown'})`
+          : deniedText(alias, tool, r.reasons, r.diff),
+      );
+    };
+    // 1. Unknown name, alias, or server not connected: default deny.
+    if (parts !== undefined && up !== undefined && up.client === undefined) {
+      // Not connected: say why (lock unreadable, identity mismatch or unpinned) before falling back to unavailable.
+      const lock = up.identity === undefined ? undefined : await freshLock();
+      const reasons: ReasonCode[] =
+        up.identity === undefined ? ['upstream_unavailable'] : lock === undefined ? ['lock_invalid'] : evaluateIdentity(lock.servers[up.alias]?.identity, up.identity).state === 'approved' ? ['upstream_unavailable'] : evaluateIdentity(lock.servers[up.alias]?.identity, up.identity).reasons;
+      return finish(parts.alias, parts.tool, { verdict: 'DENY', reasons });
+    }
+    if (parts === undefined || up === undefined || up.client === undefined) {
+      return finish(parts?.alias, parts?.tool, { verdict: 'DENY', reasons: [up === undefined ? 'tool_unknown' : 'upstream_unavailable'] });
+    }
+    const { alias, tool } = parts;
+    // 2. A pending list_changed refresh: deny until it finishes.
+    if (up.dirty) return finish(alias, tool, { verdict: 'DENY', reasons: ['relist_required'] });
+    // 3. Re-list so a definition changed without list_changed is still caught.
+    let listed: ToolDefinition[];
+    try {
+      listed = await listAllTools(up.client);
+    } catch {
+      return finish(alias, tool, { verdict: 'DENY', reasons: ['upstream_unavailable'] });
+    }
+    const definition = listed.find((t) => t.name === tool);
+    if (definition === undefined) return finish(alias, tool, { verdict: 'DENY', reasons: ['tool_unknown'] });
+    const fingerprint = fingerprintTool(definition);
+    // 4. Decision from a fresh lock read.
+    const lock = await freshLock();
+    let next: LockFile | undefined;
+    const identityCheck = (): CheckResult => {
+      if (lock === undefined) return { verdict: 'DENY', reasons: ['lock_invalid'] };
+      next = recordObservation(lock, alias, up.identity, listed);
+      const ev = evaluateTool(identityOk(lock, up), lock.servers[alias]?.tools[tool], definition);
+      const r: CheckResult = { verdict: ev.state === 'approved' ? 'ALLOW' : 'DENY', reasons: ev.reasons };
+      if (ev.diff !== undefined) r.diff = ev.diff;
+      return r;
+    };
+    const ctx: CallContext = { alias, tool, args };
+    const decision = await decideCall(ctx, identityCheck, opts.authority);
+    if (lock !== undefined && next !== undefined) await persist(lock, next);
+    // 5. DENY: audit and return the error result. ALLOW: forward and return the result unchanged.
+    if (decision.verdict !== 'ALLOW') return finish(alias, tool, decision, fingerprint);
+    let result: Record<string, unknown>;
+    try {
+      result = (await up.client.callTool({ name: tool, arguments: (args ?? {}) as Record<string, unknown> })) as Record<string, unknown>;
+    } catch {
+      return finish(alias, tool, { verdict: 'DENY', reasons: ['upstream_unavailable'] }, fingerprint);
+    }
+    await emit({ kind: 'call', alias, tool, verdict: 'ALLOW', reasons: decision.reasons, fingerprint, argsDigest });
+    return result;
+  }
+
+  return {
+    start,
+    async connect(agentTransport) {
+      const server = new Server({ name: 'uninvited', version: '0.0.0' }, { capabilities: { tools: { listChanged: true } } });
+      server.setRequestHandler('tools/list', (() => handleList()) as never);
+      server.setRequestHandler('tools/call', ((request: { params: { name: string; arguments?: unknown } }) =>
+        handleCall(request.params.name, request.params.arguments)) as never);
+      server.fallbackRequestHandler = async (request) => {
+        await emit({ kind: 'method', verdict: 'DENY', reasons: ['method_denied'] });
+        throw new ProtocolError(ProtocolErrorCode.MethodNotFound, `Method not found: ${request.method}`);
+      };
+      agent = server;
+      await server.connect(agentTransport);
+    },
+    async close() {
+      await agent?.close();
+      agent = undefined;
+      for (const up of upstreams.values()) {
+        try {
+          await up.client?.close();
+        } catch {
+          // already closed
+        }
+      }
+      upstreams.clear();
+    },
+    async idle() {
+      while (pending.size > 0) await Promise.allSettled([...pending]);
+    },
+  };
+}
