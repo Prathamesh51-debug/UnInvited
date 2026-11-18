@@ -29,7 +29,7 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 | `fast-check` | 4.10.2 | dev, catalog | core, gateway, test-setup, spikes |
 | `typescript` | 7.0.2 | dev, catalog | core, gateway, demo-servers, spikes (all `@uninvited/*`) |
 | `vitest` | 5.1.0 | dev, catalog | core, gateway, demo-servers, spikes (all `@uninvited/*`) |
-| `@biscuit-auth/biscuit-wasm` | 0.6.0 | prod, exact | `@uninvited/spikes` |
+| `@biscuit-auth/biscuit-wasm` | 0.6.0 | prod, exact | `@uninvited/authority`, `@uninvited/spikes` |
 | `@modelcontextprotocol/server` | 2.4.0 | prod, exact | spikes, gateway, demo-servers |
 | `@modelcontextprotocol/client` | 2.4.0 | prod (spikes, gateway), dev (demo-servers), exact | spikes, gateway, demo-servers |
 | `zod` | 4.6.7 | prod, exact | spikes, gateway, demo-servers |
@@ -37,7 +37,7 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 | `vite-plugin-wasm` | 3.6.0 | dev, exact | `@uninvited/spikes` |
 
 - The root `package.json` has no dependencies.
-- `@uninvited/gateway` depends on `@uninvited/core` (`workspace:*`), the MCP SDK, and zod. `@uninvited/demo-servers` also uses `@uninvited/core` and `@uninvited/gateway` as workspace devDependencies.
+- `@uninvited/gateway` depends on `@uninvited/core` and `@uninvited/authority` (both `workspace:*`), the MCP SDK, and zod. The gateway has no direct Biscuit dependency. `@uninvited/demo-servers` also uses `@uninvited/core` and `@uninvited/gateway` as workspace devDependencies.
 - `@uninvited/test-setup` (private, 0.0.0) holds the shared fast-check setup. Core and gateway load it through `setupFiles: ['../test-setup/src/fast-check.ts']`, not as a dependency.
 - `vite` is a direct devDependency of spikes (Vite load check). Core does not depend on it.
 - TypeScript 7 is the native compiler. `tsc` runs a binary from an optional per-platform package (`@typescript/typescript-win32-x64` on this machine).
@@ -47,9 +47,9 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 
 | Purpose | Import specifier |
 |---|---|
-| Biscuit (`KeyPair`, `SignatureAlgorithm`, `Biscuit`, `biscuit`, `block`, `authorizer`) | `@biscuit-auth/biscuit-wasm` |
-| Biscuit builders and keys (`BiscuitBuilder`, `BlockBuilder`, `AuthorizerBuilder`, `PrivateKey`, `PublicKey`) | `@biscuit-auth/biscuit-wasm` |
-| Biscuit type | `import type { PublicKey } from '@biscuit-auth/biscuit-wasm'` |
+| Biscuit (`KeyPair`, `SignatureAlgorithm`, `Biscuit`, `biscuit`, `block`, `authorizer`, builders, `PrivateKey`, `PublicKey`) | Only `packages/authority/src/biscuit-loader.ts` (`loadBiscuit()`) names `@biscuit-auth/biscuit-wasm`; it redirects stdout during the import. Spikes import it directly. |
+| Biscuit type | `import type { PublicKey } from '@biscuit-auth/biscuit-wasm'` (type-only, authority only) |
+| Authority API (gateway and others) | `import { createAuthority, normalizeResource, loadOrCreateRootKey, loadRootPublicKey } from '@uninvited/authority'`; the gateway never names the Biscuit package (a hygiene test enforces it) |
 | MCP server class | `import { McpServer } from '@modelcontextprotocol/server'` |
 | MCP client class | `import { Client } from '@modelcontextprotocol/client'` |
 | In-process transport | `import { InMemoryTransport } from '@modelcontextprotocol/client'` |
@@ -69,8 +69,10 @@ Layout after the gateway-pinning spec:
 docs/                      kiro-journal.md (header and Day 1 summary); kiro-journal/ (one entry file per task)
 packages/core/             @uninvited/core: src/index.ts; test/ (setup/fast-check.ts, *.test.ts)
 packages/test-setup/       @uninvited/test-setup: shared fast-check setup (src/fast-check.ts, FC_NUM_RUNS check)
+packages/authority/        @uninvited/authority src/: normalize, biscuit-loader, authority, keystore
 packages/gateway/          @uninvited/gateway src/: hash-files, config, names, lockfile, pins, decision, audit, upstream,
-                           proxy, serve, cli; bin/uninvited.mjs (fingerprint, serve, approve, diff, status)
+                           authority-check, proxy, serve, cli; bin/uninvited.mjs (fingerprint, serve, approve, diff, status,
+                           invite, narrow, check)
 packages/demo-servers/     @uninvited/demo-servers: crypt-files and mailer-export servers (src/), servers/ behavior modules
                            (crypt-files, crypt-files-changeling), stdio entries (src/*-stdio.ts), test/
 apps/                      in the workspace globs; empty until the dashboard task
@@ -97,6 +99,8 @@ pnpm --filter @uninvited/spikes spike:vite    # Vite load check for Biscuit
 $env:FC_NUM_RUNS = '1000'; pnpm --filter @uninvited/core test; Remove-Item Env:FC_NUM_RUNS
 node scripts/hooks/run-core-tests.mjs; $LASTEXITCODE   # what the test-core-on-save hook runs
 node packages/gateway/bin/uninvited.mjs serve|approve|diff|status --config uninvited.config.json
+node packages/gateway/bin/uninvited.mjs invite|narrow|check ...   # mint, narrow, and test invitations (see README)
+$env:UNINVITED_TOKEN = '<invitation>'; $env:UNINVITED_SESSION = '<id>'   # read by `serve`; session defaults to random
 ```
 
 - Every `test` script is `vitest run`. Never start watch mode, because it does not exit.
@@ -208,6 +212,7 @@ Each record has a status with its date, a decision, a reason, evidence, and cons
 - Consequences:
   - A stdio MCP server that imports Biscuit writes that stray stdout line into the JSON-RPC stream. The gateway must keep it out of the protocol stream, for example by redirecting `console.log` before the import or by keeping Biscuit in a separate process. Roadmap task 4 must check this.
   - The stderr warning is harmless to the protocol.
+  - Resolved in the authority spec: Biscuit loads only through `packages/authority/src/biscuit-loader.ts`, which redirects `console.log` and `process.stdout.write` to stderr during the import. Hygiene tests in authority and gateway enforce it, and child-process and stdout-spy tests show zero stdout writes.
 
 ### DR-4: Which Node version, and why?
 - Status: Decided 2026-11-17
