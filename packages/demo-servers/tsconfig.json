@@ -3,6 +3,7 @@
   "compilerOptions": {
     "types": ["node"],
     "paths": {
+      "@uninvited/authority": ["../authority/src/index.ts"],
       "@uninvited/core": ["../core/src/index.ts"],
       "@uninvited/gateway": ["../gateway/src/index.ts"]
     }
