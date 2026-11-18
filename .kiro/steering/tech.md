@@ -48,6 +48,7 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 | Purpose | Import specifier |
 |---|---|
 | Biscuit (`KeyPair`, `SignatureAlgorithm`, `Biscuit`, `biscuit`, `block`, `authorizer`) | `@biscuit-auth/biscuit-wasm` |
+| Biscuit builders and keys (`BiscuitBuilder`, `BlockBuilder`, `AuthorizerBuilder`, `PrivateKey`, `PublicKey`) | `@biscuit-auth/biscuit-wasm` |
 | Biscuit type | `import type { PublicKey } from '@biscuit-auth/biscuit-wasm'` |
 | MCP server class | `import { McpServer } from '@modelcontextprotocol/server'` |
 | MCP client class | `import { Client } from '@modelcontextprotocol/client'` |
@@ -180,6 +181,7 @@ Each record has a status with its date, a decision, a reason, evidence, and cons
   - A thrown error is a plain object. Only `FailedLogic` holding `Unauthorized` or `NoMatchingPolicy` counts as `logic`; everything else is `error`.
   - A request value starting with `ed25519/` panics in Rust and surfaces as `reason: 'error'` (E2). Reject or normalize such values before the authorizer.
   - Pass request values as `${value}` template parameters (bound as `{param_i}`), never inside quotes. This keeps security invariant 10.
+  - Verified 2026-11-18 (authority task 1.1): `addCodeWithParameters(code, params, {})` exists on `BiscuitBuilder`, `BlockBuilder`, and `AuthorizerBuilder` and binds `{name}` placeholders. A JS number binds as an integer in `$t < {n}` (no `BigInt` needed; `BigInt` also works). `PrivateKey.toString()`/`fromString(hex)` round-trip. `PublicKey.toString()` returns `ed25519/<hex>`, but `PublicKey.fromString(hex, SignatureAlgorithm.Ed25519)` accepts only the hex part, so strip the `ed25519/` prefix. Tokens use `builder.build(privateKey)`, `token.appendBlock(blockBuilder)`, `toBase64()`, `Biscuit.fromBase64(text, publicKey)`, and `token.countBlocks()` (authority block included).
 
 ### DR-2: MCP SDK v1 or v2, with exact import paths for the server, client, in-process transport, stdio server transport, and zod
 - Status: Decided 2026-11-17

@@ -14,13 +14,14 @@
     }
   },
   "scripts": {
-    "build": "pnpm --filter @uninvited/core build && tsc -p tsconfig.build.json",
+    "build": "pnpm --filter @uninvited/core build && pnpm --filter @uninvited/authority build && tsc -p tsconfig.build.json",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/server": "2.4.0",
+    "@uninvited/authority": "workspace:*",
     "@uninvited/core": "workspace:*",
     "zod": "4.6.7"
   },
