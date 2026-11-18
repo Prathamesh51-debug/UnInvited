@@ -220,6 +220,11 @@
         "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1794918513889
+      },
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794918646160
       }
     ],
     "1. Workspace scaffolding": [
@@ -248,6 +253,13 @@
         "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1794918148543
+      }
+    ],
+    "5. Demo servers": [
+      {
+        "executionId": "4b90c028-55fd-4b28-be93-2304f60dc55e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794918646196
       }
     ]
   }

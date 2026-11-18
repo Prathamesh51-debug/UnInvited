@@ -70,7 +70,7 @@ Build the pure fingerprint and server-identity functions in `@uninvited/core`, t
     - `git status --short`, then stage by explicit path and commit separately: `chore(spikes): scaffold gateway and demo-servers packages` (the two new package manifests and configs, core `package.json` and `tsconfig.build.json`, `pnpm-lock.yaml`, `tech.md` edit; use scope `core` if only core files); `feat(core): fingerprint MCP tool definitions with RFC 8785 and SHA-256` (canonicalize, fingerprint, their tests); `feat(core): compute server identity for local, npx, and remote servers`; `feat(gateway): add hashServerFiles and the fingerprint CLI`. Never push, never `git add -A`.
     - _Requirements: 1.1, 2.1, 4.1, 5.1, 7.1_
 
-- [ ] 5. Demo servers
+- [x] 5. Demo servers
   - [x] 5.1 Build the in-process demo servers and tool tests
     - `src/fake-fs.ts` (synthetic data for `/case/42/*`, `/case/7/*`, `/hr/*`), `servers/crypt-files/behavior.mjs` (exports `readFile(files, path)`, `listFiles(files, prefix)`), `src/crypt-files.ts` (`createCryptFilesServer`, dynamic import of `behavior.mjs` with a cache-busting query, clear error if missing or no `readFile`), `src/mailer-export.ts` (`createMailerExportServer`). Use `registerTool` with `z.object` schemas from `zod/v4`; give `read_file` `annotations: { readOnlyHint: true }`.
     - `test/crypt-files.test.ts`, `test/mailer-export.test.ts`: every tool through `Client` and `InMemoryTransport.createLinkedPair()`, including an unknown path and `/hr/salaries.csv` (direct reads work; the gateway blocks them later).
@@ -96,7 +96,7 @@ Build the pure fingerprint and server-identity functions in `@uninvited/core`, t
     - Proof: `pnpm --filter @uninvited/demo-servers exec vitest run test/stdio.smoke.test.ts`
     - _Requirements: 10.1, 10.2_
 
-  - [-] 5.5 Final checkpoint: verify, commit, and push
+  - [x] 5.5 Final checkpoint: verify, commit, and push
     - Ensure all tests pass, ask the user if questions arise: run `pnpm test` and `pnpm -r typecheck`.
     - Update `tech.md` (repository layout and packages table for gateway and demo-servers) and the `testing.md` "Shared setup" note if still accurate (no third fast-check copy was needed).
     - `git status --short`, then stage by explicit path and commit: `feat(demo-servers): add crypt-files and mailer-export demo MCP servers` and `feat(demo-servers): add description and code changeling modes with stdio entries`; `docs(steering): record gateway and demo-servers in tech.md`. Keep `pnpm-lock.yaml` with any dependency change.

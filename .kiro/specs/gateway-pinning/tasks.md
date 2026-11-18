@@ -80,7 +80,7 @@ Build the pass-through MCP gateway, `uninvited.lock` pin enforcement, the `appro
     - **Property 1: P3 The gateway forwards only approved, unchanged tools**
     - **Validates: Requirements 3.5, 6.1, 7.7**
 
-- [ ] 4. Serve entry and CLI
+- [x] 4. Serve entry and CLI
   - [x] 4.1 Stdio entry, exports, demo config, README, hygiene test
     - `src/serve.ts` (load config, start gateway, `StdioServerTransport`, SIGINT/SIGTERM close, `console.error` only; `--config` parsing), `bin/uninvited.mjs` (`serve` goes to `dist/serve.js`, other commands to `runCli`), `src/index.ts` exports for the new modules (this task owns `index.ts`).
     - Root `uninvited.config.json` (aliases `crypt` and `mail` over the demo servers' `dist/` stdio entries, `identityDir` set) and a README "Use with Kiro" section with the example `mcp.json`, the build, copy, `approve`, and restart steps, and the note that agents cannot write `.kiro/settings/`.
@@ -94,13 +94,13 @@ Build the pass-through MCP gateway, `uninvited.lock` pin enforcement, the `appro
     - Proof: `pnpm --filter @uninvited/gateway exec vitest run test/cli-pinning.test.ts test/cli.test.ts`
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8_
 
-  - [-] 4.3 Checkpoint: verify and commit the gateway
+  - [x] 4.3 Checkpoint: verify and commit the gateway
     - Ensure all tests pass, ask the user if questions arise: run `pnpm test` and `pnpm -r typecheck`.
     - `git status --short`; leave `.vscode/` untracked; stage by explicit path; commit separately: `docs(spec): add gateway-pinning spec`; `refactor(core): extract shared fast-check setup into test-setup` (test-setup, core and spikes configs and removed copies, `testing.md`; use scope `spikes` only for spikes-only files); `chore(gateway): add MCP SDK, zod, and fast-check dependencies` (gateway `package.json`, config files, `pnpm-lock.yaml`, `tech.md` import paths); `feat(gateway): add config, lockfile, pin evaluation, decision, and audit`; `feat(gateway): proxy tools with pin enforcement and list_changed blocking`; `feat(gateway): add serve entry and approve, diff, status commands` (with `uninvited.config.json` and `README.md`). Never push, never `git add -A`.
     - _Requirements: 1.1, 4.1, 6.2, 7.7, 9.1, 10.8_
 
-- [ ] 5. Kiro integration
-  - [~] 5.1 Routing check script and hook
+- [x] 5. Kiro integration
+  - [x] 5.1 Routing check script and hook
     - `scripts/hooks/check-mcp-routing.mjs` (Node built-ins only; root from `import.meta.url`; path override in `argv[2]`; routed rule, `disabled` skip, three output cases; exit 0 on every path, including a caught exception) and `.kiro/hooks/check-mcp-routing.json` (`SessionStart`, `node scripts/hooks/check-mcp-routing.mjs`, `timeout: 10`). Kiro asks the user to approve the new hook file; that is expected. Write only this one hook file.
     - `packages/gateway/test/check-mcp-routing.test.ts`: run the script with `execFile(process.execPath, ...)` on temp `mcp.json` files: all routed (empty stdout), one bypassing server (warning names it), a disabled bypassing server (empty), missing file (empty), invalid JSON, no `mcpServers`; every case exits 0.
     - Proof: `pnpm --filter @uninvited/gateway exec vitest run test/check-mcp-routing.test.ts`
@@ -112,7 +112,7 @@ Build the pass-through MCP gateway, `uninvited.lock` pin enforcement, the `appro
     - _Requirements: 2.6, 7.1_
 
 - [ ] 6. Final checkpoint
-  - [~] 6.1 Checkpoint: verify, commit, and push
+  - [-] 6.1 Checkpoint: verify, commit, and push
     - Ensure all tests pass, ask the user if questions arise: run `pnpm test` and `pnpm -r typecheck`.
     - Update `.kiro/steering/tech.md` (repository layout: `packages/test-setup`, gateway modules, `uninvited.config.json`; packages table: gateway's SDK and zod pins and test-setup).
     - `git status --short`; stage by explicit path; leave `.vscode/` untracked; commit separately: `feat(kiro): add SessionStart hook that checks MCP routing` (script, hook file, test); `test(gateway): add stdio smoke test` (only if 5.2 was done); `docs(steering): record test-setup and gateway modules in tech.md`.

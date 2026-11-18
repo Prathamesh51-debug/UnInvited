@@ -232,6 +232,11 @@
         "executionId": "cb435698-7f91-44b7-8bad-971d1f967383",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1794994116893
+      },
+      {
+        "executionId": "cb435698-7f91-44b7-8bad-971d1f967383",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794994235627
       }
     ],
     "5.1 Routing check script and hook": [
@@ -239,6 +244,16 @@
         "executionId": "cb435698-7f91-44b7-8bad-971d1f967383",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1794991008548
+      },
+      {
+        "executionId": "cb435698-7f91-44b7-8bad-971d1f967383",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794994236423
+      },
+      {
+        "executionId": "cb435698-7f91-44b7-8bad-971d1f967383",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794994323658
       }
     ],
     "6.1 Checkpoint: verify, commit, and push": [
@@ -246,6 +261,11 @@
         "executionId": "cb435698-7f91-44b7-8bad-971d1f967383",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1794991008609
+      },
+      {
+        "executionId": "cb435698-7f91-44b7-8bad-971d1f967383",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794994324527
       }
     ],
     "1. Scaffolding": [
@@ -267,6 +287,20 @@
         "executionId": "cb435698-7f91-44b7-8bad-971d1f967383",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1794994109884
+      }
+    ],
+    "4. Serve entry and CLI": [
+      {
+        "executionId": "cb435698-7f91-44b7-8bad-971d1f967383",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794994235695
+      }
+    ],
+    "5. Kiro integration": [
+      {
+        "executionId": "cb435698-7f91-44b7-8bad-971d1f967383",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794994323737
       }
     ]
   }
