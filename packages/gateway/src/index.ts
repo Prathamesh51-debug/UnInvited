@@ -16,3 +16,4 @@ export type { IdentityOutcome, UpstreamConnector } from './upstream.js';
 export { createGateway, deniedText } from './proxy.js';
 export type { Gateway, GatewayOptions } from './proxy.js';
 export { parseServeArgs, runServe } from './serve.js';
+export { createAuthorityCheck, denyAllAuthority, setupAuthority } from './authority-check.js';

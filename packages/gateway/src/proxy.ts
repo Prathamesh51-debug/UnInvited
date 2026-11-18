@@ -3,6 +3,7 @@ import type { Transport } from '@modelcontextprotocol/client';
 import { ProtocolError, ProtocolErrorCode, Server } from '@modelcontextprotocol/server';
 import { fingerprintTool } from '@uninvited/core';
 import type { FieldChange, ToolDefinition } from '@uninvited/core';
+import { denyAllAuthority } from './authority-check.js';
 import { buildAuditDiff, createArgsDigester, createFileAuditSink } from './audit.js';
 import type { AuditEvent, AuditSink } from './audit.js';
 import type { GatewayConfig } from './config.js';
@@ -62,6 +63,9 @@ export function deniedText(alias: string, tool: string, reasons: readonly Reason
     const fields = diff !== undefined && diff.length > 0 ? ` (fields: ${diff.map((c) => c.field).join(', ')})` : '';
     return `Not who you invited: ${name} changed since you approved it${fields}. Run: uninvited diff ${alias} ${tool}`;
   }
+  if (reasons.includes('token_missing')) {
+    return `UnInvited denied ${name}: no invitation (set UNINVITED_TOKEN in the gateway environment)`;
+  }
   return `UnInvited denied ${name} (${reasons[0] ?? 'method_denied'})`;
 }
 
@@ -70,6 +74,9 @@ export function createGateway(opts: GatewayOptions): Gateway {
   const connector = opts.connector ?? defaultConnector;
   const audit = opts.audit ?? createFileAuditSink(config.auditLog);
   const now = opts.now ?? (() => new Date());
+  // Invariant 1: with authority required and no check supplied, deny every call.
+  const authorityCheck: AuthorityCheck | undefined =
+    opts.authority ?? (config.authority === 'off' ? undefined : denyAllAuthority('authority_unavailable'));
   const digest = createArgsDigester();
   const upstreams = new Map<string, Upstream>();
   let agent: Server | undefined;
@@ -216,6 +223,7 @@ export function createGateway(opts: GatewayOptions): Gateway {
         ...(fingerprint !== undefined ? { fingerprint: fingerprint as AuditEvent['fingerprint'] } : {}),
         argsDigest,
         ...(r.diff !== undefined ? { diff: buildAuditDiff(r.diff) } : {}),
+        ...(r.authority !== undefined ? { authority: r.authority } : {}),
       });
       return denied(
         parts === undefined || alias === undefined || tool === undefined
@@ -258,8 +266,8 @@ export function createGateway(opts: GatewayOptions): Gateway {
       if (ev.diff !== undefined) r.diff = ev.diff;
       return r;
     };
-    const ctx: CallContext = { alias, tool, args };
-    const decision = await decideCall(ctx, identityCheck, opts.authority);
+    const ctx: CallContext = { alias, tool, args, fingerprint };
+    const decision = await decideCall(ctx, identityCheck, authorityCheck);
     if (lock !== undefined && next !== undefined) await persist(lock, next);
     // 5. DENY: audit and return the error result. ALLOW: forward and return the result unchanged.
     if (decision.verdict !== 'ALLOW') return finish(alias, tool, decision, fingerprint);
@@ -269,7 +277,16 @@ export function createGateway(opts: GatewayOptions): Gateway {
     } catch {
       return finish(alias, tool, { verdict: 'DENY', reasons: ['upstream_unavailable'] }, fingerprint);
     }
-    await emit({ kind: 'call', alias, tool, verdict: 'ALLOW', reasons: decision.reasons, fingerprint, argsDigest });
+    await emit({
+      kind: 'call',
+      alias,
+      tool,
+      verdict: 'ALLOW',
+      reasons: decision.reasons,
+      fingerprint,
+      argsDigest,
+      ...(decision.authority !== undefined ? { authority: decision.authority } : {}),
+    });
     return result;
   }
 

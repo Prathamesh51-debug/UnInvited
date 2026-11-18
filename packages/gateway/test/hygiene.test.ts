@@ -11,8 +11,7 @@ const forbidden: { name: string; pattern: RegExp }[] = [
   { name: 'console.info', pattern: /console\s*\.\s*info\b/ },
   { name: 'console.debug', pattern: /console\s*\.\s*debug\b/ },
   { name: 'process.stdout', pattern: /process\s*\.\s*stdout\b/ },
-  { name: 'static Biscuit import', pattern: /^\s*(?:import|export)\b[^;]*?\bfrom\s*['"]@biscuit-auth\/biscuit-wasm['"]/m },
-  { name: 'bare Biscuit import', pattern: /^\s*import\s*['"]@biscuit-auth\/biscuit-wasm['"]/m },
+  { name: 'any mention of the Biscuit package', pattern: /@biscuit-auth\/biscuit-wasm/ },
 ];
 
 describe('gateway src hygiene', () => {

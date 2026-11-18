@@ -64,6 +64,7 @@ beforeEach(async () => {
   config = parseConfig(
     JSON.stringify({
       version: 1,
+      authority: 'off',
       lockfile: 'uninvited.lock',
       auditLog: 'audit.jsonl',
       servers: [{ alias: 'crypt', transport: 'stdio', command: 'node', args: ['x.js'], identityDir: 'srv' }],
