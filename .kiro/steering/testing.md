@@ -41,5 +41,4 @@ P3 runs in-process: every MCP connection in it uses the SDK's `InMemoryTransport
 - Segments matching `^[A-Za-z0-9_-]{1,12}(\.[A-Za-z0-9]{1,4})?$` (Safe_Segment in the project-foundation spec) meet this rule and also exclude `.`. `fc.stringMatching` generates them.
 
 ## Shared setup
-- `packages/core/test/setup/fast-check.ts` and `spikes/test/setup/fast-check.ts` are identical copies. Change both together.
-- When a third package needs the setup, extract a shared workspace package instead of adding a third copy.
+- `packages/test-setup` (`@uninvited/test-setup`, private) holds `src/fast-check.ts` and its test `test/num-runs.test.ts`. Core, gateway, and spikes list the file in `setupFiles` by relative path (`../test-setup/src/fast-check.ts`; `../packages/test-setup/src/fast-check.ts` for spikes). There are no copies; change the one file.

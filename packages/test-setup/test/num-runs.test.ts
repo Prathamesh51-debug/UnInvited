@@ -1,7 +1,7 @@
 // Example tests for the FC_NUM_RUNS setup: project-foundation Requirements 6.1, 6.2, 6.3, 6.4.
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { resolveNumRuns } from './setup/fast-check.js';
+import { resolveNumRuns } from '../src/fast-check.js';
 
 describe('resolveNumRuns', () => {
   it('gives 100 when FC_NUM_RUNS is unset', () => {
