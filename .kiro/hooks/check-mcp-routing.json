@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "check-mcp-routing",
+      "description": "At session start, warn about MCP servers in .kiro/settings/mcp.json that bypass the UnInvited gateway.",
+      "trigger": "SessionStart",
+      "action": { "type": "command", "command": "node scripts/hooks/check-mcp-routing.mjs" },
+      "timeout": 10,
+      "enabled": true
+    }
+  ]
+}
