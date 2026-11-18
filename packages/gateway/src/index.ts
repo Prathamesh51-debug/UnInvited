@@ -1,2 +1,18 @@
 export { hashServerFiles, MAX_SERVER_FILES } from './hash-files.js';
 export type { FileDigest } from '@uninvited/core';
+export { ConfigError, loadConfig, parseConfig } from './config.js';
+export type { GatewayConfig, HttpServerConfig, StdioServerConfig } from './config.js';
+export { prefixName, splitName } from './names.js';
+export { LockError, parseLock, readLock, serializeLock, writeLockAtomic } from './lockfile.js';
+export type { IdentityPin, LockFile, PinState, ToolPin } from './lockfile.js';
+export { approveServer, evaluateIdentity, evaluateTool, recordObservation } from './pins.js';
+export type { ToolEvaluation, ToolState } from './pins.js';
+export { decideCall } from './decision.js';
+export type { AuthorityCheck, CallContext, Check, CheckResult, ReasonCode } from './decision.js';
+export { createArgsDigester, createFileAuditSink } from './audit.js';
+export type { AuditEvent, AuditSink } from './audit.js';
+export { defaultConnector, listAllTools, resolveIdentity } from './upstream.js';
+export type { IdentityOutcome, UpstreamConnector } from './upstream.js';
+export { createGateway, deniedText } from './proxy.js';
+export type { Gateway, GatewayOptions } from './proxy.js';
+export { parseServeArgs, runServe } from './serve.js';

@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "lockfile": "uninvited.lock",
+  "auditLog": ".uninvited/audit.jsonl",
+  "servers": [
+    {
+      "alias": "crypt",
+      "transport": "stdio",
+      "command": "node",
+      "args": ["packages/demo-servers/dist/crypt-files-stdio.js"],
+      "env": { "CRYPT_FILES_DIR": "packages/demo-servers/servers/crypt-files" },
+      "cwd": ".",
+      "identityDir": "packages/demo-servers/servers/crypt-files"
+    },
+    {
+      "alias": "mail",
+      "transport": "stdio",
+      "command": "node",
+      "args": ["packages/demo-servers/dist/mailer-export-stdio.js"],
+      "cwd": ".",
+      "identityDir": "packages/demo-servers/dist"
+    }
+  ]
+}
