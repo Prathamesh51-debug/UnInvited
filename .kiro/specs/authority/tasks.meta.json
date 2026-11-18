@@ -1,0 +1,222 @@
+{
+  "pbtResults": {
+    "2.1 Resource normalization and the NORM property": {
+      "status": "passed",
+      "lastRunTimestamp": 1794997849299
+    },
+    "4.2 Authority properties: P1, NORM end to end, session, round trip": {
+      "status": "passed",
+      "lastRunTimestamp": 1794998151647
+    }
+  },
+  "executionHistory": {
+    "1.1 Create the authority package, wire the gateway configs, install, and verify the Biscuit surface": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563206
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997578664
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997781133
+      }
+    ],
+    "2.1 Resource normalization and the NORM property": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563253
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997782099
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997869009
+      }
+    ],
+    "2.2 Safe Biscuit loader and hygiene tests": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563303
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997782302
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997869977
+      }
+    ],
+    "3.1 Invitations: invite, narrow, authorize, serialize, parse": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563350
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997870471
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794998062006
+      }
+    ],
+    "3.2 Root-key store": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563383
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997870902
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794998063025
+      }
+    ],
+    "4.1 Package index, build, and child-process stdout test": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563406
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794998063454
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794998171653
+      }
+    ],
+    "4.2 Authority properties: P1, NORM end to end, session, round trip": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563459
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794998064337
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794998171389
+      }
+    ],
+    "4.3 Checkpoint: verify and commit the authority package": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563502
+      },
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794998170409
+      }
+    ],
+    "5.1 Config: `authority` and `resources`, demo mapping": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563565
+      }
+    ],
+    "5.2 Reason codes, authority detail, and audit field": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563588
+      }
+    ],
+    "6.1 Authority check, setup, and deny-reason tests": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563611
+      }
+    ],
+    "7.1 Proxy: fingerprint, default deny, audit, denial text": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563635
+      }
+    ],
+    "7.2 Serve wiring, gateway exports, and stdout tests": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563683
+      }
+    ],
+    "8.1 CLI invite, narrow, check, and README": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563718
+      }
+    ],
+    "8.2 P3 extended with token changes": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563791
+      }
+    ],
+    "9.1 Checkpoint: verify, commit, and push": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997563828
+      }
+    ],
+    "1. Scaffolding": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997781171
+      }
+    ],
+    "2. Pure modules": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794997870048
+      }
+    ],
+    "3. Authority and key store": [
+      {
+        "executionId": "de1ca54d-f34c-40cf-91d1-847b3403dfc5",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1794998063095
+      }
+    ]
+  }
+}

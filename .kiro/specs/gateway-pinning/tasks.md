@@ -111,8 +111,8 @@ Build the pass-through MCP gateway, `uninvited.lock` pin enforcement, the `appro
     - Proof: `pnpm --filter @uninvited/gateway exec vitest run test/serve.smoke.test.ts`
     - _Requirements: 2.6, 7.1_
 
-- [ ] 6. Final checkpoint
-  - [-] 6.1 Checkpoint: verify, commit, and push
+- [x] 6. Final checkpoint
+  - [x] 6.1 Checkpoint: verify, commit, and push
     - Ensure all tests pass, ask the user if questions arise: run `pnpm test` and `pnpm -r typecheck`.
     - Update `.kiro/steering/tech.md` (repository layout: `packages/test-setup`, gateway modules, `uninvited.config.json`; packages table: gateway's SDK and zod pins and test-setup).
     - `git status --short`; stage by explicit path; leave `.vscode/` untracked; commit separately: `feat(kiro): add SessionStart hook that checks MCP routing` (script, hook file, test); `test(gateway): add stdio smoke test` (only if 5.2 was done); `docs(steering): record test-setup and gateway modules in tech.md`.
