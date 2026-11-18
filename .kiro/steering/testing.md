@@ -37,7 +37,8 @@ P3 runs in-process: every MCP connection in it uses the SDK's `InMemoryTransport
 - A property from a spec's `design.md` also carries the comment `// Feature: <spec>, Property <n>: <title>` above the test.
 
 ## Generators
-- Until NORM exists, generated path segments never contain `/`, `\`, or `%` and never equal `..`. Biscuit's `starts_with` compares raw strings, so `/case/42/../../hr/x` passes a `/case/42/` check, and `\` or `%2F` can hide a separator.
+- NORM exists (`normalizeResource` in `@uninvited/authority`), so tests that send paths through it may generate hostile segments: `..`, `.`, empty, `%2F`, `%2f`, `%5C`, `%252F`, `%2e%2e`, `\`, NUL, control characters, and dot-and-space segments. Add near-miss prefixes such as `/case/42` against `/case/420/`.
+- Tests that bypass the normalizer keep the old rule: generated path segments never contain `/`, `\`, or `%` and never equal `..`. Biscuit's `starts_with` compares raw strings, so `/case/42/../../hr/x` passes a `/case/42/` check, and `\` or `%2F` can hide a separator.
 - Segments matching `^[A-Za-z0-9_-]{1,12}(\.[A-Za-z0-9]{1,4})?$` (Safe_Segment in the project-foundation spec) meet this rule and also exclude `.`. `fc.stringMatching` generates them.
 
 ## Shared setup
