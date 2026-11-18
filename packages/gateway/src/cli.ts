@@ -14,6 +14,17 @@
  *   2  bad input: unknown command, alias, or tool; bad config; corrupt lock; `approve <alias> <tool>`
  *      on an unapproved identity; identity cannot be computed. Nothing on stdout, one stderr line.
  *   3  upstream cannot connect or list. The lock is not written.
+ * `uninvited invite|narrow|check ...`, each with `[--key-dir <path>]` (default `~/.uninvited`):
+ *   invite --tools a__x,b__y --prefix /p/ [--prefix ...] --expires 1h [--session ID] [--fingerprint a__x=sha256:...]
+ *     prints the token and a newline on stdout (nothing else). Loads or creates the root key.
+ *   narrow <token> [--tools ...] [--prefix ...] [--expires 30m] [--session ID] [--fingerprint ...] [--delegated-to L]
+ *     needs root.pub; prints the narrowed token. At least one restriction option.
+ *   check <token> <alias__tool> <path> [--session ID] [--fingerprint sha256:...]
+ *     prints `ALLOW blocks=<n>` or `DENY <reason> blocks=<n>`; needs root.pub.
+ *   0  success or ALLOW   1  DENY (check)
+ *   2  bad arguments, invalid input, or unparsable token. Nothing on stdout, one stderr line.
+ *   3  key store error, Biscuit cannot load, or missing root key.
+ * Messages never contain token or key text.
  * Upstreams start only when needed (`diff` and `status` never start a server whose identity is not
  * approved and equal) and are closed before returning.
  */
@@ -28,6 +39,16 @@ import { readLock, writeLockAtomic } from './lockfile.js';
 import { approveServer, evaluateIdentity, evaluateTool } from './pins.js';
 import { defaultConnector, listAllTools, resolveIdentity } from './upstream.js';
 import type { UpstreamConnector, UpstreamServer } from './upstream.js';
+import {
+  InvitationError,
+  KeyStoreError,
+  LoaderError,
+  createAuthority,
+  defaultKeyDir,
+  loadOrCreateRootKey,
+  loadRootPublicKey,
+} from '@uninvited/authority';
+import type { Authority } from '@uninvited/authority';
 
 export interface CliIo {
   stdout: (s: string) => void;
@@ -117,6 +138,10 @@ export interface CliDeps {
   connector?: UpstreamConnector;
   cwd?: string;
   now?: () => Date;
+  /** Root key directory for invite, narrow, check. Default `defaultKeyDir()`; tests pass a temp directory. */
+  keyDir?: string;
+  /** Authority instance for invite, narrow, check. Default `createAuthority({ now })`. */
+  authority?: Authority;
 }
 
 class UpstreamFailure extends Error {}
@@ -243,8 +268,157 @@ async function runPinning(argv: readonly string[], io: CliIo, deps: CliDeps): Pr
 }
 
 
+const AUTHORITY_USAGE =
+  'usage: uninvited invite --tools a__x,b__y --prefix /p/ [--prefix ...] --expires 1h [--session ID] [--fingerprint a__x=sha256:...]\n' +
+  '       uninvited narrow <token> [--tools ...] [--prefix ...] [--expires 30m] [--session ID] [--fingerprint ...] [--delegated-to LABEL]\n' +
+  '       uninvited check <token> <tool> <path> [--session ID] [--fingerprint sha256:...]   (all accept --key-dir <path>)';
+
+class KeyFailure extends Error {}
+
+const FLAGS_BY_COMMAND: Record<string, readonly string[]> = {
+  invite: ['--tools', '--prefix', '--expires', '--session', '--fingerprint', '--key-dir'],
+  narrow: ['--tools', '--prefix', '--expires', '--session', '--fingerprint', '--delegated-to', '--key-dir'],
+  check: ['--session', '--fingerprint', '--key-dir'],
+};
+const REPEATABLE = new Set(['--prefix', '--fingerprint']);
+
+function parseExpires(text: string, now: Date): Date {
+  const m = /^([1-9][0-9]*)([smhd])$/.exec(text);
+  if (m === null) throw new BadInput('--expires must look like 30s, 15m, 1h, or 7d');
+  const unit = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[m[2] as 's' | 'm' | 'h' | 'd'];
+  const ms = Number(m[1]) * unit;
+  if (!Number.isSafeInteger(ms) || ms > 366 * 86_400_000) throw new BadInput('--expires is too far ahead (at most 365d)');
+  return new Date(now.getTime() + ms);
+}
+
+function parseFingerprintPairs(values: readonly string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const v of values) {
+    const i = v.indexOf('=');
+    if (i <= 0) throw new BadInput('--fingerprint must look like alias__tool=sha256:<hex>');
+    out[v.slice(0, i)] = v.slice(i + 1);
+  }
+  return out;
+}
+
+async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): Promise<0 | 1 | 2 | 3> {
+  const [command, ...rest] = argv as [string, ...string[]];
+  const allowed = FLAGS_BY_COMMAND[command]!;
+  const positional: string[] = [];
+  const flags = new Map<string, string[]>();
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]!;
+    if (a.startsWith('--')) {
+      if (!allowed.includes(a)) throw new BadInput(`unknown option: ${a}`);
+      const v = rest[++i];
+      if (v === undefined) throw new BadInput(`${a} needs a value`);
+      const list = flags.get(a) ?? [];
+      if (list.length > 0 && !REPEATABLE.has(a)) throw new BadInput(`${a} given twice`);
+      list.push(v);
+      flags.set(a, list);
+    } else positional.push(a);
+  }
+  const one = (name: string): string | undefined => flags.get(name)?.[0];
+  const now = (deps.now ?? (() => new Date()))();
+  const keyDir = one('--key-dir') ?? deps.keyDir ?? defaultKeyDir();
+
+  const expected = command === 'invite' ? 0 : command === 'narrow' ? 1 : 3;
+  if (positional.length !== expected) throw new BadInput(AUTHORITY_USAGE);
+
+  // Validate input before touching the key store, so bad input never creates a key.
+  const toolsFlag = one('--tools');
+  const tools = toolsFlag === undefined ? undefined : toolsFlag.split(',');
+  const prefixes = flags.get('--prefix');
+  const expiresFlag = one('--expires');
+  const expiresAt = expiresFlag === undefined ? undefined : parseExpires(expiresFlag, now);
+  const session = one('--session');
+  const fpFlags = flags.get('--fingerprint');
+
+  if (command === 'invite') {
+    if (tools === undefined || prefixes === undefined || expiresAt === undefined) {
+      throw new BadInput('invite needs --tools, --prefix, and --expires');
+    }
+  } else if (command === 'narrow') {
+    if (tools === undefined && prefixes === undefined && expiresAt === undefined && session === undefined && fpFlags === undefined) {
+      throw new BadInput('narrow needs at least one restriction option');
+    }
+  } else if (fpFlags !== undefined && fpFlags.length > 1) {
+    throw new BadInput('--fingerprint given twice');
+  }
+
+  let authority: Authority;
+  try {
+    authority = deps.authority ?? (await createAuthority({ now: () => now }));
+  } catch (e) {
+    if (e instanceof LoaderError) throw new KeyFailure('cannot load the Biscuit library');
+    throw e;
+  }
+
+  try {
+    if (command === 'invite') {
+      const fingerprints = fpFlags === undefined ? undefined : parseFingerprintPairs(fpFlags);
+      const { privateKey } = await loadOrCreateRootKey(authority.biscuit, keyDir);
+      const token = authority.invite(privateKey, {
+        tools: tools!,
+        resourcePrefixes: prefixes!,
+        expiresAt: expiresAt!,
+        ...(session === undefined ? {} : { session }),
+        ...(fingerprints === undefined ? {} : { fingerprints }),
+      });
+      io.stdout(`${authority.serialize(token)}\n`);
+      return 0;
+    }
+    const publicKey = await loadRootPublicKey(authority.biscuit, keyDir);
+    const token = authority.parse(positional[0]!, publicKey);
+    if (command === 'narrow') {
+      const fingerprints = fpFlags === undefined ? undefined : parseFingerprintPairs(fpFlags);
+      const delegatedTo = one('--delegated-to');
+      const narrowed = authority.narrow(token, {
+        ...(tools === undefined ? {} : { tools }),
+        ...(prefixes === undefined ? {} : { resourcePrefixes: prefixes }),
+        ...(expiresAt === undefined ? {} : { expiresAt }),
+        ...(session === undefined ? {} : { session }),
+        ...(fingerprints === undefined ? {} : { fingerprints }),
+        ...(delegatedTo === undefined ? {} : { delegatedTo }),
+      });
+      io.stdout(`${authority.serialize(narrowed)}\n`);
+      return 0;
+    }
+    const sep = positional[1]!.indexOf('__');
+    if (sep <= 0) throw new BadInput('<tool> must look like alias__tool');
+    const fingerprint = fpFlags?.[0];
+    const result = authority.authorize(token, {
+      server: positional[1]!.slice(0, sep),
+      tool: positional[1]!.slice(sep + 2),
+      resource: positional[2]!,
+      now,
+      ...(fingerprint === undefined ? {} : { fingerprint }),
+      ...(session === undefined ? {} : { session }),
+    });
+    io.stdout(
+      result.verdict === 'ALLOW'
+        ? `ALLOW blocks=${result.blocks}\n`
+        : `DENY ${result.reason} blocks=${result.blocks}\n`,
+    );
+    return result.verdict === 'ALLOW' ? 0 : 1;
+  } catch (e) {
+    if (e instanceof KeyStoreError) throw new KeyFailure(`key store error: ${e.code}`);
+    if (e instanceof InvitationError) throw new BadInput(`invalid input: ${e.code}`);
+    throw e;
+  }
+}
+
 export async function runCli(argv: readonly string[], io: CliIo, deps: CliDeps = {}): Promise<0 | 1 | 2 | 3> {
   const command = argv[0];
+  if (command === 'invite' || command === 'narrow' || command === 'check') {
+    try {
+      return await runAuthority(argv, io, deps);
+    } catch (e) {
+      // Messages are fixed text or error codes, never token or key text.
+      io.stderr(`${e instanceof BadInput || e instanceof KeyFailure ? e.message : 'internal error'}\n`);
+      return e instanceof KeyFailure ? 3 : 2;
+    }
+  }
   if (command !== 'approve' && command !== 'diff' && command !== 'status') return runFingerprint(argv, io);
   try {
     return await runPinning(argv, io, deps);

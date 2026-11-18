@@ -26,6 +26,19 @@ The gateway runs as a stdio MCP server and proxies the demo servers `crypt` and 
    ```
 4. Restart MCP in Kiro (or the session). Check state any time with `node packages/gateway/bin/uninvited.mjs status`.
 
+### Invitations (authority check)
+Every call must also be covered by an invitation (Biscuit token). With no token the gateway denies the call (`token_missing`).
+- Mint a token. The first run creates the root key in `~/.uninvited/`; the token is printed on stdout:
+  ```powershell
+  node packages/gateway/bin/uninvited.mjs invite --tools crypt__read_file --prefix /case/42/ --expires 1h
+  ```
+- Put it in the `mcp.json` server entry as `"env": { "UNINVITED_TOKEN": "<token>" }`. Optionally add `"UNINVITED_SESSION": "<id>"` too. Setup no longer prints the session ID, so a token minted with `--session <id>` only works if you set the same ID there.
+- Narrow a token with `narrow <token> --tools ... --prefix ... --expires 30m`, and test it with `check <token> crypt__read_file /case/42/notes.md` (prints `ALLOW` or `DENY <reason>`).
+- For an identity-only demo (pinning without invitations), set `"authority": "off"` in `uninvited.config.json`.
+- The `resources` mapping in `uninvited.config.json` says which argument holds the resource path for each tool (for example `crypt.read_file` uses `path`). A tool with no mapping is denied.
+- A token passed on the command line is visible in the process list and shell history. That is acceptable for a local demo.
+- Demo of default deny: with a token that covers only `crypt__read_file`, a call to `mail__send_export` is denied, even though the tool is approved.
+
 ## Kiro
 
 This project is built with [Kiro](https://kiro.dev) for the Kiroween 2026 hackathon. The `.kiro/` folder holds its specs, steering files, and hooks.
