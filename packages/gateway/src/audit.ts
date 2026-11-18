@@ -24,6 +24,8 @@ export interface AuditEvent {
   diff?: AuditDiffEntry[];
   listed?: number;
   hidden?: number;
+  /** Authority check detail. Never holds token text. */
+  authority?: { verdict: Verdict; reason: ReasonCode; blocks?: number };
 }
 
 export interface AuditSink {

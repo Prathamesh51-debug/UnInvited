@@ -61,3 +61,23 @@ describe('buildAuditDiff', () => {
     expect(d?.after).toBe('"short"');
   });
 });
+describe('authority audit field', () => {
+  it('writes verdict, reason, and blocks, and never token text', async () => {
+    const marker = 'TOKEN-MARKER-9f3a';
+    const file = path.join(dir, 'a.jsonl');
+    const args = { token: marker };
+    const e: AuditEvent = {
+      v: 1,
+      ts: 't',
+      kind: 'call',
+      verdict: 'DENY',
+      reasons: ['authority_denied'],
+      argsDigest: createArgsDigester()(args),
+      authority: { verdict: 'DENY', reason: 'authority_denied', blocks: 1 },
+    };
+    await createFileAuditSink(file).write(e);
+    const text = await readFile(file, 'utf8');
+    expect((JSON.parse(text) as AuditEvent).authority).toEqual({ verdict: 'DENY', reason: 'authority_denied', blocks: 1 });
+    expect(text).not.toContain(marker);
+  });
+});

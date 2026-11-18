@@ -14,43 +14,63 @@ export type ReasonCode =
   | 'upstream_unavailable'
   | 'transport_unsupported'
   | 'lock_invalid'
-  | 'method_denied';
+  | 'method_denied'
+  | 'token_missing'
+  | 'token_invalid'
+  | 'tool_unmapped'
+  | 'resource_missing'
+  | 'resource_invalid'
+  | 'authority_denied'
+  | 'authority_error'
+  | 'authority_unavailable';
 
 /** `args` reach checks but are never logged. */
 export interface CallContext {
   alias: string;
   tool: string;
   args: unknown;
+  /** Current fingerprint of the tool, when known. */
+  fingerprint?: string;
 }
 
 export interface CheckResult {
   verdict: Verdict;
   reasons: ReasonCode[];
   diff?: FieldChange[];
+  /** Detail of the authority check; never holds token text. */
+  authority?: { verdict: Verdict; reason: ReasonCode; blocks?: number };
 }
 
 export type Check = (ctx: CallContext) => CheckResult | Promise<CheckResult>;
 
-/** Seam for the Biscuit authority check, added by a later spec. Not wired in this spec. */
+/** The Biscuit authority check (check 2). Every check must ALLOW. */
 export type AuthorityCheck = Check;
 
-async function run(check: Check, ctx: CallContext): Promise<CheckResult> {
+async function run(check: Check, ctx: CallContext, onThrow: ReasonCode): Promise<CheckResult> {
   try {
     return await check(ctx);
   } catch {
-    return { verdict: 'DENY', reasons: ['identity_error'] };
+    return { verdict: 'DENY', reasons: [onThrow] };
   }
 }
 
 /** Runs the identity check and the optional authority check; every check must ALLOW. */
 export async function decideCall(ctx: CallContext, identity: Check, authority?: AuthorityCheck): Promise<CheckResult> {
-  const results = [await run(identity, ctx)];
-  if (authority !== undefined) results.push(await run(authority, ctx));
+  const results = [await run(identity, ctx, 'identity_error')];
+  if (authority !== undefined) {
+    const r = await run(authority, ctx, 'authority_error');
+    if (r.authority === undefined && r.reasons[0] === 'authority_error' && r.verdict === 'DENY') {
+      r.authority = { verdict: 'DENY', reason: 'authority_error' };
+    }
+    results.push(r);
+  }
   const diff = results.find((r) => r.diff !== undefined)?.diff;
   const out: CheckResult = {
     verdict: combineVerdicts(results.map((r) => r.verdict)),
     reasons: results.flatMap((r) => r.reasons),
   };
   if (diff !== undefined) out.diff = diff;
+  const detail = results.find((r) => r.authority !== undefined)?.authority;
+  if (detail !== undefined) out.authority = detail;
   return out;
 }

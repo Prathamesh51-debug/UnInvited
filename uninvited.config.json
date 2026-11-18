@@ -2,6 +2,15 @@
   "version": 1,
   "lockfile": "uninvited.lock",
   "auditLog": ".uninvited/audit.jsonl",
+  "resources": {
+    "crypt": {
+      "read_file": { "arg": "path" },
+      "list_files": { "arg": "prefix" }
+    },
+    "mail": {
+      "send_export": { "arg": "path" }
+    }
+  },
   "servers": [
     {
       "alias": "crypt",

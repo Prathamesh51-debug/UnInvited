@@ -23,6 +23,8 @@ export interface GatewayConfig {
   version: 1;
   lockfile: string;
   auditLog: string;
+  authority: 'required' | 'off';
+  resources: Record<string, Record<string, { arg: string }>>;
   servers: (StdioServerConfig | HttpServerConfig)[];
   baseDir: string;
 }
@@ -47,11 +49,15 @@ const stdioSchema = z
   })
   .strict();
 const httpSchema = z.object({ alias, transport: z.literal('http'), url: z.string().min(1) }).strict();
+const toolName = z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/);
+const resourceArg = z.object({ arg: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/) }).strict();
 const configSchema = z
   .object({
     version: z.literal(1),
     lockfile: z.string().min(1).default('uninvited.lock'),
     auditLog: z.string().min(1).default('.uninvited/audit.jsonl'),
+    authority: z.enum(['required', 'off']).default('required'),
+    resources: z.record(alias, z.record(toolName, resourceArg)).default({}),
     servers: z.array(z.discriminatedUnion('transport', [stdioSchema, httpSchema])).min(1).max(20),
   })
   .strict();
@@ -83,11 +89,16 @@ export function parseConfig(text: string, baseDir: string): GatewayConfig {
       throw new ConfigError(`server ${s.alias}: stdio needs identityDir or an npx command`);
     }
   }
+  for (const a of Object.keys(parsed.data.resources)) {
+    if (!seen.has(a)) throw new ConfigError(`resources: unknown alias: ${a}`);
+  }
   const base = path.resolve(baseDir);
   return {
     version: 1,
     lockfile: path.resolve(base, parsed.data.lockfile),
     auditLog: path.resolve(base, parsed.data.auditLog),
+    authority: parsed.data.authority,
+    resources: parsed.data.resources,
     servers: parsed.data.servers.map((s) => {
       if (s.transport === 'http') return s;
       const { env, cwd, identityDir, ...rest } = s;
