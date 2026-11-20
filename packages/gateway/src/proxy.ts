@@ -66,7 +66,7 @@ export function deniedText(alias: string, tool: string, reasons: readonly Reason
   if (reasons.includes('token_missing')) {
     return `UnInvited denied ${name}: no invitation (set UNINVITED_TOKEN in the gateway environment)`;
   }
-  return `UnInvited denied ${name} (${reasons[0] ?? 'method_denied'})`;
+  return `UnInvited denied ${name} (${reasons.find((r) => r !== 'ok') ?? reasons[0] ?? 'method_denied'})`;
 }
 
 export function createGateway(opts: GatewayOptions): Gateway {

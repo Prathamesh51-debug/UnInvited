@@ -166,6 +166,17 @@ describe('gateway authority', () => {
     expect(await auditText()).not.toContain(token.slice(20, 60));
   });
 
+  it('names authority_denied, not ok, in the denial text of a narrowed token', async () => {
+    await approve();
+    token = authority.serialize(authority.narrow(mint(['/case/42/']), { resourcePrefixes: ['/case/42/sub/'] }));
+    const client = await open(realCheck(rootPublic));
+    const res = await client.callTool(readCall);
+    expect(res.isError).toBe(true);
+    const text = JSON.stringify(res.content);
+    expect(text).toContain('authority_denied');
+    expect(text).not.toContain('(ok)');
+  });
+
   it('denies with the hint when no token is set', async () => {
     await approve();
     const client = await open(realCheck(rootPublic));
