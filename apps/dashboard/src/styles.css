@@ -1,0 +1,57 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #14121a;
+  color: #e8e6ee;
+}
+.app {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+.launcher,
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+button {
+  padding: 0.5rem 0.9rem;
+  border: 1px solid #5b5470;
+  border-radius: 4px;
+  background: #241f30;
+  color: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.notice {
+  padding: 0.5rem;
+  border-left: 3px solid #d9a441;
+}
+.event-log {
+  list-style: none;
+  margin: 1rem 0;
+  padding: 0;
+  font-family: ui-monospace, monospace;
+  font-size: 0.9rem;
+}
+.event {
+  padding: 0.25rem 0.5rem;
+  border-left: 3px solid #5b5470;
+}
+.event-label {
+  font-weight: 700;
+}
+.event-allow {
+  border-color: #4caf70;
+}
+.event-deny {
+  border-color: #d9534f;
+}
+.event-changed {
+  border-color: #d9a441;
+}
