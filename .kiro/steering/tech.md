@@ -33,13 +33,20 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 | `@modelcontextprotocol/server` | 2.4.0 | prod, exact | spikes, gateway, demo-servers |
 | `@modelcontextprotocol/client` | 2.4.0 | prod (spikes, gateway), dev (demo-servers), exact | spikes, gateway, demo-servers |
 | `zod` | 4.6.7 | prod, exact | spikes, gateway, demo-servers |
-| `vite` | 8.3.8 | dev, exact | `@uninvited/spikes` |
 | `vite-plugin-wasm` | 3.6.0 | dev, exact | `@uninvited/spikes` |
+| `react`, `react-dom` | 19.3.1 | prod, exact | `@uninvited/dashboard` |
+| `@types/react`, `@types/react-dom` | 19.3.0 | dev, exact | `@uninvited/dashboard` |
+| `@vitejs/plugin-react` | 6.3.0 | dev, exact | `@uninvited/dashboard` |
+| `happy-dom` | 21.0.4 | dev, exact | `@uninvited/dashboard` |
+| `@testing-library/react` | 16.3.3 | dev, exact | `@uninvited/dashboard` |
+| `@testing-library/dom` | 10.4.2 | dev, exact | `@uninvited/dashboard` |
+| `vite` | 8.3.8 | dev, exact | `@uninvited/dashboard`, `@uninvited/spikes` |
 
 - The root `package.json` has no dependencies.
 - `@uninvited/gateway` depends on `@uninvited/core` and `@uninvited/authority` (both `workspace:*`), the MCP SDK, and zod. The gateway has no direct Biscuit dependency. `@uninvited/demo-servers` also uses `@uninvited/core` and `@uninvited/gateway` as workspace devDependencies.
 - `@uninvited/test-setup` (private, 0.0.0) holds the shared fast-check setup. Core and gateway load it through `setupFiles: ['../test-setup/src/fast-check.ts']`, not as a dependency.
-- `vite` is a direct devDependency of spikes (Vite load check). Core does not depend on it.
+- `vite` is a direct devDependency of spikes (Vite load check) and of the dashboard. Core does not depend on it. Playwright was not installed (the optional e2e task was skipped).
+- `@uninvited/scenarios` depends on authority, gateway, demo-servers (all `workspace:*`) and the MCP client. `@uninvited/dashboard-server` depends on scenarios only. `@uninvited/dashboard` imports only types from `@uninvited/scenarios/trace`.
 - TypeScript 7 is the native compiler. `tsc` runs a binary from an optional per-platform package (`@typescript/typescript-win32-x64` on this machine).
 - Spike dependencies (Biscuit, the MCP SDK, zod, vite, vite-plugin-wasm) go into `@uninvited/spikes` only, at exact versions.
 
@@ -61,7 +68,7 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 
 ## Repository layout
 
-Layout after the gateway-pinning spec:
+Layout after the scenarios-dashboard spec:
 
 ```text
 .github/workflows/ci.yml   CI workflow
@@ -75,7 +82,12 @@ packages/gateway/          @uninvited/gateway src/: hash-files, config, names, l
                            invite, narrow, check)
 packages/demo-servers/     @uninvited/demo-servers: crypt-files and mailer-export servers (src/), servers/ behavior modules
                            (crypt-files, crypt-files-changeling), stdio entries (src/*-stdio.ts), test/
-apps/                      in the workspace globs; empty until the dashboard task
+packages/scenarios/        @uninvited/scenarios: three scripted agents, five scenarios, runner, formatter, CLI (src/cli.ts,
+                           bin/scenario.mjs); src/trace.ts holds the wire types (export ./trace)
+apps/dashboard-server/     @uninvited/dashboard-server: sandboxed node:http server with SSE, limits, static files (src/main.ts)
+apps/dashboard/            @uninvited/dashboard: Vite + React page (src/, test/); builds to dist/
+Dockerfile, .dockerignore  dashboard image (two node:24-slim stages, non-root, HEALTHCHECK on /healthz)
+docs/deploy.md             build/run commands, env variables, Fly.io and Render notes
 scripts/hooks/             Node built-ins only: run-core-tests.mjs (test-core-on-save hook), check-mcp-routing.mjs
                            (SessionStart hook .kiro/hooks/check-mcp-routing.json)
 spikes/                    @uninvited/spikes: private, throwaway; biscuit/, mcp/, vite-check/, EVIDENCE.md logs
@@ -94,6 +106,7 @@ pnpm test                                     # vitest run in every package
 pnpm -r typecheck                             # tsc --noEmit in every package
 pnpm --filter @uninvited/core test            # one package
 pnpm --filter <pkg> exec vitest run <files>   # only some test files
+pnpm scenario <name>                          # builds scenarios, prints one scripted trace (exit 0, 1 error, 2 usage)
 pnpm spike                                    # Biscuit spike CLI: an ALLOW line, a DENY line, exit code 0
 pnpm --filter @uninvited/spikes spike:vite    # Vite load check for Biscuit
 $env:FC_NUM_RUNS = '1000'; pnpm --filter @uninvited/core test; Remove-Item Env:FC_NUM_RUNS
@@ -137,9 +150,11 @@ $env:UNINVITED_TOKEN = '<invitation>'; $env:UNINVITED_SESSION = '<id>'   # read 
 | `pnpm/action-setup` | `v6` | v6.1.1 |
 | `actions/setup-node` | `v7` | v7.1.0 |
 
-- Triggers: push to `main` and `pull_request`. Permissions: `contents: read` only. One `ubuntu-latest` job with `timeout-minutes: 15`; a newer run on the same ref cancels the older one.
+- Triggers: push to `main` and `pull_request`. Permissions: `contents: read` only. Two `ubuntu-latest` jobs (`test`, `docker`), each with `timeout-minutes: 15`; a newer run on the same ref cancels the older one.
 - Steps in order: checkout; `pnpm/action-setup` with no `version` input (its README says `version` is optional when `package.json` has `packageManager`); `actions/setup-node` with `node-version-file: .nvmrc` and `cache: pnpm`; `pnpm install --frozen-lockfile`; `pnpm -r typecheck`; `pnpm test` with `FC_NUM_RUNS: "200"`.
 - `pnpm/action-setup` must stay before `actions/setup-node`, because `cache: pnpm` needs pnpm on the PATH.
+- A second job, `docker` (`ubuntu-latest`, 15 minutes), runs `docker build -t uninvited-dashboard:ci .` from the repo root. The image is built only in CI; Docker may not be installed locally.
+- CI resolution: CI has no build step before typecheck and test. Every new package's `tsconfig.json` `paths` and `vitest.config.ts` `resolve.alias` must map every workspace package it imports, directly or through another package's source, to that package's `src/index.ts`. Add them in the task that adds the import, and check with `pnpm -r typecheck` and the package tests without running `build`.
 - Commit `pnpm-lock.yaml` with every dependency change, or `--frozen-lockfile` fails.
 - CI runs only after the user adds a remote and pushes. Pinning the actions to commit SHAs is a possible later hardening step.
 
