@@ -118,8 +118,8 @@ Build `@uninvited/authority` (Biscuit loader, path normalization, invitations, r
     - **Property 5: P3 The gateway forwards only when both checks pass**
     - **Validates: Requirements 8.2, 8.11**
 
-- [ ] 9. Final checkpoint
-  - [-] 9.1 Checkpoint: verify, commit, and push
+- [x] 9. Final checkpoint
+  - [x] 9.1 Checkpoint: verify, commit, and push
     - Ensure all tests pass, ask the user if questions arise: run `pnpm test` and `pnpm -r typecheck`.
     - Update `.kiro/steering/tech.md`: repository layout (`packages/authority`, gateway `authority-check.ts`), the packages table (authority's Biscuit pin, gateway's workspace dependency), and the "Import paths" and DR-3 consequences to say Biscuit loads only through `biscuit-loader.ts`.
     - Run `git status --short`; leave `.vscode/` untracked; stage by explicit path, one git command per step. Commit separately: `feat(gateway): add authority config, reason codes, and audit field`; `feat(gateway): add authority check and setup`; `feat(gateway): enforce invitations in proxy and serve`; `feat(gateway): add invite, narrow, and check commands` (with `README.md`); `test(gateway): extend P3 with token changes`; `docs(steering): record authority package in tech.md`.
