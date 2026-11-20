@@ -24,7 +24,7 @@ apply as soon as the code they cover exists.
    - Why: stops forgery: another local user who reads the root private key can mint any invitation.
 7. Never log the user's LLM API key and never send it to any server.
    - Why: stops key theft: a key in a log or on a server can be stolen there and used on the user's account.
-8. Local HTTP listens on `127.0.0.1` only and validates the `Host` and `Origin` headers.
+8. HTTP binds to `127.0.0.1` by default; `HOST=0.0.0.0` is allowed only in the container, where `ALLOWED_HOSTS` is mandatory, and the `Host` and `Origin` headers are always validated.
    - Why: stops DNS rebinding, where a web page re-points its domain to `127.0.0.1` to call the local API.
 9. The `PreToolUse` hook guards `write` only. Nothing in the project claims to protect `shell`.
    - Why: avoids false assurance: `shell` can make any write the hook would block (`echo x > file`).
