@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/dist
+.env*
+*.key
+*.pem
+.vscode
+.kiro
+spikes/*
+!spikes/package.json
+.uninvited
+docs
+*.tsbuildinfo
