@@ -1,0 +1,255 @@
+{
+  "pbtResults": {
+    "3.1 Pure modules: config, headers, hosts, rate limiter, body cap, router; invariant 8": {
+      "status": "passed",
+      "lastRunTimestamp": 1795139268555
+    },
+    "3.2 Sandbox registry and the isolation property": {
+      "status": "passed",
+      "lastRunTimestamp": 1795139403985
+    }
+  },
+  "executionHistory": {
+    "1.1 Scaffold the three packages and wire resolution (no install)": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138886664
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138903882
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139012677
+      }
+    ],
+    "1.2 Install and verify resolution": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138886750
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139013257
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139092625
+      }
+    ],
+    "2.1 Wire types, scenario definitions, and the registry": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138886816
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139093064
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139294486
+      }
+    ],
+    "2.2 Runner and scenario verdict tests": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138886880
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139295487
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139567155
+      }
+    ],
+    "2.3 Trace formatter, CLI, package index, and root script": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138886940
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139567816
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139815979
+      }
+    ],
+    "3.1 Pure modules: config, headers, hosts, rate limiter, body cap, router; invariant 8": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138887013
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139093686
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139294600
+      }
+    ],
+    "3.2 Sandbox registry and the isolation property": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138887081
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139295992
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139567387
+      }
+    ],
+    "3.3 HTTP app, SSE, static files, logging, and entry point": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138887171
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139817305
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795140061807
+      }
+    ],
+    "4.1 API client and event labels": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138887227
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139296533
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139567589
+      }
+    ],
+    "4.2 Launcher, event log, app shell, and build": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138887294
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139568124
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139816119
+      }
+    ],
+    "5.1 Dockerfile, `.dockerignore`, deploy notes, and the CI image job": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138887361
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139568360
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139816747
+      }
+    ],
+    "6.1 Checkpoint: verify and commit": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138887436
+      },
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795140062395
+      }
+    ],
+    "8.1 Checkpoint: docs, verify, commit, and push": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795138887500
+      }
+    ],
+    "1. Scaffolding": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139092703
+      }
+    ],
+    "2. Scenarios package": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139816038
+      }
+    ],
+    "4. Dashboard frontend": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139816163
+      }
+    ],
+    "5. Container and deploy notes": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795139816793
+      }
+    ],
+    "3. Dashboard server": [
+      {
+        "executionId": "85fe8e84-7b30-4f20-bee6-0960385bfabd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795140061854
+      }
+    ]
+  }
+}
