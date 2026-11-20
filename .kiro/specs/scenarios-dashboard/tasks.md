@@ -94,8 +94,8 @@ CI has no build step before typecheck and test, so every new package's `tsconfig
     - Proof: `pnpm --filter @uninvited/dashboard-server exec vitest run test/deploy-files.test.ts`
     - _Requirements: 10.2, 10.3, 10.4, 10.5_
 
-- [ ] 6. Checkpoint
-  - [-] 6.1 Checkpoint: verify and commit
+- [x] 6. Checkpoint
+  - [x] 6.1 Checkpoint: verify and commit
     - Ensure all tests pass, ask the user if questions arise: run `pnpm test` and `pnpm -r typecheck` (P1, P2, P3, and NORM included), with no build step before them.
     - Run `git status --short` and leave `.vscode/` untracked. Stage by explicit path, one `git add` and one `git commit` per step, each as its own sequential tool call, never `git add -A` or `git add .`. Never push here.
     - Commit separately, in this order: `docs(spec): add scenarios-dashboard spec` (`.kiro/specs/scenarios-dashboard/`); `chore(scenarios): scaffold scenarios, server, and dashboard packages` (the package manifests, tsconfigs, Vitest configs, `index.html`, and `pnpm-lock.yaml`); `feat(scenarios): add scripted delegation scenarios and runner` (`packages/scenarios/src`, `test`, minus the CLI files); `feat(scenarios): add scenario CLI` (`cli.ts`, `format.ts`, `bin`, their tests, root `package.json`); `feat(gateway): add sandbox server with limits and SSE` (`apps/dashboard-server/src` and `test`, minus the deploy test); `docs(steering): make the bind address configurable in invariant 8`; `feat(dashboard): add dashboard v1 frontend` (`apps/dashboard`); `chore(ci): add Dockerfile and deploy notes` (`Dockerfile`, `.dockerignore`, `docs/deploy.md`, `deploy-files.test.ts`); `ci(ci): add Docker image build job` (`ci.yml`).
@@ -109,7 +109,7 @@ CI has no build step before typecheck and test, so every new package's `tsconfig
     - _Requirements: 9.1, 9.3, 9.4, 9.7_
 
 - [ ] 8. Final checkpoint
-  - [~] 8.1 Checkpoint: docs, verify, commit, and push
+  - [-] 8.1 Checkpoint: docs, verify, commit, and push
     - Ensure all tests pass, ask the user if questions arise: run `pnpm test` and `pnpm -r typecheck`.
     - Update `.kiro/steering/tech.md`: repository layout (`packages/scenarios`, `apps/dashboard-server`, `apps/dashboard`, `Dockerfile`, `docs/deploy.md`), the packages table (React, `@vitejs/plugin-react`, `happy-dom`, Testing Library, `vite` for the dashboard, Playwright if installed), the command `pnpm scenario <name>`, the CI docker job, and the CI-resolution rule for new packages. Add a short README section: running the dashboard locally (`pnpm --filter @uninvited/dashboard build`, then `pnpm --filter @uninvited/dashboard-server build` and `start`), the scenario CLI, and a link to `docs/deploy.md`.
     - Run `git status --short`, leave `.vscode/` untracked, and commit by explicit path, one git command per step: `docs(steering): record scenarios and dashboard in tech.md`; `docs: add dashboard and scenario notes to the README` (`README.md`); and, only if task 7.1 ran, `test(kiro): add dashboard end-to-end test` (`apps/dashboard/e2e`, `playwright.config.ts`, the dashboard `package.json`, `pnpm-lock.yaml`).
