@@ -10,5 +10,6 @@ export default defineConfig({
     environment: 'happy-dom',
     include: ['test/**/*.test.{ts,tsx}'],
     passWithNoTests: true,
+    setupFiles: ['../../packages/test-setup/src/fast-check.ts'],
   },
 });
