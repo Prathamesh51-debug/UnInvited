@@ -2,12 +2,18 @@
 
 ## Introduction
 
-This spec adds the visual layer to the UnInvited dashboard (roadmap Task 10): fourteen static design mockups for the user to choose from, then a themed delegation graph, token inspector, "Not who you invited" diff view, responsive layout, accessibility tests, and a build check against the strict CSP. The theme comes from the mockup the user picks. Deploy, Kiro hooks, hardening, and bring-your-own-key mode are out of scope.
+This spec adds the visual layer to the UnInvited dashboard (roadmap Task 10): static design mockups for the user to choose from (round 1: fourteen directions; round 2: fifteen variations of the kept case board), then a themed delegation graph, token inspector, "Not who you invited" diff view, responsive layout, accessibility tests, and a build check against the strict CSP. The user picked `v02-conspiracy-corkboard.html`, and the dashboard copies it at full fidelity (Requirement 11), confirmed by a visual parity check (Requirement 12). Deploy, Kiro hooks, hardening, and bring-your-own-key mode are out of scope.
 
 ## Glossary
 
 - **Mockup_Gallery**: The static HTML files and `index.html` in `docs/design/mockups/`.
-- **Mockup_Checkpoint**: Task 1.2 of the implementation plan, which ends with the user's choice.
+- **Mockup_Checkpoint**: The checkpoint task that commits the current Mockup_Round and ends with the user's choice: task 1.7 of the implementation plan (task 1.2 did this for round 1).
+- **Mockup_Round**: One set of mockups shown to the user for a choice. Round 1 is the 14 directions built by task 1.1 and committed in git commit `d7bfd24`. Round 2 is the 15 variations of the Kept_Mockup built by tasks 1.3 to 1.6. The latest round built is the current round.
+- **Kept_Mockup**: `docs/design/mockups/08-case-board.html`, the only round-1 file the user kept.
+- **Variation_File**: One of the 15 round-2 files `v01-noir-precinct.html` to `v15-codebreakers-board.html` named in the design.
+- **Investigation_Board**: The metaphor of the Kept_Mockup: cards pinned or connected, a string or line for the delegation path, and evidence for the audit trail.
+- **Screenshot_Review**: The check in the design's "Screenshot self-review" subsection: render a mockup with a headless browser at 1280 px and 375 px wide, view the screenshots, and fix the defects they show.
+- **Task_Report**: The final message of the agent that executes a task.
 - **Theme**: The CSS custom properties in `apps/dashboard/src/theme.css`.
 - **Trace**: The typed result of one scenario run (`ScenarioTrace`) with one `TraceStep` per step.
 - **Scenario_Runner**: The `runScenario` function in `@uninvited/scenarios`.
@@ -19,22 +25,34 @@ This spec adds the visual layer to the UnInvited dashboard (roadmap Task 10): fo
 - **Event_Log**: The live list of events in the dashboard.
 - **Dashboard**: The React page in `apps/dashboard`.
 - **Built_Dashboard**: The output of the Vite build of the Dashboard.
+- **V02_Mockup**: `docs/design/mockups/v02-conspiracy-corkboard.html`, the Variation_File the user picked, whose CSS and markup are the visual reference.
+- **Port_Map**: The design's "v02 port map" section, which maps every visible element of the V02_Mockup to the component and class names that render it, and names the replacement for each V02_Mockup effect the app can't use as is.
+- **Visual_Parity_Check**: The procedure in the design's "Visual parity check" section: render the Dashboard with the five fixture traces into temporary static pages, screenshot them and the V02_Mockup at 1280 px and 375 px wide, and fix differences until they match.
+- **Fixture_Page**: One temporary static HTML page that the Visual_Parity_Check renders from one fixture trace with the built CSS inlined.
 - **Study**: The room `/case/42/*`. **Cellar**: the room `/hr/*`. **Mailer_Door**: the door out of the house for `mail__*` calls.
 
 ## Requirements
 
 ### Requirement 1: Mockup gallery
 
-**User Story:** As the project owner, I want fourteen comparable design samples before the frontend is built, so that I can pick a direction by sight.
+**User Story:** As the project owner, I want comparable design samples before the frontend is built (fourteen directions in round 1, then fifteen variations of the kept case board in round 2), so that I can pick a direction by sight.
 
 #### Acceptance Criteria
 
-1. THE Mockup_Gallery SHALL contain one self-contained `.html` file for each of the 14 named directions, plus an `index.html` that links every file with its name and a one-line description.
+1. WHILE round 1 is the current Mockup_Round, THE Mockup_Gallery SHALL contain one self-contained `.html` file for each of the 14 named directions, plus an `index.html` that links every file with its name and a one-line description.
 2. THE Mockup_Gallery SHALL show in every file the same six content blocks: the "UnInvited" header, a launcher with five scenario buttons, the `escalation-attempt` delegation graph, a token inspector for the third agent's invitation with three blocks, a "Not who you invited" diff panel for a `description` change, and an event log with ALLOW and DENY lines.
 3. THE Mockup_Gallery SHALL use no script, external font, CDN, image file, or network request.
 4. THE Mockup_Gallery SHALL give body text a contrast ratio of at least 4.5 to 1 against its background.
 5. WHILE the user's system requests reduced motion, THE Mockup_Gallery SHALL show no animation.
 6. WHEN the mockups are committed, THE Mockup_Checkpoint SHALL stop and ask the user for a direction before any theme or component work starts.
+7. WHILE round 2 is the current Mockup_Round, THE Mockup_Gallery SHALL omit the 13 rejected round-1 files (`01-haunted-manor.html` to `07-seance-candlelight.html` and `09-moonlit-graveyard.html` to `14-forest-path.html`), which stay recoverable from git commit `d7bfd24`.
+8. WHILE round 2 is the current Mockup_Round, THE Mockup_Gallery SHALL contain the Kept_Mockup unchanged from round 1.
+9. WHILE round 2 is the current Mockup_Round, THE Mockup_Gallery SHALL contain the 15 Variation_Files, each showing the six content blocks of the Kept_Mockup word for word.
+10. WHILE round 2 is the current Mockup_Round, THE Mockup_Gallery SHALL draw each Variation_File as an Investigation_Board whose palette, type treatment, composition, and signature motif differ from those of every other Variation_File.
+11. WHILE round 2 is the current Mockup_Round, THE Mockup_Gallery SHALL build every visual effect of every Variation_File only from class-based CSS in one `<style>` block, inline SVG, Unicode characters, and system font stacks, with no `style` attribute, image, or external font.
+12. WHEN a Variation_File is written, THE Task_Report SHALL state that the Screenshot_Review of that file ran at 1280 px and 375 px wide, or that the review was skipped because no headless browser worked.
+13. WHILE round 2 is the current Mockup_Round, THE Mockup_Gallery SHALL provide an `index.html` that lists the Kept_Mockup first, labelled "kept from round 1", and then the 15 Variation_Files in order, each with its name, its one-line concept, and a relative link.
+14. IF the user has already named the direction before the Mockup_Checkpoint runs, THEN THE Mockup_Checkpoint SHALL record that answer in its Task_Report and continue without asking again.
 
 ### Requirement 2: Theme tokens
 
@@ -150,3 +168,41 @@ This spec adds the visual layer to the UnInvited dashboard (roadmap Task 10): fo
 3. THE Built_Dashboard SHALL contain no `@font-face` rule and no CSS `@import`.
 4. WHEN the Dashboard renders any of the five scenario fixtures, THE Dashboard SHALL produce no element with a `style` attribute.
 5. THE Dashboard SHALL keep every existing test, including P1, P3, NORM, and the sandbox isolation property, passing.
+
+### Requirement 11: Full-fidelity port of the V02_Mockup
+
+**User Story:** As the project owner, I want the real dashboard to look the same as the V02_Mockup at 1280 px and 375 px, so that the design I picked is the design that ships.
+
+#### Acceptance Criteria
+
+1. THE design document SHALL record the V02_Mockup at full fidelity as the applied direction in its "Applied direction" section, with the V02_Mockup's colour, font, texture, and shadow values.
+2. THE Dashboard SHALL render every element listed in the Port_Map, using the component and the class names that the Port_Map gives for that element.
+3. WHERE the Port_Map names a replacement for a V02_Mockup effect, THE Dashboard SHALL use that replacement.
+4. THE Dashboard SHALL draw the board as cork inside a wooden frame, and each panel as a pinned paper card with a torn bottom edge, tilted by class rules at the V02_Mockup's angles.
+5. THE Dashboard SHALL draw the scenario buttons as tilted sticky notes.
+6. WHEN the Delegation_Graph draws a delegation link or a `lit` call edge, THE Delegation_Graph SHALL draw a solid red thread between push pins on pinned paper cards.
+7. WHEN the Delegation_Graph draws a `blocked` or `changed` call edge, THE Delegation_Graph SHALL draw a dashed red thread, a red bar at the threshold, a handwritten "DENY", and the edge's label.
+8. WHEN a door is marked "Not who you invited", THE Delegation_Graph SHALL draw a red "NOT WHO YOU INVITED" stamp on that door.
+9. WHEN the current run has call verdicts, THE Dashboard SHALL show a sticky note that lists the step numbers of the allowed, denied, and changeling calls.
+10. THE Event_Log SHALL show each verdict line as a newspaper brief with the step number, a bold "ALLOW" or "DENY" in the allow or deny colour, the product label, and the reason code.
+11. THE Dashboard SHALL render purely decorative elements (cork grain, board threads, thread stubs, panel pins, torn edges, header threads) as static markup marked `aria-hidden="true"` or as CSS pseudo-elements.
+12. WHILE the viewport is 1000 px wide or wider, THE Dashboard SHALL place the panels on the V02_Mockup's 12-column grid as the Port_Map gives it, with the board threads behind the cards.
+13. WHILE the viewport is narrower than 1000 px, THE Dashboard SHALL stack the panels in one column in the V02_Mockup's order, hide the board threads and the board sticky note, and show a thread stub above each card after the launcher.
+14. WHILE the viewport is 640 px wide or narrower, THE Dashboard SHALL use the V02_Mockup's narrow frame, card padding, and heading size, and show two sticky-note buttons per row.
+15. IF a V02_Mockup focus or contrast detail falls below the ratios in the design, THEN THE design document SHALL record the changed detail and its ratio in "Accessibility deviations from v02".
+16. WHEN a run is shown, THE Dashboard SHALL ring the button of that run's scenario with a red marker line.
+
+### Requirement 12: Visual parity check
+
+**User Story:** As the project owner, I want screenshots of the real dashboard compared side by side with the V02_Mockup, so that I know the port matches before I look myself.
+
+#### Acceptance Criteria
+
+1. WHEN the components and stylesheets are complete, THE Visual_Parity_Check SHALL render one Fixture_Page for each of the five fixture traces, using `renderToStaticMarkup` and the CSS from a Vite build.
+2. THE Visual_Parity_Check SHALL screenshot every Fixture_Page and the V02_Mockup with a headless browser at 1280 px and at 375 px wide.
+3. THE Visual_Parity_Check SHALL keep the Fixture_Pages, the built CSS, the render script, and the screenshots in `$env:TEMP` and add no file to the repository.
+4. WHEN the `escalation-attempt` Fixture_Page and the V02_Mockup are compared side by side at the same width, THE Dashboard SHALL match the V02_Mockup in layout, palette, type, textures, decorations, and the look of each panel.
+5. THE Task_Report of the Visual_Parity_Check SHALL list the screenshot paths and each difference found and fixed.
+6. WHEN the Visual_Parity_Check edits a stylesheet or a component, THE Task_Report SHALL show that the tests of each edited component and the theme, styles, accessibility, and build tests passed after the last edit.
+7. THE Visual_Parity_Check SHALL compare the static rendered state only and leave pressed, hovered, disabled, and live-updating states out of the comparison.
+8. WHEN the final checkpoint reports, THE Task_Report SHALL ask the user to open the Built_Dashboard locally and compare it with the V02_Mockup.
