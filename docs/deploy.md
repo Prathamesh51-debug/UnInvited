@@ -33,4 +33,6 @@ Create an app with `fly launch --no-deploy`, set `internal_port = 8080` in `fly.
 
 ## Render
 
-Create a Web Service from this repo with the Docker runtime, set the environment variable `ALLOWED_HOSTS=<your-service>.onrender.com`, and use `/healthz` as the health check path. See the [Render docs](https://render.com/docs) for details.
+Create a Web Service from this repo with the Docker runtime and name it `UnInvited`. Set the environment variable `ALLOWED_HOSTS=uninvited.onrender.com` and use `/healthz` as the health check path. See the [Render docs](https://render.com/docs) for details.
+
+The Free instance type sleeps after a period without traffic, so the first request after a pause is slow or fails. Switch to the Starter instance type before judging.
