@@ -108,8 +108,8 @@ CI has no build step before typecheck and test, so every new package's `tsconfig
     - Proof: `pnpm --filter @uninvited/dashboard run e2e`
     - _Requirements: 9.1, 9.3, 9.4, 9.7_
 
-- [ ] 8. Final checkpoint
-  - [-] 8.1 Checkpoint: docs, verify, commit, and push
+- [x] 8. Final checkpoint
+  - [x] 8.1 Checkpoint: docs, verify, commit, and push
     - Ensure all tests pass, ask the user if questions arise: run `pnpm test` and `pnpm -r typecheck`.
     - Update `.kiro/steering/tech.md`: repository layout (`packages/scenarios`, `apps/dashboard-server`, `apps/dashboard`, `Dockerfile`, `docs/deploy.md`), the packages table (React, `@vitejs/plugin-react`, `happy-dom`, Testing Library, `vite` for the dashboard, Playwright if installed), the command `pnpm scenario <name>`, the CI docker job, and the CI-resolution rule for new packages. Add a short README section: running the dashboard locally (`pnpm --filter @uninvited/dashboard build`, then `pnpm --filter @uninvited/dashboard-server build` and `start`), the scenario CLI, and a link to `docs/deploy.md`.
     - Run `git status --short`, leave `.vscode/` untracked, and commit by explicit path, one git command per step: `docs(steering): record scenarios and dashboard in tech.md`; `docs: add dashboard and scenario notes to the README` (`README.md`); and, only if task 7.1 ran, `test(kiro): add dashboard end-to-end test` (`apps/dashboard/e2e`, `playwright.config.ts`, the dashboard `package.json`, `pnpm-lock.yaml`).
