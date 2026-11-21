@@ -18,39 +18,84 @@ function verdictLabel(verdict: 'ALLOW' | 'DENY', reasons: string[]): { label: st
   return { label: 'UnInvited (denied)', tone: 'deny' };
 }
 
-export function describeEvent(e: SandboxEvent): { key: string; label: string; tone: string; text: string } {
+/**
+ * The pieces of an event line that `EventLog` renders as separate spans (port map rows E2 to E4).
+ * `n` is the step number ("#3") on trace steps; `subject` is the line without the number, verdict,
+ * label, reason codes, and chain; `reasons` is never empty when `verdict` is set.
+ */
+export interface EventParts {
+  n?: string;
+  subject: string;
+  verdict?: 'ALLOW' | 'DENY';
+  reasons: string[];
+  chain?: string;
+}
+
+export interface EventDescription {
+  key: string;
+  label: string;
+  tone: string;
+  text: string;
+  parts: EventParts;
+}
+
+export function describeEvent(e: SandboxEvent): EventDescription {
   const key = String(e.id);
   switch (e.type) {
-    case 'run_started':
-      return { key, label: 'Run started', tone: 'info', text: `Run started: ${e.data.title ?? e.data.scenario}` };
+    case 'run_started': {
+      const text = `Run started: ${e.data.title ?? e.data.scenario}`;
+      return { key, label: 'Run started', tone: 'info', text, parts: { subject: text, reasons: [] } };
+    }
     case 'run_finished': {
       const counts =
         e.data.allowed !== undefined && e.data.denied !== undefined
           ? ` (${e.data.allowed} allowed, ${e.data.denied} denied)`
           : '';
-      return { key, label: 'Run finished', tone: 'info', text: `Run finished${counts}` };
+      const text = `Run finished${counts}`;
+      return { key, label: 'Run finished', tone: 'info', text, parts: { subject: text, reasons: [] } };
     }
     case 'reset':
-      return { key, label: 'Reset', tone: 'info', text: 'Sandbox reset' };
+      return { key, label: 'Reset', tone: 'info', text: 'Sandbox reset', parts: { subject: 'Sandbox reset', reasons: [] } };
     case 'trace': {
       const s = e.data;
       const who = s.agent ? `${s.agent} ` : '';
+      const n = `#${s.index}`;
+      const subject = `${who}${s.label}`;
       if (!s.verdict) {
-        return { key, label: s.op, tone: 'info', text: `#${s.index} ${who}${s.label}` };
+        return { key, label: s.op, tone: 'info', text: `${n} ${subject}`, parts: { n, subject, reasons: [] } };
       }
       const { label, tone } = verdictLabel(s.verdict, s.reasons);
-      const reasons = s.reasons.length > 0 ? s.reasons.join(', ') : s.verdict.toLowerCase();
-      const chain = s.chain ? `  ${chainLine(s.chain)}` : '';
-      return { key, label, tone, text: `#${s.index} ${who}${s.label}: ${label} [${reasons}]${chain}` };
+      const codes = s.reasons.length > 0 ? s.reasons : [s.verdict.toLowerCase()];
+      const chain = s.chain ? chainLine(s.chain) : undefined;
+      const text = `${n} ${subject}: ${label} [${codes.join(', ')}]${chain ? `  ${chain}` : ''}`;
+      const parts: EventParts = { n, subject, verdict: s.verdict, reasons: codes };
+      if (chain) parts.chain = chain;
+      return { key, label, tone, text, parts };
     }
     case 'audit': {
       const { agent, event: a } = e.data;
       const verdict = a.verdict ?? a.authority?.verdict;
       const reasons = a.reasons.length > 0 ? a.reasons : a.authority ? [a.authority.reason] : [];
-      const codes = reasons.length > 0 ? reasons.join(', ') : a.kind;
-      if (!verdict) return { key, label: a.kind, tone: 'info', text: `${agent} ${a.kind} [${codes}]` };
+      const codes = reasons.length > 0 ? reasons : [a.kind];
+      if (!verdict) {
+        const subject = `${agent} ${a.kind}`;
+        return {
+          key,
+          label: a.kind,
+          tone: 'info',
+          text: `${subject} [${codes.join(', ')}]`,
+          parts: { subject, reasons: codes },
+        };
+      }
       const { label, tone } = verdictLabel(verdict, reasons);
-      return { key, label, tone, text: `${agent} ${a.kind}${a.tool ? ` ${a.tool}` : ''}: ${label} [${codes}]` };
+      const subject = `${agent} ${a.kind}${a.tool ? ` ${a.tool}` : ''}`;
+      return {
+        key,
+        label,
+        tone,
+        text: `${subject}: ${label} [${codes.join(', ')}]`,
+        parts: { subject, verdict, reasons: codes },
+      };
     }
   }
 }

@@ -1,57 +1,818 @@
+/*
+ * v02 (docs/design/mockups/v02-conspiracy-corkboard.html) ported onto the app's class names,
+ * following the design's "v02 port map". Every colour, gradient, and shadow comes from a
+ * theme.css token. No resource references, imports, or font files: the cork grain filter and
+ * the cellar dot pattern are SVG attributes in the markup.
+ * Renames from v02: section -> .card, main -> .board, table -> .diff-table, button -> .btns button,
+ * .graph-sec -> .card.graph, .blk -> .inspector-block (b0..b2 -> :nth-child), .ev -> .event,
+ * .ev.allow/.deny/.changed -> .event-allow/-deny/-changed, .room-lit/.room-dark rect -> .room-face.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
-  background: #14121a;
-  color: #e8e6ee;
+  min-height: 100vh;
+  color: var(--color-text);
+  font: 16px/1.5 var(--font-body);
+  overflow-x: hidden;
+  background: var(--color-frame);
 }
-.app {
-  max-width: 52rem;
+
+/* Cork grain (row B2). It sits inside .page in the app, so it goes behind the page with
+   z-index -1, as v02's sibling svg sits behind its z-index 1 page. */
+.cork {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Cork board inside the wooden frame (rows B1, B3). */
+.page {
+  position: relative;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 1.5rem;
+  padding: 34px 40px 70px;
+  min-height: 100vh;
+  background: var(--deco-cork);
+  box-shadow: var(--shadow-frame);
 }
-.launcher,
+
+/* Header: masthead clipping and marker notes (rows B4, B5, M1). */
+header.top {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 34px;
+  flex-wrap: wrap;
+  margin: 22px 0 46px;
+}
+.title {
+  order: 1;
+  position: relative;
+  padding: 16px 28px 14px;
+  background: var(--deco-paper-title);
+  transform: rotate(-2.2deg);
+  box-shadow: var(--shadow-title);
+}
+.title::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: 24px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--deco-pin-red);
+  box-shadow: var(--shadow-pin-sm);
+}
+h1 {
+  margin: 0;
+  padding: 6px 0 4px;
+  border-top: 4px double var(--color-border);
+  border-bottom: 2px solid var(--color-border);
+  font: 700 clamp(2.6rem, 8vw, 4.7rem) / 1 var(--font-display);
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+.sub {
+  margin: 8px 0 0;
+  font: italic 700 0.95rem/1.3 var(--font-body);
+  color: var(--color-text);
+}
+.deco {
+  order: 2;
+  flex: 1 1 300px;
+  min-width: 0;
+  line-height: 0;
+}
+.deco svg {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  overflow: visible;
+}
+.deco .dthread {
+  fill: none;
+  stroke: var(--color-thread);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.deco .dnote {
+  fill: var(--color-accent);
+}
+.deco .dnote.pale {
+  fill: var(--color-sticky-hi);
+}
+.deco .dshadow {
+  fill: var(--color-shadow);
+  opacity: 0.25;
+}
+.deco .dhand {
+  font: 700 19px var(--font-marker);
+  fill: var(--color-text);
+}
+.deco .dhand.red {
+  fill: var(--color-deny);
+}
+.deco .dpin {
+  stroke: var(--color-shadow);
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+}
+.deco .dpin.r {
+  fill: var(--color-pin-red);
+}
+.deco .dpin.b {
+  fill: var(--color-pin-blue);
+}
+.deco .dpin.y {
+  fill: var(--color-pin-yellow);
+}
+.deco .dpin.g {
+  fill: var(--color-pin-green);
+}
+
+/* The collage (rows B6, B7, M2). */
+.board {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 44px;
+}
+.threads {
+  display: none;
+}
+
+/* Paper cards with a push pin and a torn bottom edge (rows B9, B10). */
+.card {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  padding: 26px 24px 24px;
+  background: var(--deco-paper);
+  box-shadow: var(--shadow-card);
+}
+.card::before {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  top: -9px;
+  left: 50%;
+  width: 19px;
+  height: 19px;
+  margin-left: -9px;
+  border-radius: 50%;
+  box-shadow: var(--shadow-pin);
+}
+.card.launcher::before {
+  background: var(--deco-pin-red);
+}
+.card.graph::before {
+  left: 18%;
+  background: var(--deco-pin-blue);
+}
+.card.inspector::before {
+  background: var(--deco-pin-yellow);
+}
+.card.diff::before {
+  left: 30%;
+  background: var(--deco-pin-green);
+}
+.card.log::before {
+  left: 64%;
+  background: var(--deco-pin-blue);
+}
+.card::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -7px;
+  height: 8px;
+  background: var(--deco-torn);
+}
+.card.launcher {
+  transform: rotate(-1.6deg);
+}
+.card.graph {
+  transform: rotate(0.8deg);
+}
+.card.inspector {
+  transform: rotate(-1.3deg);
+}
+.card.diff {
+  transform: rotate(1.9deg);
+}
+.card.log {
+  transform: rotate(-0.7deg);
+}
+
+/* Thread stubs above the cards in one column (row B8). */
+.up {
+  position: absolute;
+  z-index: 0;
+  top: -48px;
+  left: 58%;
+  width: 2.4px;
+  height: 52px;
+  background: var(--color-thread);
+  transform: rotate(14deg);
+  transform-origin: bottom;
+}
+.card.log > .up,
+.card.inspector > .up {
+  left: 36%;
+  transform: rotate(-12deg);
+}
+
+/* Headings and captions (row B11). */
+h2 {
+  margin: 0 0 14px;
+  padding: 0 0 8px;
+  border-bottom: 3px double var(--color-border);
+  font: 700 1.75rem/1.05 var(--font-display);
+  letter-spacing: -0.015em;
+}
+h3 {
+  margin: 0 0 14px;
+  font: italic 400 1.08rem/1.35 var(--font-body);
+}
+h4 {
+  margin: 0 0 6px;
+  font: 700 1rem/1.3 var(--font-body);
+}
+p {
+  margin: 0 0 8px;
+}
+.cap {
+  margin: 12px 0 0;
+  font: italic 0.95rem/1.45 var(--font-body);
+  color: var(--color-text-muted);
+}
+code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Launcher: sticky notes (rows L1 to L4). */
+.btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 14px;
+  padding: 6px 2px 4px;
+}
+.btns button {
+  position: relative;
+  width: 9.4rem;
+  min-height: 5.2rem;
+  padding: 14px 14px 18px;
+  text-align: left;
+  cursor: pointer;
+  font: 700 1.12rem/1.15 var(--font-marker);
+  color: var(--color-accent-text);
+  border: 0;
+  border-radius: var(--radius-sticky);
+  background: var(--deco-sticky);
+  box-shadow: var(--shadow-sticky);
+}
+.btns button:nth-child(5n + 1) {
+  transform: rotate(-3deg);
+}
+.btns button:nth-child(5n + 2) {
+  transform: rotate(2.4deg) translateY(-3px);
+}
+.btns button:nth-child(5n + 3) {
+  transform: rotate(-1.2deg) translateY(5px);
+}
+.btns button:nth-child(5n + 4) {
+  transform: rotate(3deg);
+}
+.btns button:nth-child(5n + 5) {
+  transform: rotate(-2.2deg) translateY(2px);
+}
+.btns button.on::after {
+  content: '';
+  position: absolute;
+  inset: -8px -10px;
+  border: 3px solid var(--color-thread);
+  border-radius: var(--radius-ring);
+  transform: rotate(-5deg);
+  pointer-events: none;
+}
 .toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0.75rem 0;
+  gap: 10px;
+  margin: 18px 0 0;
 }
-button {
-  padding: 0.5rem 0.9rem;
-  border: 1px solid #5b5470;
-  border-radius: 4px;
-  background: #241f30;
-  color: inherit;
+.reset {
+  padding: 8px 18px 10px;
   cursor: pointer;
-}
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  font: 700 1rem/1.15 var(--font-marker);
+  color: var(--color-accent-text);
+  border: 0;
+  border-radius: var(--radius-sticky);
+  background: var(--color-sticky-hi);
+  box-shadow: var(--shadow-sticky);
 }
 .notice {
-  padding: 0.5rem;
-  border-left: 3px solid #d9a441;
+  margin: 12px 0 0;
+  font: 700 1.05rem/1.3 var(--font-marker);
+  color: var(--color-deny);
 }
-.event-log {
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Visible focus on every focusable element: v02's 3 px blue outline at a 4 px offset. */
+:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 4px;
+}
+
+/* Delegation graph (rows G1 to G16). */
+.graph-scroll {
+  overflow-x: auto;
+  margin: 0 -6px;
+  padding: 8px 6px;
+}
+.gsvg {
+  display: block;
+  width: 100%;
+  min-width: 560px;
+  height: auto;
+}
+.gsvg text {
+  fill: var(--color-text);
+  font: 700 15px var(--font-body);
+}
+.gsvg .small {
+  fill: var(--color-text-muted);
+  font: 700 12px var(--font-mono);
+}
+.gsvg .big {
+  font: 700 26px var(--font-display);
+}
+.gsvg .hand {
+  font: 700 15px var(--font-marker);
+  fill: var(--color-text-muted);
+}
+.gsvg .clip {
+  fill: var(--color-surface);
+  stroke: var(--color-clip-edge);
+  stroke-width: 1;
+}
+.gsvg .host .clip {
+  fill: var(--color-host);
+}
+.gsvg .agent .clip {
+  fill: var(--color-agent);
+}
+.gsvg .clip-shadow {
+  fill: var(--color-shadow);
+  opacity: 0.18;
+}
+.gsvg .room-face {
+  fill: var(--color-room-dark);
+  stroke: var(--color-clip-edge);
+  stroke-width: 1;
+}
+.gsvg .room-lit .room-face {
+  fill: var(--color-room-lit);
+  stroke: var(--color-room-lit-edge);
+}
+.gsvg .room-idle .room-face,
+.gsvg .room-blocked .room-face {
+  fill: var(--color-room-dark);
+  stroke: var(--color-clip-edge);
+}
+.gsvg .dot {
+  fill: var(--color-text);
+  opacity: 0.45;
+}
+.gsvg .thread {
+  fill: none;
+  stroke: var(--color-thread);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.gsvg .thread.cut {
+  stroke-dasharray: 7 5;
+}
+.gsvg .bar {
+  stroke: var(--color-deny);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.gsvg .verdict {
+  font: 700 17px var(--font-marker);
+}
+/* A paper-coloured halo behind the verdict marks, so a thread or the crypt strip passing behind
+   a mark never runs through its letters. On plain paper it can't be seen. */
+.gsvg .verdict,
+.gsvg .verdict-note {
+  paint-order: stroke;
+  stroke: var(--color-surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.gsvg .verdict.ok {
+  fill: var(--color-allow);
+}
+.gsvg .verdict.no {
+  fill: var(--color-deny);
+}
+.gsvg .verdict-note {
+  font: 700 13px var(--font-marker);
+  fill: var(--color-deny);
+}
+.gsvg .edge-changed + .bar {
+  stroke: var(--color-changed);
+}
+.gsvg .door-strip {
+  fill: var(--color-surface);
+  stroke: var(--color-changed);
+}
+.gsvg .stamp {
+  font: 700 11px var(--font-marker);
+  letter-spacing: 0.06em;
+  fill: var(--color-changed);
+}
+.gsvg .pin-r {
+  fill: var(--color-pin-red);
+}
+.gsvg .pin-b {
+  fill: var(--color-pin-blue);
+}
+.gsvg .pin-y {
+  fill: var(--color-pin-yellow);
+}
+.gsvg .pin-g {
+  fill: var(--color-pin-green);
+}
+.gsvg .pin-hi {
+  fill: var(--color-pin-hi);
+  opacity: 0.7;
+}
+.gsvg .pin-rim {
+  fill: none;
+  stroke: var(--color-shadow);
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+}
+
+/* Token inspector: classified boxes (rows I1 to I6). */
+ol,
+ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.inspector-agent > summary {
+  display: block;
   list-style: none;
-  margin: 1rem 0;
+  cursor: pointer;
+}
+.inspector-agent > summary::-webkit-details-marker {
+  display: none;
+}
+/* A small marker-drawn triangle in red ink before each agent's heading, so a closed agent reads
+   as expandable; the empty alt text keeps it out of the accessible name. */
+.inspector-agent > summary.disclose {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.inspector-agent > summary.disclose::before {
+  content: '▸';
+  content: '▸' / '';
+  flex: none;
+  width: 0.8em;
+  font: 700 1.05rem/1 var(--font-marker);
+  color: var(--color-deny);
+}
+.inspector-agent[open] > summary.disclose::before {
+  content: '▾';
+  content: '▾' / '';
+}
+ol.blocks {
+  list-style: none;
   padding: 0;
-  font-family: ui-monospace, monospace;
-  font-size: 0.9rem;
+  display: grid;
+  gap: 14px;
 }
-.event {
-  padding: 0.25rem 0.5rem;
-  border-left: 3px solid #5b5470;
+.inspector-block {
+  position: relative;
+  padding: 12px 14px;
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  box-shadow: var(--shadow-block);
 }
-.event-label {
+.inspector-block ul {
+  padding-left: 18px;
+}
+.blocks .inspector-block:nth-child(3n + 1) {
+  transform: rotate(0.6deg);
+}
+.blocks .inspector-block:nth-child(3n + 2) {
+  transform: rotate(-1.1deg);
+}
+.blocks .inspector-block:nth-child(3n) {
+  transform: rotate(0.9deg);
+}
+.seal {
+  float: left;
+  margin: -2px 10px 0 0;
+  font: 700 2.3rem/1 var(--font-display);
+  color: var(--color-deny);
+}
+h4 code {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+/* Diff: newspaper table (rows D1 to D4). */
+.diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.95rem;
+}
+.diff-table th {
+  padding: 6px 8px;
+  border-top: 2px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  font: 700 0.78rem/1.2 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.diff-table th:first-child {
+  width: 23%;
+}
+.diff-table td {
+  padding: 10px 8px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-rule);
+  overflow-wrap: anywhere;
+}
+.diff-table td.new {
+  background: var(--color-highlight);
+  color: var(--color-deny);
   font-weight: 700;
 }
-.event-allow {
-  border-color: #4caf70;
+
+/* Event log: newspaper briefs (rows E1 to E5). Rules are border-bottom on every entry but
+   the last, in place of v02's border-top plus .ev:nth-child(3). */
+ol.evs {
+  list-style: none;
+  padding: 0;
 }
-.event-deny {
-  border-color: #d9534f;
+.event {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-rule);
+  overflow-wrap: anywhere;
+  break-inside: avoid;
 }
-.event-changed {
-  border-color: #d9a441;
+.event:first-child {
+  padding-top: 0;
+}
+.event:last-child {
+  border-bottom: 0;
+}
+.event .n {
+  font: 700 1.15rem/1 var(--font-display);
+  color: var(--color-text);
+  margin-right: 2px;
+}
+.event .v {
+  letter-spacing: 0.04em;
+}
+.event-allow .v {
+  color: var(--color-allow);
+}
+.event-deny .v {
+  color: var(--color-deny);
+}
+.event-changed .v {
+  color: var(--color-changed);
+}
+.event code {
+  font-weight: 700;
+}
+.event-info .event-text,
+.event .chain {
+  font-style: italic;
+  color: var(--color-text-muted);
+}
+
+/* Board sticky note (row B12). */
+.note {
+  display: none;
+}
+.note p {
+  margin: 0;
+}
+.note .red {
+  color: var(--color-deny);
+}
+
+/* 1000px and wider: v02's 12-column collage (row M3). */
+@media (min-width: 1000px) {
+  .board {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 48px 34px;
+    padding: 6px 0 0;
+  }
+  .threads {
+    display: block;
+    position: absolute;
+    inset: -30px -30px -40px -30px;
+    width: calc(100% + 60px);
+    height: calc(100% + 70px);
+    z-index: 0;
+    pointer-events: none;
+  }
+  .threads path {
+    fill: none;
+    stroke: var(--color-thread);
+    stroke-width: 2.2;
+    vector-effect: non-scaling-stroke;
+    opacity: 0.92;
+  }
+  .card.launcher {
+    grid-column: 1 / 8;
+    grid-row: 1;
+  }
+  .card.graph {
+    grid-column: 1 / 8;
+    grid-row: 2 / 4;
+    display: flex;
+    flex-direction: column;
+  }
+  .graph-scroll {
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+  .card.inspector {
+    grid-column: 8 / 13;
+    grid-row: 1 / 3;
+    margin-left: -14px;
+  }
+  .card.diff {
+    grid-column: 8 / 13;
+    grid-row: 3;
+    margin: -10px -6px 0 -20px;
+  }
+  .card.log {
+    grid-column: 1 / 10;
+    grid-row: 4;
+    margin-right: -12px;
+  }
+  ol.evs {
+    columns: 2;
+    column-gap: 34px;
+    column-rule: 1px solid var(--color-rule);
+  }
+  .note {
+    display: block;
+    grid-column: 10 / 13;
+    grid-row: 4;
+    align-self: center;
+    position: relative;
+    z-index: 2;
+    padding: 22px 18px 26px;
+    font: 700 1.25rem/1.25 var(--font-marker);
+    color: var(--color-text);
+    transform: rotate(4deg);
+    background: var(--deco-sticky-note);
+    box-shadow: var(--shadow-note);
+  }
+  .note::before {
+    content: '';
+    position: absolute;
+    top: -8px;
+    left: 46%;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: var(--deco-pin-green);
+    box-shadow: var(--shadow-pin-sm);
+  }
+  .up {
+    display: none;
+  }
+}
+
+/* Below 1000px: one column with the thread stubs shown (row M2). */
+@media (max-width: 999px) {
+  .up {
+    display: block;
+  }
+}
+
+/* 640px and below: v02's narrow frame (row M4, the 375 px check). */
+@media (max-width: 640px) {
+  .page {
+    padding: 22px 16px 50px;
+    box-shadow: var(--shadow-frame-sm);
+  }
+  header.top {
+    gap: 14px;
+    margin: 14px 0 34px;
+  }
+  .title {
+    padding: 12px 16px 10px;
+  }
+  .deco svg {
+    max-width: 100%;
+  }
+  .card {
+    padding: 22px 16px 20px;
+  }
+  h2 {
+    font-size: 1.45rem;
+  }
+  .btns button {
+    width: calc(50% - 7px);
+    min-height: 4.4rem;
+    font-size: 1.02rem;
+  }
+  .diff-table th,
+  .diff-table td {
+    padding: 7px 5px;
+    font-size: 0.86rem;
+  }
+  .diff-table th:first-child {
+    width: 31%;
+  }
+}
+
+/* Motion only for people who haven't asked for less. */
+@media (prefers-reduced-motion: no-preference) {
+  .gsvg .thread {
+    stroke-dasharray: 700;
+    stroke-dashoffset: 700;
+    animation: thread-draw var(--motion-duration) ease-out 0.2s forwards;
+  }
+  .gsvg .thread.cut {
+    stroke-dasharray: 7 5;
+    stroke-dashoffset: 0;
+    animation: thread-fade 1s ease-out 1.4s both;
+  }
+  .btns button,
+  .reset {
+    transition: filter 0.15s;
+  }
+  .btns button:hover,
+  .reset:hover {
+    filter: brightness(1.05) saturate(1.2);
+  }
+}
+@keyframes thread-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes thread-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
