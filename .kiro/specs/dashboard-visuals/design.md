@@ -186,7 +186,7 @@ The component reads only `BlockView` fields. It prints no token text because non
 | Shadows | `--shadow-card`, `--shadow-title`, `--shadow-sticky`, `--shadow-note`, `--shadow-pin`, `--shadow-pin-sm`, `--shadow-block`, `--shadow-frame`, `--shadow-frame-sm` |
 | Type and shape | `--font-body`, `--font-mono`, `--font-display`, `--font-marker` (system stacks only), `--radius`, `--radius-sticky`, `--radius-ring`, `--border-width`, `--motion-duration` |
 
-Required pairs, checked by the theme test: `text` on `bg`, `surface`, and `surface-2` at least 4.5; `text-muted` on `bg` and `surface` at least 4.5; `allow`, `deny`, and `changed` on `surface` at least 4.5 (they colour text); `accent-text` on `accent` at least 4.5; `border`, `focus`, and `room-lit-edge` against `bg` at least 3. The pair `room-lit` against `bg` from the earlier design is replaced by `room-lit-edge`: v02's lit room is sticky yellow on paper (about 1.03 to 1), so the lit state is carried by the room's outline and its "(lit)" text (see "Accessibility deviations from v02"). In v02 no text sits directly on the cork or the frame, so those tokens are not paired with text.
+Required pairs, checked by the theme test: `text` on `bg`, `surface`, and `surface-2` at least 4.5; `text-muted` on `bg` and `surface` at least 4.5; `allow`, `deny`, and `changed` on `surface` at least 4.5 (they colour text); `accent-text` on `accent` at least 4.5; `border`, `focus`, and `room-lit-edge` against `bg` at least 3. The pair `room-lit` against `bg` from the earlier design is replaced by `room-lit-edge`: v02's lit room is sticky yellow on paper (1.02 to 1), so the lit state is carried by the room's outline and its "(lit)" text (see "Accessibility deviations from v02"). In v02 no text sits directly on the cork or the frame, so those tokens are not paired with text.
 
 `styles.css` holds v02's CSS adapted to the port map class names, with no colour literal (only `var(--...)`). Rules: v02's layout, with one column below 1000px, the 12-column board grid at 1000px and wider, and the narrow frame at 640px and below; `.graph-scroll { overflow-x: auto }` with `.gsvg { min-width: 560px }`; `:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 4px }` on every focusable element (v02's offset); `.sr-only` visually hidden; v02's thread draw-in and fade animations only inside `@media (prefers-reduced-motion: no-preference)`; and `@media (prefers-reduced-motion: reduce)` setting `animation: none` and `transition: none` on every element. No `@font-face`, no `@import`, and no `url()` at all: the two same-document SVG references live in the markup as attributes (port map, "v02 effects the app replaces").
 
@@ -288,6 +288,8 @@ Status: **decided.** The user picked `docs/design/mockups/v02-conspiracy-corkboa
 
 v02's CSS and markup are the reference. Task 2.1 copies the tokens below into `theme.css` and confirms the "v02 port map"; task 7.1 ports v02's rules into `styles.css`; task 8.3 compares screenshots.
 
+Confirmed in task 2.1: `apps/dashboard/src/theme.css` declares the 60 tokens below (32 `--color-*`, 10 `--deco-*`, 9 `--shadow-*`, 4 `--font-*`, and 5 shape and motion tokens) with exactly these values, imported by `src/main.tsx` before `styles.css`. Every table row was checked against v02's `<style>` block; all values match v02 except the recorded lit-room outline. `test/theme.test.ts` also compares the colour and font tokens with v02's `:root` and computes the required pairs: text on bg 13.90, on surface 15.36, on surface-2 11.62; text-muted on bg 7.44, on surface 8.23; allow on surface 5.79; deny and changed on surface 6.94; accent-text on accent 13.62; border on bg 13.90; focus on bg 4.66; room-lit-edge on bg 3.83. theme.css needs no CSP swap of its own: the only v02 details that referenced an asset (the cork filter and dot pattern ids) are SVG attributes in the markup (rows B2 and G9). Omitted: `--cork-dk` (unused in v02).
+
 ### Colour tokens
 
 | Token | v02 source | Value |
@@ -364,7 +366,7 @@ Two textures are SVG markup, not tokens, because CSS can't express them: the cor
 
 Each line names the v02 detail, the change, and the ratio. Task 7.1 appends any further change it has to make, and changes nothing else.
 
-- Lit-room outline: v02's `#b89b1c` is about 2.2 to 1 against the paper, below 3 to 1 for graphics. `--color-room-lit-edge` uses `#8a7000` (about 3.8 to 1). The yellow fill stays, and the "(lit)" text carries the state too.
+- Lit-room outline: v02's `#b89b1c` is 2.17 to 1 against the paper (`--color-bg`), below 3 to 1 for graphics. `--color-room-lit-edge` uses `#8a7000` (3.83 to 1, checked by `test/theme.test.ts`). The yellow fill stays, and the "(lit)" text carries the state too.
 - Focus: v02 draws its 3 px blue outline with a 4 px offset only on buttons and the graph region. The app draws the same outline on every `:focus-visible` element, which adds the Reset button and the inspector's `summary` elements.
 - Disabled buttons during a run: v02 has no disabled state. The app uses `opacity: .55` and `cursor: not-allowed`. Disabled controls are exempt from contrast rules, and the state is interactive, so it isn't part of the parity check.
 
