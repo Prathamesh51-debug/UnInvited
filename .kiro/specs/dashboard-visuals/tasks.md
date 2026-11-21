@@ -168,8 +168,8 @@ The user picked `v02-conspiracy-corkboard.html` at full fidelity. From 2.1 on, e
     - Proof: the PNGs `uninvited-parity-<name>-1280.png` and `-375.png` for `v02-conspiracy-corkboard` and the five scenarios exist in `$env:TEMP`; the task report lists their paths and each difference found and fixed; and, after any edit, `pnpm --filter @uninvited/dashboard exec vitest run test/theme.test.ts test/styles.test.ts test/a11y.test.tsx test/dist-build.test.ts <edited components' test files>` passes.
     - _Requirements: 11.2, 11.4, 11.12, 11.13, 11.14, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7_
 
-- [ ] 9. Final checkpoint
-  - [-] 9.1 Checkpoint: verify, commit, push, and check CI
+- [x] 9. Final checkpoint
+  - [x] 9.1 Checkpoint: verify, commit, push, and check CI
     - Ensure all tests pass, ask the user if questions arise: run `pnpm test` and `pnpm -r typecheck` (P1, P3, NORM, and the isolation property included), with no build step before them.
     - Run `git status --short`, leave `.vscode/` untracked, and commit by explicit path, one `git add` and one `git commit` per tool call, never `git add -A` or `git add .`: `chore(dashboard): add axe-core, jsdom, and fast-check dev dependencies` (dashboard `package.json`, `vitest.config.ts`, `pnpm-lock.yaml`); `feat(scenarios): add per-block facts and call info to the trace` (`trace.ts`, `runner.ts`, scenarios tests and fixtures); `feat(dashboard): apply the chosen theme tokens` (`theme.css`, `main.tsx`, `theme.test.ts`, `design.md`); `feat(dashboard): add graph model and delegation graph` (`src/model`, `DelegationGraph.tsx`, their tests, `test/events.ts`); `feat(dashboard): add token inspector and diff view`; `feat(dashboard): polish launcher and event log and assemble the layout` (`Launcher`, `EventLog`, `labels.ts`, `App.tsx`, `styles.css`, `fake-api.ts`, tests); `test(dashboard): add axe, keyboard, and build checks`.
     - Run `git push` (the user approved this; never force-push), then `gh run list -R Prathamesh51-debug/UnInvited --limit 1` and check both CI jobs (`test` and `docker`). If CI fails, fix the cause in a new commit (first suspect: a missing `paths` or alias entry) and push again.
