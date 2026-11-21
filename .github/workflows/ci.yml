@@ -36,3 +36,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t uninvited-dashboard:ci .
+      - name: Start the image and poll /healthz
+        run: |
+          docker run -d --name ui -p 8080:8080 -e ALLOWED_HOSTS=localhost:8080,127.0.0.1:8080 uninvited-dashboard:ci
+          ok=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/healthz; then ok=1; break; fi
+            sleep 1
+          done
+          docker logs ui
+          docker stop ui
+          test "$ok" = 1
