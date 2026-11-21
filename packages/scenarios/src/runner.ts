@@ -18,7 +18,16 @@ import {
 } from '@uninvited/gateway';
 import type { AuditEvent, Gateway, GatewayConfig, LockFile, UpstreamConnector } from '@uninvited/gateway';
 import { lookupScenario } from './registry.js';
-import type { AgentId, AuditView, ChainSummary, ScenarioDef, ScenarioTrace, StepDef, TraceStep } from './trace.js';
+import type {
+  AgentId,
+  AuditView,
+  BlockView,
+  ChainSummary,
+  ScenarioDef,
+  ScenarioTrace,
+  StepDef,
+  TraceStep,
+} from './trace.js';
 
 export interface RunOptions {
   baseDir: string;
@@ -71,6 +80,17 @@ export function toView(e: AuditEvent): AuditView {
   return view;
 }
 
+const EXPIRES_IN_SECONDS = 3600;
+
+function copyBlock(b: BlockView): BlockView {
+  const out: BlockView = { index: b.index, kind: b.kind, sessionBound: b.sessionBound, boundTools: [...b.boundTools] };
+  if (b.delegatedTo !== undefined) out.delegatedTo = b.delegatedTo;
+  if (b.tools !== undefined) out.tools = [...b.tools];
+  if (b.prefixes !== undefined) out.prefixes = [...b.prefixes];
+  if (b.expiresInSeconds !== undefined) out.expiresInSeconds = b.expiresInSeconds;
+  return out;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -118,6 +138,8 @@ export async function runDefinition(def: ScenarioDef, opts: RunOptions): Promise
   const handles: CryptFilesHandle[] = [];
   const tokens: Partial<Record<AgentId, Invitation>> = {};
   const labels: Record<AgentId, string[]> = { A: [], B: [], C: [] };
+  // Block facts from the invite and narrow specs, never decoded from token text.
+  const views: Record<AgentId, BlockView[]> = { A: [], B: [], C: [] };
   const pendingAudit: Record<AgentId, AuditView[]> = { A: [], B: [], C: [] };
   let collecting = false;
   let changed = false;
@@ -229,7 +251,11 @@ export async function runDefinition(def: ScenarioDef, opts: RunOptions): Promise
 
       const chainOf = (agent: AgentId): ChainSummary | undefined => {
         const t = tokens[agent];
-        return t === undefined ? undefined : { blocks: t.blocks + 1, delegatedTo: [...labels[agent]] };
+        if (t === undefined) return undefined;
+        const blocks = t.blocks + 1;
+        const perBlock = views[agent].map(copyBlock);
+        if (perBlock.length !== blocks) throw new Error('block_view_mismatch');
+        return { blocks, delegatedTo: [...labels[agent]], perBlock };
       };
       const rigOf = (agent: AgentId): AgentRig => rigs.find((r) => r.id === agent)!;
 
@@ -257,10 +283,21 @@ export async function runDefinition(def: ScenarioDef, opts: RunOptions): Promise
             tokens[step.to] = authority.invite(keys.privateKey, {
               tools: step.tools,
               resourcePrefixes: step.prefixes,
-              expiresAt: new Date(now().getTime() + 3600_000),
+              expiresAt: new Date(now().getTime() + EXPIRES_IN_SECONDS * 1000),
               ...(fingerprints !== undefined ? { fingerprints } : {}),
             });
             labels[step.to] = [];
+            views[step.to] = [
+              {
+                index: 0,
+                kind: 'invitation',
+                tools: [...step.tools],
+                prefixes: [...step.prefixes],
+                expiresInSeconds: EXPIRES_IN_SECONDS,
+                sessionBound: false,
+                boundTools: Object.keys(fingerprints ?? {}),
+              },
+            ];
             out.agent = step.to;
             break;
           }
@@ -274,11 +311,23 @@ export async function runDefinition(def: ScenarioDef, opts: RunOptions): Promise
               ...(step.bindSession ? { session: sessionOf(step.to) } : {}),
             });
             labels[step.to] = [...labels[step.from], step.delegatedTo];
+            const block: BlockView = {
+              index: views[step.from].length,
+              kind: 'narrowing',
+              delegatedTo: step.delegatedTo,
+              sessionBound: step.bindSession === true,
+              boundTools: [],
+            };
+            if (step.tools !== undefined) block.tools = [...step.tools];
+            if (step.prefixes !== undefined) block.prefixes = [...step.prefixes];
+            views[step.to] = [...views[step.from].map(copyBlock), block];
             out.agent = step.to;
+            out.from = step.from;
             break;
           }
           case 'call': {
             out.agent = step.agent;
+            out.call = { tool: step.tool, path: step.args.path ?? '' };
             const res = await rigOf(step.agent).client.callTool({ name: step.tool, arguments: step.args });
             const isError = res.isError === true;
             out.verdict = isError ? 'DENY' : 'ALLOW';
@@ -321,7 +370,9 @@ export async function runDefinition(def: ScenarioDef, opts: RunOptions): Promise
             if (t === undefined) throw new Error('no_token');
             tokens[step.agent] = t;
             labels[step.agent] = [...labels[step.from]];
+            views[step.agent] = views[step.from].map(copyBlock);
             out.agent = step.agent;
+            out.from = step.from;
             break;
           }
         }

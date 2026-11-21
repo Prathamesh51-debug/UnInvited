@@ -34,7 +34,23 @@ describe('scenario verdicts', () => {
     expect(rows(t)).toEqual([...CHAIN, ['C', 'call', 'ALLOW', ['ok']]]);
     expect(t.allowed).toBe(1);
     expect(t.denied).toBe(0);
-    expect(t.steps[3]?.chain).toEqual({ blocks: 3, delegatedTo: ['agent-b', 'agent-c'] });
+    expect(t.steps[3]?.chain).toEqual({
+      blocks: 3,
+      delegatedTo: ['agent-b', 'agent-c'],
+      perBlock: [
+        {
+          index: 0,
+          kind: 'invitation',
+          tools: ['crypt__read_file', 'mail__send_export'],
+          prefixes: ['/case/42/', '/hr/'],
+          expiresInSeconds: 3600,
+          sessionBound: false,
+          boundTools: [],
+        },
+        { index: 1, kind: 'narrowing', delegatedTo: 'agent-b', prefixes: ['/case/42/'], sessionBound: false, boundTools: [] },
+        { index: 2, kind: 'narrowing', delegatedTo: 'agent-c', tools: ['crypt__read_file'], sessionBound: true, boundTools: [] },
+      ],
+    });
   });
 
   it('escalation-attempt: both /hr/ calls are denied by authority', async () => {
