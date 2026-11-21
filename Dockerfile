@@ -36,10 +36,7 @@ COPY apps/dashboard-server/package.json apps/dashboard-server/
 COPY packages/test-setup/package.json packages/test-setup/
 COPY apps/dashboard/package.json apps/dashboard/
 COPY spikes/package.json spikes/
-# UNVERIFIED: the filtered prod-only install below has not been run against this workspace.
-# Fallback if it does not resolve the workspace packages: replace it with
-#   RUN pnpm install --frozen-lockfile && pnpm prune --prod
-# RUN pnpm install --frozen-lockfile --prod --filter @uninvited/dashboard-server...
+RUN pnpm install --frozen-lockfile --prod --filter @uninvited/dashboard-server...
 COPY --from=build /repo/packages/core/dist packages/core/dist
 COPY --from=build /repo/packages/authority/dist packages/authority/dist
 COPY --from=build /repo/packages/gateway/dist packages/gateway/dist
