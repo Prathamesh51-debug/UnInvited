@@ -61,7 +61,6 @@ export function toView(e: AuditEvent): AuditView {
   if (e.alias !== undefined) view.alias = e.alias;
   if (e.tool !== undefined) view.tool = e.tool;
   if (e.verdict !== undefined) view.verdict = e.verdict;
-  if (e.fingerprint !== undefined) view.fingerprint = e.fingerprint;
   if (e.diff !== undefined) view.diff = e.diff.map((d) => ({ field: d.field, before: d.before, after: d.after }));
   if (e.authority !== undefined) {
     view.authority = { verdict: e.authority.verdict, reason: e.authority.reason };

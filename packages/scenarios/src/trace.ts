@@ -34,7 +34,6 @@ export interface AuditView {
   tool?: string;
   verdict?: Verdict;
   reasons: string[];
-  fingerprint?: string;
   diff?: { field: string; before: string; after: string }[];
   authority?: { verdict: Verdict; reason: string; blocks?: number };
   listed?: number;

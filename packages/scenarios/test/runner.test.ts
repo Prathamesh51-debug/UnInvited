@@ -42,8 +42,8 @@ describe('runner', () => {
     const json = JSON.stringify(trace);
     expect(json).not.toContain('deadbeef');
     expect(json).not.toMatch(/ed25519/);
-    // Tool fingerprints (sha256:<64 hex>) are public; anything else this long would look like a token.
-    expect(json.replace(/sha256:[0-9a-f]{64}/g, '')).not.toMatch(/[A-Za-z0-9_-]{50,}/);
+    expect(json).not.toContain('sha256:');
+    expect(json).not.toMatch(/[A-Za-z0-9_-]{50,}/);
     const keyFiles = await readdir(opts.keyDir);
     expect(keyFiles.length).toBeGreaterThan(0);
     for (const f of keyFiles) {
