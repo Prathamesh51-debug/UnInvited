@@ -1,0 +1,132 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Build the 14 static mockups and the index": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229647865
+      },
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229656836
+      },
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229896335
+      }
+    ],
+    "1.2 Checkpoint: commit the mockups, then stop for the user's choice": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229647952
+      },
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229902466
+      }
+    ],
+    "2.1 Apply the chosen direction as theme tokens (needs the user's pick from 1.2)": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229648038
+      }
+    ],
+    "2.2 Add accessibility and property-test dependencies (runs alone in its wave)": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229648142
+      }
+    ],
+    "3.1 Add `BlockView`, `perBlock`, `from`, and `call` to the trace and the runner": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229648230
+      }
+    ],
+    "3.2 Trace fixtures, drift guard, and the event helper": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229648325
+      }
+    ],
+    "4.1 Run selection, rooms, and the pure graph model": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229648410
+      }
+    ],
+    "5.1 Delegation graph SVG component": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229648502
+      }
+    ],
+    "5.2 Token inspector and its pure model": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229648593
+      }
+    ],
+    "5.3 Diff panel with text-only rendering": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229648689
+      }
+    ],
+    "5.4 Launcher and event log polish": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229648770
+      }
+    ],
+    "6.1 Wire the graph, inspector, and diff into the app": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229648855
+      }
+    ],
+    "7.1 Responsive layout, focus, and reduced motion in `styles.css`": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229648947
+      }
+    ],
+    "8.1 Axe and keyboard tests in jsdom": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229649043
+      }
+    ],
+    "8.2 CSP build check through the Vite API": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229649132
+      }
+    ],
+    "9.1 Checkpoint: verify, commit, push, and check CI": [
+      {
+        "executionId": "d437804c-db06-4735-a3b2-6b4e6951fdc2",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795229649219
+      }
+    ]
+  }
+}
