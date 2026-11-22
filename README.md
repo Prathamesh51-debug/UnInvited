@@ -12,20 +12,46 @@ In folklore, a vampire can't enter your home unless you invite it, and it can on
 - Requires Node 24.11.1 or later and pnpm 10.34.9. Corepack provides that pnpm version through the `packageManager` field in `package.json`.
 
 ## Use with Kiro
-The gateway runs as a stdio MCP server and proxies the demo servers `crypt` and `mail` named in `uninvited.config.json`. Tools that are not approved, or that changed since approval, are hidden and blocked with "Not who you invited".
-1. Build everything: `pnpm -r build`.
-2. Approve each server (this starts it once and pins its identity and tools into `uninvited.lock`):
+The gateway runs as a stdio MCP server and proxies the demo servers `crypt` and `mail` named in `uninvited.config.json`. Tools that are not approved, or that changed since approval, are hidden and blocked with "Not who you invited". The full demo and a manual checklist are in [docs/kiro-demo.md](docs/kiro-demo.md).
+1. Build everything:
+   ```powershell
+   $env:COREPACK_ENABLE_DOWNLOAD_PROMPT = '0'
+   pnpm install
+   pnpm -r build
+   ```
+2. Create the starter config, or keep the `uninvited.config.json` in this repo. `init` writes the file only if it does not exist (`--force` replaces it, `--config <path>` picks another path), prints the `mcp.json` entry on stdout, and puts the explanation on stderr. It creates no keys and prints a placeholder instead of a token:
+   ```powershell
+   node packages/gateway/bin/uninvited.mjs init
+   ```
+3. Approve each server (this starts it once and pins its identity and tools into `uninvited.lock`):
    ```powershell
    node packages/gateway/bin/uninvited.mjs approve crypt
    node packages/gateway/bin/uninvited.mjs approve mail
    ```
-3. Copy this entry into `.kiro/settings/mcp.json` by hand. Agents cannot write `.kiro/settings/`, so no task does it for you. If the relative path fails on your machine, use absolute paths.
+4. Mint an invitation for one tool and one folder (the first run creates the root key in `~/.uninvited/`):
+   ```powershell
+   node packages/gateway/bin/uninvited.mjs invite --tools crypt__read_file --prefix /case/42/ --expires 1d
+   ```
+5. Copy the entry into `.kiro/settings/mcp.json` by hand. Agents cannot write `.kiro/settings/`, so neither `init` nor any task does it for you. Replace the placeholder with the invitation from step 4 in `UNINVITED_TOKEN`. If the relative path fails on your machine, use absolute paths.
    ```json
    { "mcpServers": { "uninvited": { "command": "node",
-     "args": ["packages/gateway/bin/uninvited.mjs", "serve", "--config", "uninvited.config.json"] } } }
+     "args": ["packages/gateway/bin/uninvited.mjs", "serve", "--config", "uninvited.config.json"],
+     "env": { "UNINVITED_TOKEN": "<invitation from step 4>" } } } }
    ```
-4. Restart MCP in Kiro (or the session). Check state any time with `node packages/gateway/bin/uninvited.mjs status`.
+6. Restart MCP in Kiro (or the session). Check state any time with `node packages/gateway/bin/uninvited.mjs status`.
 
+The folder `power/` is a Kiro Power with the same entry and a setup skill. Import it from the Powers panel with Add Custom Power, then Import power from a folder.
+
+### Write hook
+The optional hook `.kiro/hooks/uninvited-write-guard.json` checks Kiro's `write` tool against a separate write invitation. It guards `write` only, not shell: a shell command can write any file the hook would block. It ships with `"enabled": false`, because with no write invitation it blocks every write.
+1. Mint a write invitation and save it where the hook looks (`.uninvited/` is git-ignored):
+   ```powershell
+   New-Item -ItemType Directory -Force .uninvited | Out-Null
+   node packages/gateway/bin/uninvited.mjs invite --tools kiro__write --prefix /src/ --expires 1h | Set-Content -NoNewline .uninvited/write-token
+   ```
+   The hook also reads the token from `UNINVITED_WRITE_TOKEN`.
+2. Change `"enabled": false` to `true` in `.kiro/hooks/uninvited-write-guard.json` (or enable it in the Kiro hooks panel).
+3. A write outside the prefix, a path with `..`, or a path outside the workspace is blocked, and Kiro shows the reason.
 ### Invitations (authority check)
 Every call must also be covered by an invitation (Biscuit token). With no token the gateway denies the call (`token_missing`).
 - Mint a token. The first run creates the root key in `~/.uninvited/`; the token is printed on stdout:

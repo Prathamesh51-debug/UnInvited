@@ -68,7 +68,7 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 
 ## Repository layout
 
-Layout after the scenarios-dashboard spec:
+Layout after the kiro-integration spec:
 
 ```text
 .github/workflows/ci.yml   CI workflow
@@ -78,8 +78,8 @@ packages/core/             @uninvited/core: src/index.ts; test/ (setup/fast-chec
 packages/test-setup/       @uninvited/test-setup: shared fast-check setup (src/fast-check.ts, FC_NUM_RUNS check)
 packages/authority/        @uninvited/authority src/: normalize, biscuit-loader, authority, keystore
 packages/gateway/          @uninvited/gateway src/: hash-files, config, names, lockfile, pins, decision, audit, upstream,
-                           authority-check, proxy, serve, cli; bin/uninvited.mjs (fingerprint, serve, approve, diff, status,
-                           invite, narrow, check)
+                           authority-check, proxy, serve, init, cli; bin/uninvited.mjs (fingerprint, serve, approve, diff, status,
+                           invite, narrow, check, init)
 packages/demo-servers/     @uninvited/demo-servers: crypt-files and mailer-export servers (src/), servers/ behavior modules
                            (crypt-files, crypt-files-changeling), stdio entries (src/*-stdio.ts), test/
 packages/scenarios/        @uninvited/scenarios: three scripted agents, five scenarios, runner, formatter, CLI (src/cli.ts,
@@ -89,7 +89,10 @@ apps/dashboard/            @uninvited/dashboard: Vite + React page (src/, test/)
 Dockerfile, .dockerignore  dashboard image (two node:24-slim stages, non-root, HEALTHCHECK on /healthz)
 docs/deploy.md             build/run commands, env variables, Fly.io and Render notes
 scripts/hooks/             Node built-ins only: run-core-tests.mjs (test-core-on-save hook), check-mcp-routing.mjs
-                           (SessionStart hook .kiro/hooks/check-mcp-routing.json)
+                           (SessionStart hook .kiro/hooks/check-mcp-routing.json); guard-write.mjs, guard-write-lib.mjs (+ .d.mts)
+                           (PreToolUse write guard, .kiro/hooks/uninvited-write-guard.json, ships enabled: false)
+power/                     Kiro Power: plugin.json, mcp.json, skills/uninvited-setup/SKILL.md (import from the Powers panel)
+docs/kiro-demo.md          demo steps and the manual Kiro checklist
 spikes/                    @uninvited/spikes: private, throwaway; biscuit/, mcp/, vite-check/, EVIDENCE.md logs
 ```
 
@@ -113,12 +116,24 @@ $env:FC_NUM_RUNS = '1000'; pnpm --filter @uninvited/core test; Remove-Item Env:F
 node scripts/hooks/run-core-tests.mjs; $LASTEXITCODE   # what the test-core-on-save hook runs
 node packages/gateway/bin/uninvited.mjs serve|approve|diff|status --config uninvited.config.json
 node packages/gateway/bin/uninvited.mjs invite|narrow|check ...   # mint, narrow, and test invitations (see README)
+node packages/gateway/bin/uninvited.mjs init [--config <path>] [--force]   # starter config + mcp.json entry on stdout; never overwrites without --force
 $env:UNINVITED_TOKEN = '<invitation>'; $env:UNINVITED_SESSION = '<id>'   # read by `serve`; session defaults to random
 ```
 
 - Every `test` script is `vitest run`. Never start watch mode, because it does not exit.
 - `FC_NUM_RUNS` defaults to 100 and CI sets 200. Any value other than a positive integer fails the run on purpose (see `testing.md`).
 
+## Kiro hook and Power facts
+
+Verified 2026-11 from official pages (kiro-integration spec). Items not verified are in the checklist in `docs/kiro-demo.md`.
+
+- Hook file `.kiro/hooks/<id>.json`: `version: "v1"`, `hooks[]` with `name`, `description`, `trigger` (PascalCase), `matcher`, `action {type, command}`, `timeout` (seconds, default 60), `enabled`. The command runs in the project root. Source: [Hooks](https://kiro.dev/docs/hooks/).
+- `PreToolUse` matcher: a tool ID, a category (`read`, `write`, `shell`, `web`, `spec`), `@mcp` or `@<server>`, or a regex over tool IDs. A plain name is a regex. MCP tool IDs look like `mcp_<server>_<tool>`. Source: [Hook types](https://kiro.dev/docs/hooks/types/).
+- Event JSON arrives on stdin with `hook_event_name`, `cwd`, `session_id`, `tool_name`, `tool_input`. Source: [Hook types](https://kiro.dev/docs/hooks/types/).
+- Exit 0 adds stdout to context. Any other exit code sends stderr to the agent, and a `PreToolUse` call is blocked. This project uses exit 2 for every block. Source: [Hook actions](https://kiro.dev/docs/hooks/actions/).
+- Power: a folder with `plugin.json` (`$schema` `https://agent-plugins.org/schemas/1.0.0/plugin.schema.json`, kebab-case `name`, `version`, `description`, `author.name`, `keywords`), optional `mcp.json` (`$schema` `.../mcp.schema.json`, `mcpServers`, `${VAR}` in `env`) and `skills/<name>/SKILL.md`. Kiro prefixes installed server names (`power-<power>-<server>`). Import: Powers panel, Add Custom Power. Source: [Create powers](https://kiro.dev/docs/powers/create/).
+- Not verified: the IDE `write` tool's `tool_name` and path field (the guard accepts `path`, `file_path`, `filePath`), `${VAR}` expansion inside `args`, and whether a hook can ship inside a Power (no documented field, so it does not).
+- The write guard covers `write` only, never `shell` (security invariant 9). Agents cannot write `.kiro/settings/`, so `init` prints the entry and the user pastes it.
 ## Conventions
 
 - ESM only: every `package.json` sets `"type": "module"`.
