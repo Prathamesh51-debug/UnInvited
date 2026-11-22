@@ -57,7 +57,7 @@ Add `uninvited init`, the write-guard hook, the Power, and the docs for the Kiro
     - Proof: `pnpm --filter @uninvited/gateway exec vitest run test/docs.test.ts`
     - _Requirements: 4.1, 4.2, 7.1, 7.2, 7.3, 7.4_
 
-- [-] 5. Checkpoint
+- [x] 5. Checkpoint
   - Run `pnpm -r typecheck` and `pnpm test`, then commit each finished piece separately by explicit path (`feat(gateway): add init command`, `feat(kiro): add write guard hook`, `feat(kiro): add power`, `docs: kiro demo flow`). Ask the user if questions arise.
 
 ## Notes
