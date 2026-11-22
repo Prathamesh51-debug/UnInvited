@@ -4,6 +4,8 @@ UnInvited is an MCP security gateway that blocks a tool call if the tool has cha
 
 In folklore, a vampire can't enter your home unless you invite it, and it can only go where the invitation allows. Your AI agents should work the same way.
 
+Live demo: [uninvited.onrender.com](https://uninvited.onrender.com) (scripted scenarios in a sandbox; the free instance may take a minute to wake).
+
 ## Status
 
 - Day 1 sets up the project foundation: the pnpm workspace, the `@uninvited/core` package, CI, Kiro steering files and hooks, and throwaway spikes that try out Biscuit capability tokens and the MCP TypeScript SDK.
@@ -80,6 +82,15 @@ Five scripted delegation scenarios run three scripted agents through real gatewa
   ```
   Open <http://127.0.0.1:8080>. The server binds to `127.0.0.1` by default and validates `Host` and `Origin`. Binding off loopback (`HOST=0.0.0.0`) needs `ALLOWED_HOSTS` set, or the server refuses to start.
 - Docker image and deploy notes: [docs/deploy.md](docs/deploy.md).
+## Non-goals and limitations
+
+- No information-flow control. An allowed read can still leak data through the agent, because UnInvited checks which calls are made, not where the results go.
+- Remote code fetched at runtime is not pinned. A server can change its behavior without changing its tool definition, and the fingerprint only covers the definition.
+- `shell` is not protected. The write hook guards Kiro's `write` tool only, and a shell command can write any file the hook would block.
+- The invitation token is visible in argv and in the environment to the local process owner.
+- The dashboard runs scripted agents in a sandbox, not real agents.
+- UnInvited is not a sandbox or container runtime, does not inspect prompts or model output for prompt injection, and proxies tool traffic only (no resources, prompts, sampling, or elicitation). It is local only and not an identity provider.
+
 ## Kiro
 
 This project is built with [Kiro](https://kiro.dev) for the Kiroween 2026 hackathon. The `.kiro/` folder holds its specs, steering files, and hooks.

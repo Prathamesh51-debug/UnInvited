@@ -36,6 +36,17 @@ describe('deploy files', () => {
     }
   });
 
+  it('README links the live URL early and has the limitations section', () => {
+    const readme = read('README.md');
+    const head = readme.split('\n').slice(0, 10).join('\n');
+    expect(head).toContain('](https://uninvited.onrender.com)');
+    expect(readme).toMatch(/^## Non-goals and limitations$/m);
+    for (const phrase of ['information-flow', 'not pinned', '`shell` is not protected', 'argv', 'scripted agents']) {
+      expect(readme).toContain(phrase);
+    }
+    expect(readme.indexOf('## Non-goals and limitations')).toBeLessThan(readme.indexOf('\n## Kiro\n'));
+  });
+
   it('ci.yml builds the image with read-only permissions', () => {
     const ci = read('.github/workflows/ci.yml');
     expect(ci).toContain('docker build -t uninvited-dashboard:ci .');
