@@ -1,7 +1,8 @@
 {
-  "$schema": "https://kiro.dev/schemas/mcp.json",
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
     "uninvited": {
+      "type": "stdio",
       "command": "node",
       "args": [
         "${UNINVITED_HOME}/packages/gateway/bin/uninvited.mjs",
