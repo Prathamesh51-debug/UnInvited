@@ -71,7 +71,8 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 Layout after the kiro-integration spec:
 
 ```text
-.github/workflows/ci.yml   CI workflow
+.github/workflows/ci.yml   CI workflow (jobs test, docker, secrets)
+.github/workflows/smoke.yml  scheduled smoke test of the live URL (every 30 minutes and on dispatch)
 .kiro/                     specs/, steering/ (four files), hooks/; always committed (hackathon rule)
 docs/                      kiro-journal.md (header and Day 1 summary); kiro-journal/ (one entry file per task)
 packages/core/             @uninvited/core: src/index.ts; test/ (setup/fast-check.ts, *.test.ts)
@@ -91,6 +92,9 @@ docs/deploy.md             build/run commands, env variables, Fly.io and Render 
 scripts/hooks/             Node built-ins only: run-core-tests.mjs (test-core-on-save hook), check-mcp-routing.mjs
                            (SessionStart hook .kiro/hooks/check-mcp-routing.json); guard-write.mjs, guard-write-lib.mjs (+ .d.mts)
                            (PreToolUse write guard, .kiro/hooks/uninvited-write-guard.json, ships enabled: false)
+scripts/                   Node built-ins only: scan-secrets.mjs, secret-scan-lib.mjs (+ .d.mts), secret-scan-allow.json
+                           (history-wide secret scan); smoke.mjs, smoke-lib.mjs (+ .d.mts) (smoke test of a deployment URL)
+docs/freeze.md             feature freeze, dependency audit result, action pinning outcome
 power/                     Kiro Power: plugin.json, mcp.json, skills/uninvited-setup/SKILL.md (import from the Powers panel)
 docs/kiro-demo.md          demo steps and the manual Kiro checklist
 spikes/                    @uninvited/spikes: private, throwaway; biscuit/, mcp/, vite-check/, EVIDENCE.md logs
@@ -114,6 +118,8 @@ pnpm spike                                    # Biscuit spike CLI: an ALLOW line
 pnpm --filter @uninvited/spikes spike:vite    # Vite load check for Biscuit
 $env:FC_NUM_RUNS = '1000'; pnpm --filter @uninvited/core test; Remove-Item Env:FC_NUM_RUNS
 node scripts/hooks/run-core-tests.mjs; $LASTEXITCODE   # what the test-core-on-save hook runs
+node scripts/scan-secrets.mjs [--repo <dir>]   # scans all git history; prints rule, commit, path, line (never the match); exit 0 clean, 1 findings or git failure, 2 usage
+node scripts/smoke.mjs https://uninvited.onrender.com   # four checks, PASS/FAIL lines; exit 0 all pass, 1 a failure, 2 bad URL
 node packages/gateway/bin/uninvited.mjs serve|approve|diff|status --config uninvited.config.json
 node packages/gateway/bin/uninvited.mjs invite|narrow|check ...   # mint, narrow, and test invitations (see README)
 node packages/gateway/bin/uninvited.mjs init [--config <path>] [--force]   # starter config + mcp.json entry on stdout; never overwrites without --force
@@ -157,21 +163,23 @@ Verified 2026-11 from official pages (kiro-integration spec). Items not verified
 
 ## CI
 
-`.github/workflows/ci.yml` uses the latest major tag of each action from its GitHub releases page, checked on 2026-11-17:
+`.github/workflows/ci.yml` and `.github/workflows/smoke.yml` pin each action to a commit SHA with the release tag in a trailing comment (`uses: owner/repo@<sha> # <tag>`). SHAs were resolved with `gh api` on 2026-11-22 from the latest releases:
 
-| Action | Tag | Latest release |
+| Action | Tag | Pinned release |
 |---|---|---|
 | `actions/checkout` | `v7` | v7.0.1 |
 | `pnpm/action-setup` | `v6` | v6.1.1 |
 | `actions/setup-node` | `v7` | v7.1.0 |
 
-- Triggers: push to `main` and `pull_request`. Permissions: `contents: read` only. Two `ubuntu-latest` jobs (`test`, `docker`), each with `timeout-minutes: 15`; a newer run on the same ref cancels the older one.
+- Triggers: push to `main` and `pull_request`. Permissions: `contents: read` only. Three `ubuntu-latest` jobs (`test`, `docker`, `secrets`), each with `timeout-minutes: 15`; a newer run on the same ref cancels the older one.
+- The `secrets` job checks out with `fetch-depth: 0`, sets up Node from `.nvmrc`, and runs `node scripts/scan-secrets.mjs`. Deliberate exceptions live in `scripts/secret-scan-allow.json`, each with a `reasons` entry.
+- `smoke.yml` runs `node scripts/smoke.mjs https://uninvited.onrender.com` on cron `*/30 * * * *` and on `workflow_dispatch`, with `permissions: contents: read` and `timeout-minutes: 5`. GitHub may delay scheduled runs. Scheduled workflows run only from the default branch.
 - Steps in order: checkout; `pnpm/action-setup` with no `version` input (its README says `version` is optional when `package.json` has `packageManager`); `actions/setup-node` with `node-version-file: .nvmrc` and `cache: pnpm`; `pnpm install --frozen-lockfile`; `pnpm -r typecheck`; `pnpm test` with `FC_NUM_RUNS: "200"`.
 - `pnpm/action-setup` must stay before `actions/setup-node`, because `cache: pnpm` needs pnpm on the PATH.
 - A second job, `docker` (`ubuntu-latest`, 15 minutes), runs `docker build -t uninvited-dashboard:ci .` from the repo root. The image is built only in CI; Docker may not be installed locally.
 - CI resolution: CI has no build step before typecheck and test. Every new package's `tsconfig.json` `paths` and `vitest.config.ts` `resolve.alias` must map every workspace package it imports, directly or through another package's source, to that package's `src/index.ts`. Add them in the task that adds the import, and check with `pnpm -r typecheck` and the package tests without running `build`.
 - Commit `pnpm-lock.yaml` with every dependency change, or `--frozen-lockfile` fails.
-- CI runs only after the user adds a remote and pushes. Pinning the actions to commit SHAs is a possible later hardening step.
+- CI runs only after the user adds a remote and pushes. To update an action, resolve the new tag to its commit SHA (follow annotated tags to the commit) and change the SHA and the comment together.
 
 ## Git commits
 
