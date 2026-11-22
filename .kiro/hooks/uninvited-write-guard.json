@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "uninvited-write-guard",
+      "description": "Block the write tool unless a write invitation covers the path. Does not guard shell.",
+      "trigger": "PreToolUse",
+      "matcher": "write",
+      "action": { "type": "command", "command": "node scripts/hooks/guard-write.mjs" },
+      "timeout": 15,
+      "enabled": false
+    }
+  ]
+}
