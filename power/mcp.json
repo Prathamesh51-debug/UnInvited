@@ -1,0 +1,17 @@
+{
+  "$schema": "https://kiro.dev/schemas/mcp.json",
+  "mcpServers": {
+    "uninvited": {
+      "command": "node",
+      "args": [
+        "${UNINVITED_HOME}/packages/gateway/bin/uninvited.mjs",
+        "serve",
+        "--config",
+        "${UNINVITED_CONFIG}"
+      ],
+      "env": {
+        "UNINVITED_TOKEN": "${UNINVITED_TOKEN}"
+      }
+    }
+  }
+}

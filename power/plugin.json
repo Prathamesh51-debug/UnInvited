@@ -1,0 +1,11 @@
+{
+  "$schema": "https://kiro.dev/schemas/plugin.json",
+  "name": "uninvited",
+  "version": "0.1.0",
+  "description": "UnInvited MCP security gateway: blocks a tool call if the tool changed since you approved it or if your invitation does not cover the call.",
+  "author": {
+    "name": "UnInvited"
+  },
+  "keywords": ["mcp", "security", "gateway", "capability-token", "biscuit"],
+  "license": "MIT"
+}
