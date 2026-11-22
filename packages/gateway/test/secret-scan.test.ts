@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -107,6 +107,16 @@ describe('scan-secrets CLI', () => {
     expect(scan('--bogus').code).toBe(2);
     expect(scan('--repo').code).toBe(2);
   });
+});
+
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+
+describe.skipIf(!existsSync(join(repoRoot, '.git')))('real repository', () => {
+  it('has no findings across its history', () => {
+    const r = scan('--repo', repoRoot);
+    expect(r.out).not.toMatch(/finding\(s\)/);
+    expect(r.code).toBe(0);
+  }, 60_000);
 });
 
 describe('scanner sources', () => {
