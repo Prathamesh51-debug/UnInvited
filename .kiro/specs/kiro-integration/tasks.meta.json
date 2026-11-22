@@ -1,0 +1,173 @@
+{
+  "pbtResults": {
+    "1.2 Tests for `init`": {
+      "status": "passed",
+      "lastRunTimestamp": 1795357078731
+    },
+    "2.3 Tests for the guard": {
+      "status": "passed",
+      "lastRunTimestamp": 1795357329836
+    }
+  },
+  "executionHistory": {
+    "1.1 Implement `init.ts` and wire it into `cli.ts`": [
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795356953309
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795356958931
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357035909
+      }
+    ],
+    "1.2 Tests for `init`": [
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795356953365
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357039013
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357218361
+      }
+    ],
+    "2.1 Guard library": [
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795356953422
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795356959492
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357035990
+      }
+    ],
+    "2.2 Launcher and hook file": [
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795356953464
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357039314
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357218603
+      }
+    ],
+    "2.3 Tests for the guard": [
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795356953516
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357221236
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357349213
+      }
+    ],
+    "3.1 Power files and tests": [
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795356953550
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795356959873
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357036060
+      }
+    ],
+    "4.1 README, demo guide, and steering": [
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795356953584
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357352112
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357529416
+      }
+    ],
+    "5. Checkpoint": [
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795356953634
+      },
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357532464
+      }
+    ],
+    "3. Kiro Power": [
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357036114
+      }
+    ],
+    "1. `uninvited init`": [
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357218422
+      }
+    ],
+    "2. Write guard hook": [
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357349277
+      }
+    ],
+    "4. Docs": [
+      {
+        "executionId": "5dbed494-d3ed-4e75-b718-7113cf4b67dd",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795357529484
+      }
+    ]
+  }
+}
