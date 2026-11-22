@@ -24,6 +24,9 @@
  *   0  success or ALLOW   1  DENY (check)
  *   2  bad arguments, invalid input, or unparsable token. Nothing on stdout, one stderr line.
  *   3  key store error, Biscuit cannot load, or missing root key.
+ * `uninvited init [--config <path>] [--force]`
+ *   writes a starter config (never overwrites without --force) and prints the mcp.json entry as JSON
+ *   on stdout; explanations go to stderr. 0 success, 2 bad option or existing file. No keys, no .kiro/settings.
  * Messages never contain token or key text.
  * Upstreams start only when needed (`diff` and `status` never start a server whose identity is not
  * approved and equal) and are closed before returning.
@@ -31,6 +34,8 @@
 import { readFile, stat } from 'node:fs/promises';
 import { Client } from '@modelcontextprotocol/client';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runInit } from './init.js';
 import { canonicalize, diffTools, fingerprintTool } from '@uninvited/core';
 import type { ToolDefinition } from '@uninvited/core';
 import { loadConfig } from './config.js';
@@ -57,7 +62,7 @@ export interface CliIo {
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_VALUE_CHARS = 200;
-const USAGE = 'usage: uninvited fingerprint <file> [<file2>]';
+const USAGE = 'usage: uninvited fingerprint <file> [<file2>] | init [--config <path>] [--force]';
 
 class BadInput extends Error {}
 
@@ -418,6 +423,13 @@ export async function runCli(argv: readonly string[], io: CliIo, deps: CliDeps =
       io.stderr(`${e instanceof BadInput || e instanceof KeyFailure ? e.message : 'internal error'}\n`);
       return e instanceof KeyFailure ? 3 : 2;
     }
+  }
+  if (command === 'init') {
+    return runInit(
+      argv.slice(1),
+      io,
+      { cwd: deps.cwd ?? process.cwd(), binPath: fileURLToPath(new URL('../bin/uninvited.mjs', import.meta.url)) },
+    );
   }
   if (command !== 'approve' && command !== 'diff' && command !== 'status') return runFingerprint(argv, io);
   try {
