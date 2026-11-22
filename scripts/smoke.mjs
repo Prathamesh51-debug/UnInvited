@@ -21,4 +21,6 @@ const results = await runSmoke(url);
 for (const r of results) {
   process.stdout.write(r.ok ? `PASS ${r.name}\n` : `FAIL ${r.name}: ${r.detail}\n`);
 }
-process.exit(results.every((r) => r.ok) ? 0 : 1);
+// Set the code and let Node drain open sockets; process.exit() with live fetch
+// connections crashes Node on Windows (exit 0xC0000409).
+process.exitCode = results.every((r) => r.ok) ? 0 : 1;
