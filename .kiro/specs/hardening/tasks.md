@@ -70,7 +70,7 @@ Add the secret scanner and smoke script as tested `.mjs` libraries, wire them in
     - In `.kiro/steering/tech.md`, add `scan-secrets.mjs`, `smoke.mjs`, their libs and `smoke.yml` to the layout, the `secrets` job to the CI section, and the two commands to the Commands block (if SHAs were pinned, change the "possible later hardening step" sentence).
     - _Requirements: 4.1, 4.3, 5.1, 5.2, 5.3_
 
-- [-] 7. Final checkpoint
+- [x] 7. Final checkpoint
   - Ensure all tests pass, ask the user if questions arise: run `pnpm -r typecheck`, `pnpm test`, `node scripts/scan-secrets.mjs`, then commit each piece separately (scanner, smoke, workflows, README, freeze and steering).
 
 ## Notes
