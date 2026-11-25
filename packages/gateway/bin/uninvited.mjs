@@ -16,7 +16,7 @@ if (args[0] === 'serve') {
     notBuilt(e);
   }
   // Stdout is the JSON-RPC stream here: only diagnostics on stderr.
-  process.exitCode = await runServe(args.slice(1));
+  process.exitCode = await runServe(args.slice(1), { stdout: (s) => process.stdout.write(s) });
 } else {
   let runCli;
   try {

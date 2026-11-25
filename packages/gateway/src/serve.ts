@@ -10,6 +10,11 @@ import { createGateway } from './proxy.js';
 export const DEFAULT_CONFIG = 'uninvited.config.json';
 export const DEFAULT_HTTP_PORT = 8787;
 
+/** Output callback for the one HTTP-mode stdout line; the bin passes it so this module never touches the stdout stream. */
+export interface ServeIo {
+  stdout?: (text: string) => void;
+}
+
 export interface ServeArgs {
   config: string;
   keyDir?: string;
@@ -81,13 +86,13 @@ export function parseServeArgs(args: readonly string[]): ServeArgs | { error: st
  * Stdout carries only JSON-RPC, so diagnostics use console.error.
  * With --http it serves over HTTP instead (see runServeHttp).
  */
-export async function runServe(args: readonly string[]): Promise<number> {
+export async function runServe(args: readonly string[], io: ServeIo = {}): Promise<number> {
   const parsed = parseServeArgs(args);
   if ('error' in parsed) {
     console.error(`uninvited serve: ${parsed.error}`);
     return 2;
   }
-  if (parsed.http !== undefined) return runServeHttp(parsed, parsed.http);
+  if (parsed.http !== undefined) return runServeHttp(parsed, parsed.http, io);
   let gateway;
   try {
     const config = await loadConfig(resolve(parsed.config));
@@ -130,7 +135,7 @@ export async function runServe(args: readonly string[]): Promise<number> {
  * bound; everything else goes to stderr. Flags win over the HOST and PORT variables. The invitation
  * comes from each request's Authorization header, never from UNINVITED_TOKEN.
  */
-async function runServeHttp(parsed: ServeArgs, http: NonNullable<ServeArgs['http']>): Promise<number> {
+async function runServeHttp(parsed: ServeArgs, http: NonNullable<ServeArgs['http']>, io: ServeIo): Promise<number> {
   const env = process.env;
   const host = http.host ?? (env['HOST'] !== undefined && env['HOST'] !== '' ? env['HOST'] : '127.0.0.1');
   let port = http.port;
@@ -202,7 +207,7 @@ async function runServeHttp(parsed: ServeArgs, http: NonNullable<ServeArgs['http
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
   });
-  process.stdout.write(`${JSON.stringify({ event: 'listening', host, port: h.port })}\n`);
+  io.stdout?.(`${JSON.stringify({ event: 'listening', host, port: h.port })}\n`);
   await closed;
   return 0;
 }
