@@ -31,7 +31,11 @@ async function codeOf(p: Promise<unknown>): Promise<string | undefined> {
   }
 }
 
-describe('keystore', () => {
+// Creating a key directory on Windows spawns whoami and icacls, so a case costs several process starts.
+// Under a full parallel run those starts queue behind other workers; give them room instead of the 5 s default.
+const PROCESS_SPAWN_TIMEOUT_MS = 30_000;
+
+describe('keystore', { timeout: PROCESS_SPAWN_TIMEOUT_MS }, () => {
   it('defaultKeyDir is ~/.uninvited (string only)', () => {
     expect(defaultKeyDir()).toBe(join(homedir(), '.uninvited'));
   });
