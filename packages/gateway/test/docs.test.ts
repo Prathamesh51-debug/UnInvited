@@ -31,6 +31,22 @@ describe('Kiro docs', () => {
     expect(text).toContain('stderr');
   });
 
+  it('README documents the remote upstream, HTTP, rule, and revoke features with their limits', () => {
+    const text = read('README.md');
+    for (const s of ['serve --http', 'revoke', '--arg-suffix', '--window', '--max-calls', '--once', 'env:NAME', 'uninvited__events', 'revocationDir', 'usageDir']) {
+      expect(text).toContain(s);
+    }
+    expect(text).toMatch(/405/);
+    expect(text).toMatch(/homoglyph/);
+    expect(text).toMatch(/private, link-local/);
+  });
+
+  it('steering files record the new import paths and invariants', () => {
+    expect(read('.kiro/steering/tech.md')).toContain('StreamableHTTPClientTransport');
+    expect(read('.kiro/steering/security-invariants.md')).toContain('UpstreamPolicy');
+    expect(read('.kiro/steering/product.md')).toContain('Revocation_Store');
+  });
+
   it('contains no private key marker or absolute user path', () => {
     for (const file of docs) {
       const text = read(file);

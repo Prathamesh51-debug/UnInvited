@@ -67,6 +67,41 @@ Every call must also be covered by an invitation (Biscuit token). With no token 
 - A token passed on the command line is visible in the process list and shell history. That is acceptable for a local demo.
 - Demo of default deny: with a token that covers only `crypt__read_file`, a call to `mail__send_export` is denied, even though the tool is approved.
 
+### Narrowing rules
+Besides `--tools`, `--prefix`, `--fingerprint`, and `--expires`, `invite` and `narrow` take these rules. Each one can only remove authority from the parent token.
+- `--arg name=value` (repeatable): the call's top-level string argument `name` must equal one of the given values.
+- `--arg-suffix name=suffix` (repeatable): the argument must end with the suffix. The comparison lowercases ASCII letters first, so `Foo@Example.COM` matches `@example.com`.
+- `--window HH:MM-HH:MM`: the call must happen inside this UTC time-of-day range. An end earlier than the start spans midnight. Start and end must differ.
+- `--max-calls N` or `--once` (not both): a call budget. The gateway counts calls per block of the token chain, so a narrowed child can never spend more than any ancestor's budget, and minting new children does not reset a parent's count. Counters are files under `usageDir` (default `.uninvited/usage`).
+- `check <token> <tool> <path> --arg name=value` tests argument rules. `check` does not spend or predict budgets. With `--config` it also honors revocation.
+
+Example: `invite --tools mail__send_export --prefix /case/42/ --arg-suffix to=@example.com --window 09:00-17:00 --once`.
+
+Argument rules read only top-level string arguments. A value with a NUL or control character is denied. They cover ASCII case only: there is no Unicode normalization (NFC) and no look-alike (homoglyph) detection, so a visually similar non-ASCII character does not match an ASCII rule, and a rule written with such characters matches only those exact characters.
+
+### Revocation
+`revoke <token|revocation-id> [--config <path>]` writes to `<revocationDir>/revoked.txt` (default `.uninvited/revoked.txt`). The argument is a token, which revokes that token's last block, or a bare id of 128 hex characters. Revoking any block id denies every token that contains that block, so descendants die with it while the parent and siblings stay valid. The running gateway re-reads the file on each call, so no restart is needed. If the file cannot be read, calls are denied. The command prints the revoked id, not the token.
+
+### Remote (`http`) upstreams
+A server entry with `"transport": "http"` and a `url` is connected with the MCP Streamable HTTP client. Optional `headers` values may be literal or `env:NAME`, which is read from the environment at connect time. A missing variable fails the connection, and resolved values are never logged or put in events or the audit log.
+```json
+{ "alias": "docs", "transport": "http", "url": "https://tools.example.com/mcp", "headers": { "authorization": "env:DOCS_API_AUTH" } }
+```
+- The default URL policy allows `https`, and `http` only for loopback hosts (`127.0.0.1`, `::1`, `localhost`). It rejects URLs with userinfo. Connect timeout is 5 s, response timeout 30 s, and responses over 8 MiB are discarded.
+- Not covered: the policy does not block private, link-local, or cloud-metadata addresses, and a DNS name that resolves to one is accepted over `https`. Redirects and DNS rebinding are not examined. Do not point the gateway at untrusted config.
+- A remote server is pinned by its URL and tool fingerprints only. Its code is not pinned, so it can change behavior without changing a tool definition.
+
+### Serving over HTTP
+```powershell
+node packages/gateway/bin/uninvited.mjs serve --http [--port 8787] [--host 127.0.0.1] --config uninvited.config.json
+```
+`--port` and `--host` fall back to `PORT` and `HOST`, then to 8787 and `127.0.0.1`. Binding off loopback needs `ALLOWED_HOSTS` (comma-separated), or the gateway refuses to start. `Host` and `Origin` are always validated. Once bound, one JSON line with the port goes to stdout.
+- `POST /mcp` is stateless Streamable HTTP: each request is handled on its own. `GET /mcp` and `DELETE /mcp` return 405, and there is no server-initiated stream. A client that sees a tool change must list tools again, because it gets no `tools/list_changed` notification.
+- The invitation travels as `Authorization: Bearer <invitation>`. The session binding comes from `UNINVITED_SESSION` or a per-process random value, not from the HTTP connection.
+- Limits: 4 MiB request body, and a per-address rate limit that returns 429. The address is the socket peer, so behind a proxy all clients share one limit.
+- `GET /events` streams gateway events as server-sent events (kind, time, server alias, tool name, reason code; never arguments or token text). It needs an invitation that covers the reserved tool `uninvited__events` on `/events/`, bound to this gateway's session, so an ordinary tool token does not work. `?since=<ISO time>` replays retained events newer than that time. At most 16 clients and 256 KiB of buffered output per client; extra clients get 503 and a slow client is dropped.
+- There is no TLS. Put it behind a TLS terminator if it leaves the machine.
+
 ## Dashboard and scenarios
 Five scripted delegation scenarios run three scripted agents through real gateways. Watch them in the dashboard or print one in the terminal.
 - Scenario CLI (builds first, then prints one line per step; exit 0 ok, 1 error, 2 usage):
@@ -88,6 +123,8 @@ Five scripted delegation scenarios run three scripted agents through real gatewa
 - Remote code fetched at runtime is not pinned. A server can change its behavior without changing its tool definition, and the fingerprint only covers the definition.
 - `shell` is not protected. The write hook guards Kiro's `write` tool only, and a shell command can write any file the hook would block.
 - The invitation token is visible in argv and in the environment to the local process owner.
+- Argument rules cover ASCII case only and top-level string arguments only (see Narrowing rules). Call budgets and revocation are local files with no cross-machine coordination. A crash between counter updates can leave a call counted that did not run. Events show what happened, not who the caller was.
+- Remote upstream URLs get a scheme, userinfo, and loopback-http check only, not a private-address blocklist.
 - The dashboard runs scripted agents in a sandbox, not real agents.
 - UnInvited is not a sandbox or container runtime, does not inspect prompts or model output for prompt injection, and proxies tool traffic only (no resources, prompts, sampling, or elicitation). It is local only and not an identity provider.
 
