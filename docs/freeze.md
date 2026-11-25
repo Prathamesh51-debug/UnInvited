@@ -1,8 +1,8 @@
 # Feature freeze
 
-Date: 2026-11-22.
+Date: 2026-11-22. Lifted at the user's request to start the `engine-remote-rules` spec and the roadmap that follows it (a local console UI, npm packages, a hosted multi-workspace console, human approval of risky calls, change-watch webhooks/GitHub Action/public tracker, and per-task invitations in Kiro). New feature work in the areas below now proceeds under its own specs; this record stays as the audit and pinning result for the period it covered.
 
-From this date only bug fixes, documentation and submission artifacts are allowed. New features, refactors and dependency additions need a reason that outweighs the risk of a late change.
+From the original date only bug fixes, documentation and submission artifacts were allowed. New features, refactors and dependency additions needed a reason that outweighed the risk of a late change.
 
 ## Frozen areas
 
