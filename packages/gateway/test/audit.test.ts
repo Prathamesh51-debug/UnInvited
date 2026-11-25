@@ -81,3 +81,35 @@ describe('authority audit field', () => {
     expect(text).not.toContain(marker);
   });
 });
+
+describe('audit through GatewayEvents', () => {
+  it('writes the same audit events, in order, while the bus carries minimal events', async () => {
+    const { InMemoryTransport, Client } = await import('@modelcontextprotocol/client');
+    const { parseConfig } = await import('../src/config.js');
+    const { createGateway } = await import('../src/proxy.js');
+    const { createGatewayEvents } = await import('../src/events.js');
+    const config = parseConfig(JSON.stringify({ version: 1, authority: 'off', lockfile: 'l.lock', auditLog: 'a.jsonl', servers: [{ alias: 'crypt', transport: 'stdio', command: 'node', args: ['x.js'], identityDir: 'missing' }] }), dir);
+    const written: AuditEvent[] = [];
+    const events = createGatewayEvents();
+    const seen: string[] = [];
+    events.subscribe((e) => seen.push(e.kind));
+    const gw = createGateway({ config, events, audit: { write: async (e) => void written.push(e) }, now: () => new Date(0) });
+    await gw.start();
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await gw.connect(b);
+    const agent = new Client({ name: 'agent', version: '0' });
+    await agent.connect(a);
+    await agent.listTools();
+    await agent.callTool({ name: 'nope__x', arguments: { secret: 'S3CRET' } });
+    await agent.close();
+    await gw.close();
+    expect(written.map((e) => [e.kind, e.verdict])).toEqual([
+      ['identity', 'DENY'],
+      ['list', 'ALLOW'],
+      ['call', 'DENY'],
+    ]);
+    expect(written[2]?.argsDigest).toMatch(/^[0-9a-f]{16}$/);
+    expect(seen).toEqual(['upstream_failed', 'tool_list_changed', 'call_denied']);
+    expect(JSON.stringify(events.history())).not.toContain('S3CRET');
+  });
+});

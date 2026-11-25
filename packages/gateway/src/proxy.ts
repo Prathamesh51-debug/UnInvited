@@ -7,6 +7,8 @@ import { denyAllAuthority } from './authority-check.js';
 import { buildAuditDiff, createArgsDigester, createFileAuditSink } from './audit.js';
 import type { AuditEvent, AuditSink } from './audit.js';
 import type { GatewayConfig } from './config.js';
+import { createGatewayEvents } from './events.js';
+import type { GatewayEvent, GatewayEventKind, GatewayEvents } from './events.js';
 import { decideCall } from './decision.js';
 import type { AuthorityCheck, CallContext, CheckResult, ReasonCode } from './decision.js';
 import { LockError, readLock, serializeLock, writeLockAtomic } from './lockfile.js';
@@ -21,6 +23,7 @@ export interface GatewayOptions {
   connector?: UpstreamConnector;
   authority?: AuthorityCheck;
   audit?: AuditSink;
+  events?: GatewayEvents;
   now?: () => Date;
 }
 
@@ -82,7 +85,45 @@ export function createGateway(opts: GatewayOptions): Gateway {
   let agent: Server | undefined;
   const pending = new Set<Promise<void>>();
 
-  const emit = (e: Omit<AuditEvent, 'v' | 'ts'>): Promise<void> => audit.write({ v: 1, ts: now().toISOString(), ...e });
+  const events = opts.events ?? createGatewayEvents();
+
+  // The audit log is a subscriber. The call site stashes the full audit event (with argsDigest, diff,
+  // blocks) just before the minimal GatewayEvent is emitted; subscribers run synchronously.
+  let stash: { audit: AuditEvent; done?: Promise<void> } | undefined;
+  events.subscribe(() => {
+    if (stash === undefined || stash.done !== undefined) return;
+    stash.done = audit.write(stash.audit);
+  });
+
+  const toGatewayEvent = (a: AuditEvent): GatewayEvent => {
+    const reason = a.reasons.find((r) => r !== 'ok');
+    let kind: GatewayEventKind;
+    if (a.kind === 'call') {
+      kind = a.verdict === 'ALLOW' ? 'call_allowed' : a.reasons.includes('tool_quarantined') ? 'tool_quarantined' : 'call_denied';
+    } else if (a.kind === 'identity') {
+      kind = a.verdict === 'ALLOW' ? 'upstream_connected' : 'upstream_failed';
+    } else if (a.kind === 'method') {
+      kind = 'call_denied';
+    } else {
+      kind = 'tool_list_changed';
+    }
+    return {
+      kind,
+      ts: a.ts,
+      ...(a.alias !== undefined ? { alias: a.alias } : {}),
+      ...(a.tool !== undefined ? { tool: a.tool } : {}),
+      ...(reason !== undefined ? { reason } : {}),
+    };
+  };
+
+  const emit = async (e: Omit<AuditEvent, 'v' | 'ts'>): Promise<void> => {
+    const auditEvent: AuditEvent = { v: 1, ts: now().toISOString(), ...e };
+    const mine = { audit: auditEvent } as { audit: AuditEvent; done?: Promise<void> };
+    stash = mine;
+    events.emit(toGatewayEvent(auditEvent));
+    stash = undefined;
+    await mine.done;
+  };
 
   /** Reads the lock fresh. Returns undefined when it is unreadable (fail closed). */
   async function freshLock(): Promise<LockFile | undefined> {
