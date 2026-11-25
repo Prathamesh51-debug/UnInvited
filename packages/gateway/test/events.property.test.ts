@@ -135,5 +135,5 @@ describe('gateway events', () => {
         }
       }),
     );
-  });
+  }, 120_000); // each run drives up to 5 gateway calls; 200 runs (CI) pass the 5 s default
 });
