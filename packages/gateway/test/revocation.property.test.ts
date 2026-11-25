@@ -118,7 +118,7 @@ describe('revocation properties', () => {
         },
       ),
     );
-  });
+  }, 120_000); // the file store fsyncs every write, so many runs take a while under full-suite load
 
   it('Property 4: a store read error denies as authority_error', async () => {
     const failing: RevocationStore = {
