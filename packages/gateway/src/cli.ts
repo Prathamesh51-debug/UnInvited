@@ -197,7 +197,7 @@ async function runPinning(argv: readonly string[], io: CliIo, deps: CliDeps): Pr
     const lines: string[] = [];
     let allOk = true;
     for (const server of config.servers) {
-      const idOut = await resolveIdentity(server, config.baseDir);
+      const idOut = await resolveIdentity(server, config.baseDir, connector);
       if (!idOut.ok) throw new BadInput(`cannot compute identity of "${server.alias}": ${idOut.detail}`);
       const entry = lock.servers[server.alias];
       const idEval = evaluateIdentity(entry?.identity, idOut.id);
@@ -225,7 +225,7 @@ async function runPinning(argv: readonly string[], io: CliIo, deps: CliDeps): Pr
   const server = config.servers.find((s) => s.alias === alias);
   if (server === undefined) throw new BadInput(`unknown server alias: ${alias}`);
   const entry = lock.servers[server.alias];
-  const idOut = await resolveIdentity(server, config.baseDir);
+  const idOut = await resolveIdentity(server, config.baseDir, connector);
   if (!idOut.ok) throw new BadInput(`cannot compute identity of "${server.alias}": ${idOut.detail}`);
   const idEval = evaluateIdentity(entry?.identity, idOut.id);
 

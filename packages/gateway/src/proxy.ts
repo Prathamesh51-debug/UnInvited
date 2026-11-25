@@ -152,7 +152,7 @@ export function createGateway(opts: GatewayOptions): Gateway {
     for (const server of config.servers) {
       const up: Upstream = { alias: server.alias, dirty: false, generation: 0 };
       upstreams.set(server.alias, up);
-      const outcome = await resolveIdentity(server, config.baseDir);
+      const outcome = await resolveIdentity(server, config.baseDir, connector);
       if (!outcome.ok) {
         await emit({ kind: 'identity', alias: server.alias, verdict: 'DENY', reasons: [outcome.reason] });
         continue;

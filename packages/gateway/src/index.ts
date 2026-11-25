@@ -25,3 +25,5 @@ export { createFileRevocationStore, createMemoryRevocationStore } from './revoca
 export type { RevocationStore } from './revocation-store.js';
 export { PolicyError, defaultUpstreamPolicy } from './upstream-policy.js';
 export type { PolicyReason, UpstreamPolicy } from './upstream-policy.js';
+export { createDefaultConnector } from './upstream.js';
+export type { HttpUpstreamDeps } from './upstream.js';
