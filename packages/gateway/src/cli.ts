@@ -27,6 +27,13 @@
  * `uninvited init [--config <path>] [--force]`
  *   writes a starter config (never overwrites without --force) and prints the mcp.json entry as JSON
  *   on stdout; explanations go to stderr. 0 success, 2 bad option or existing file. No keys, no .kiro/settings.
+ *   check ... [--config <path>]   also denies (`DENY revoked blocks=<n>`) a token with a revoked block.
+ * `uninvited revoke <token|revocation-id> [--key-dir <path>] [--config <path>]`
+ *   A bare id is 128 lowercase hex characters. A token revokes its LAST block id: that token and
+ *   its descendants stop working; its parent and siblings are unaffected. Appends to
+ *   `<revocationDir>/revoked.txt` from the config (default `uninvited.config.json`); a running
+ *   gateway re-reads the file on every call, so no restart is needed. Prints `revoked <id>`, never
+ *   the token. 0 done, 2 bad input or config, 3 key store or file write error.
  * Messages never contain token or key text.
  * Upstreams start only when needed (`diff` and `status` never start a server whose identity is not
  * approved and equal) and are closed before returning.
@@ -54,6 +61,8 @@ import {
   loadRootPublicKey,
 } from '@uninvited/authority';
 import type { ArgConstraint, Authority } from '@uninvited/authority';
+import { createFileRevocationStore } from './revocation-store.js';
+import type { RevocationStore } from './revocation-store.js';
 
 export interface CliIo {
   stdout: (s: string) => void;
@@ -277,7 +286,21 @@ const AUTHORITY_USAGE =
   'usage: uninvited invite --tools a__x,b__y --prefix /p/ [--prefix ...] --expires 1h [--session ID] [--fingerprint a__x=sha256:...]\n' +
   '       uninvited narrow <token> [--tools ...] [--prefix ...] [--expires 30m] [--session ID] [--fingerprint ...] [--delegated-to LABEL]\n' +
   '       invite and narrow also take [--arg name=value]... [--arg-suffix name=suffix]... [--window HH:MM-HH:MM] [--max-calls N | --once]\n' +
-  '       uninvited check <token> <tool> <path> [--session ID] [--fingerprint sha256:...] [--arg name=value]...   (all accept --key-dir <path>)';
+  '       uninvited check <token> <tool> <path> [--session ID] [--fingerprint sha256:...] [--arg name=value]... [--config <path>]\n' +
+  '       uninvited revoke <token|revocation-id> [--config <path>]   (all accept --key-dir <path>)';
+
+const REVOCATION_ID_RE = /^[0-9a-f]{128}$/;
+
+/** Revocation store over the config's `revocationDir`. Fixed error text: never echoes config contents. */
+async function openRevocationStore(configFlag: string | undefined, deps: CliDeps): Promise<RevocationStore> {
+  const cwd = deps.cwd ?? process.cwd();
+  try {
+    const config = await loadConfig(path.resolve(cwd, configFlag ?? 'uninvited.config.json'));
+    return createFileRevocationStore(config.revocationDir ?? path.resolve(config.baseDir, '.uninvited'));
+  } catch {
+    throw new BadInput('cannot load the gateway config (use --config <path>)');
+  }
+}
 
 class KeyFailure extends Error {}
 
@@ -285,7 +308,8 @@ const RULE_FLAGS = ['--arg', '--arg-suffix', '--window', '--max-calls', '--once'
 const FLAGS_BY_COMMAND: Record<string, readonly string[]> = {
   invite: ['--tools', '--prefix', '--expires', '--session', '--fingerprint', '--key-dir', ...RULE_FLAGS],
   narrow: ['--tools', '--prefix', '--expires', '--session', '--fingerprint', '--delegated-to', '--key-dir', ...RULE_FLAGS],
-  check: ['--session', '--fingerprint', '--key-dir', '--arg'],
+  check: ['--session', '--fingerprint', '--key-dir', '--arg', '--config'],
+  revoke: ['--key-dir', '--config'],
 };
 const REPEATABLE = new Set(['--prefix', '--fingerprint', '--arg', '--arg-suffix']);
 const BOOLEAN_FLAGS = new Set(['--once']);
@@ -361,6 +385,48 @@ function parseFingerprintPairs(values: readonly string[]): Record<string, string
   return out;
 }
 
+/**
+ * Revokes a bare 128-hex revocation id, or a token's LAST block id (that token and its descendants;
+ * its parent and siblings stay valid). Prints the revoked id, never the token.
+ */
+async function runRevoke(
+  target: string,
+  configFlag: string | undefined,
+  keyDir: string,
+  io: CliIo,
+  deps: CliDeps,
+): Promise<0 | 1 | 2 | 3> {
+  let id: string;
+  if (REVOCATION_ID_RE.test(target)) {
+    id = target;
+  } else {
+    if (target.length === 0 || target.length > 16 * 1024) throw new BadInput('revoke needs a token or a 128-character hex revocation id');
+    let authority: Authority;
+    try {
+      authority = deps.authority ?? (await createAuthority({ now: deps.now ?? (() => new Date()) }));
+    } catch (e) {
+      if (e instanceof LoaderError) throw new KeyFailure('cannot load the Biscuit library');
+      throw e;
+    }
+    try {
+      const publicKey = await loadRootPublicKey(authority.biscuit, keyDir);
+      id = authority.parse(target, publicKey).revocationId;
+    } catch (e) {
+      if (e instanceof KeyStoreError) throw new KeyFailure(`key store error: ${e.code}`);
+      throw new BadInput('revoke needs a token or a 128-character hex revocation id');
+    }
+    if (!REVOCATION_ID_RE.test(id)) throw new BadInput('the token has no usable revocation id');
+  }
+  const store = await openRevocationStore(configFlag, deps);
+  try {
+    await store.revoke(id);
+  } catch {
+    throw new KeyFailure('cannot write the revocation file');
+  }
+  io.stdout(`revoked ${id}\n`);
+  return 0;
+}
+
 async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): Promise<0 | 1 | 2 | 3> {
   const [command, ...rest] = argv as [string, ...string[]];
   const allowed = FLAGS_BY_COMMAND[command]!;
@@ -382,8 +448,10 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
   const now = (deps.now ?? (() => new Date()))();
   const keyDir = one('--key-dir') ?? deps.keyDir ?? defaultKeyDir();
 
-  const expected = command === 'invite' ? 0 : command === 'narrow' ? 1 : 3;
+  const expected = command === 'invite' ? 0 : command === 'narrow' || command === 'revoke' ? 1 : 3;
   if (positional.length !== expected) throw new BadInput(AUTHORITY_USAGE);
+
+  if (command === 'revoke') return runRevoke(positional[0]!, one('--config'), keyDir, io, deps);
 
   // Validate input before touching the key store, so bad input never creates a key.
   const toolsFlag = one('--tools');
@@ -475,6 +543,20 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
     const sep = positional[1]!.indexOf('__');
     if (sep <= 0) throw new BadInput('<tool> must look like alias__tool');
     const fingerprint = fpFlags?.[0];
+    const configFlag = one('--config');
+    if (configFlag !== undefined) {
+      const store = await openRevocationStore(configFlag, deps);
+      let revoked: boolean;
+      try {
+        revoked = (await Promise.all(token.revocationIds.map((rid) => store.isRevoked(rid)))).some(Boolean);
+      } catch {
+        throw new KeyFailure('cannot read the revocation file');
+      }
+      if (revoked) {
+        io.stdout(`DENY revoked blocks=${token.blocks}\n`);
+        return 1;
+      }
+    }
     const result = authority.authorize(token, {
       server: positional[1]!.slice(0, sep),
       tool: positional[1]!.slice(sep + 2),
@@ -499,7 +581,7 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
 
 export async function runCli(argv: readonly string[], io: CliIo, deps: CliDeps = {}): Promise<0 | 1 | 2 | 3> {
   const command = argv[0];
-  if (command === 'invite' || command === 'narrow' || command === 'check') {
+  if (command === 'invite' || command === 'narrow' || command === 'check' || command === 'revoke') {
     try {
       return await runAuthority(argv, io, deps);
     } catch (e) {

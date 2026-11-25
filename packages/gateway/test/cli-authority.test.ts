@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { createAuthority } from '@uninvited/authority';
+import { createAuthority, loadRootPublicKey } from '@uninvited/authority';
 import type { Authority } from '@uninvited/authority';
 import { runCli } from '../src/cli.js';
 
@@ -214,5 +214,101 @@ describe('CLI invite, narrow, check', () => {
       expect(r.out + r.err).not.toContain(priv);
     }
     expect(token).not.toContain(priv);
+  });
+});
+
+describe('CLI revoke', () => {
+  const HEX = /^[0-9a-f]{128}$/;
+  async function withConfig(): Promise<{ dir: string; config: string; cwd: string }> {
+    const cwd = await tempDir();
+    const config = path.join(cwd, 'uninvited.config.json');
+    await writeFile(
+      config,
+      JSON.stringify({
+        version: 1,
+        servers: [{ alias: 'crypt', transport: 'stdio', command: 'node', args: ['x.js'], identityDir: 'srv' }],
+        revocationDir: 'rev',
+      }),
+    );
+    return { dir: await tempDir(), config, cwd };
+  }
+  const revokeRun = async (args: string[], keyDir: string, cwd: string) => {
+    let out = '';
+    let err = '';
+    const code = await runCli(
+      args,
+      { stdout: (s) => (out += s), stderr: (s) => (err += s) },
+      { keyDir, now: () => NOW, authority, cwd },
+    );
+    return { code, out, err };
+  };
+
+  it('revokes a token by its last block id, prints only the id, and check then denies it', async () => {
+    const { dir, config, cwd } = await withConfig();
+    const parent = await mint(dir);
+    const child = (await run(['narrow', parent, '--expires', '30m'], dir)).out.trim();
+    const sibling = (await run(['narrow', parent, '--expires', '20m'], dir)).out.trim();
+    const grandchild = (await run(['narrow', child, '--expires', '10m'], dir)).out.trim();
+    const r = await revokeRun(['revoke', child, '--config', config], dir, cwd);
+    expect(r.err).toBe('');
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/^revoked [0-9a-f]{128}\n$/);
+    expect(r.out).not.toContain(child);
+    const base = ['crypt__read_file', '/case/42/a.md', '--config', config];
+    const denied = await revokeRun(['check', child, ...base], dir, cwd);
+    expect(denied.code).toBe(1);
+    expect(denied.out).toMatch(/^DENY revoked /);
+    expect((await revokeRun(['check', grandchild, ...base], dir, cwd)).code).toBe(1);
+    expect((await revokeRun(['check', parent, ...base], dir, cwd)).code).toBe(0);
+    expect((await revokeRun(['check', sibling, ...base], dir, cwd)).code).toBe(0);
+    // Without --config nothing is consulted.
+    expect((await run(['check', child, 'crypt__read_file', '/case/42/a.md'], dir)).code).toBe(0);
+  });
+
+  it('revokes a bare 128-hex id with the same effect', async () => {
+    const { dir, config, cwd } = await withConfig();
+    const token = await mint(dir);
+    const rr = await revokeRun(['revoke', token, '--config', config], dir, cwd);
+    expect(rr.err).toBe('');
+    const id = rr.out.trim().split(' ')[1]!;
+    expect(id).toMatch(HEX);
+    const other = await mint(dir, ['--once']);
+    const otherId = authority.parse(other, await loadRootPublicKey(authority.biscuit, dir)).revocationId;
+    const r = await revokeRun(['revoke', otherId, '--config', config], dir, cwd);
+    expect(r).toEqual({ code: 0, out: `revoked ${otherId}\n`, err: '' });
+    expect((await revokeRun(['check', other, 'crypt__read_file', '/case/42/a.md', '--config', config], dir, cwd)).code).toBe(1);
+    expect(await readFile(path.join(cwd, 'rev', 'revoked.txt'), 'utf8')).toBe(`${id}\n${otherId}\n`);
+  });
+
+  it('bad input exits 2 with empty stdout and never echoes the argument', async () => {
+    const { dir, config, cwd } = await withConfig();
+    const token = await mint(dir);
+    const cases: string[][] = [
+      ['revoke'],
+      ['revoke', 'not-a-token', '--config', config],
+      ['revoke', 'a'.repeat(64), '--config', config],
+      ['revoke', 'A'.repeat(128), '--config', config],
+      ['revoke', 'a'.repeat(129), '--config', config],
+      ['revoke', token, token, '--config', config],
+      ['revoke', token, '--bogus', 'x', '--config', config],
+      ['revoke', token, '--config', config, '--config', config],
+      ['revoke', token, '--config', path.join(cwd, 'missing.json')],
+    ];
+    for (const args of cases) {
+      const r = await revokeRun(args, dir, cwd);
+      expect(r.code, args.join(' ')).toBe(2);
+      expect(r.out).toBe('');
+      expect(r.err).not.toContain(token);
+    }
+    await expect(readFile(path.join(cwd, 'rev', 'revoked.txt'), 'utf8')).rejects.toThrow();
+  });
+
+  it('a token from another root key is rejected (exit 2) and writes nothing', async () => {
+    const { dir, config, cwd } = await withConfig();
+    await mint(dir);
+    const foreign = await mint(await tempDir());
+    const r = await revokeRun(['revoke', foreign, '--config', config], dir, cwd);
+    expect(r.code).toBe(2);
+    await expect(readFile(path.join(cwd, 'rev', 'revoked.txt'), 'utf8')).rejects.toThrow();
   });
 });
