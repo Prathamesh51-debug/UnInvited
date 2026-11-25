@@ -18,11 +18,15 @@ export interface HttpServerConfig {
   alias: string;
   transport: 'http';
   url: string;
+  /** Values may be literal or `env:NAME`, resolved at connect time; never logged. */
+  headers?: Record<string, string>;
 }
 export interface GatewayConfig {
   version: 1;
   lockfile: string;
   auditLog: string;
+  usageDir?: string;
+  revocationFile?: string;
   authority: 'required' | 'off';
   resources: Record<string, Record<string, { arg: string }>>;
   servers: (StdioServerConfig | HttpServerConfig)[];
@@ -48,7 +52,14 @@ const stdioSchema = z
     identityDir: z.string().min(1).optional(),
   })
   .strict();
-const httpSchema = z.object({ alias, transport: z.literal('http'), url: z.string().min(1) }).strict();
+const httpSchema = z
+  .object({
+    alias,
+    transport: z.literal('http'),
+    url: z.string().min(1),
+    headers: z.record(z.string(), z.string()).optional(),
+  })
+  .strict();
 const toolName = z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/);
 const resourceArg = z.object({ arg: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/) }).strict();
 const configSchema = z
@@ -56,6 +67,8 @@ const configSchema = z
     version: z.literal(1),
     lockfile: z.string().min(1).default('uninvited.lock'),
     auditLog: z.string().min(1).default('.uninvited/audit.jsonl'),
+    usageDir: z.string().min(1).default('.uninvited/usage'),
+    revocationFile: z.string().min(1).default('.uninvited/revoked.txt'),
     authority: z.enum(['required', 'off']).default('required'),
     resources: z.record(alias, z.record(toolName, resourceArg)).default({}),
     servers: z.array(z.discriminatedUnion('transport', [stdioSchema, httpSchema])).min(1).max(20),
@@ -97,6 +110,8 @@ export function parseConfig(text: string, baseDir: string): GatewayConfig {
     version: 1,
     lockfile: path.resolve(base, parsed.data.lockfile),
     auditLog: path.resolve(base, parsed.data.auditLog),
+    usageDir: path.resolve(base, parsed.data.usageDir),
+    revocationFile: path.resolve(base, parsed.data.revocationFile),
     authority: parsed.data.authority,
     resources: parsed.data.resources,
     servers: parsed.data.servers.map((s) => {
