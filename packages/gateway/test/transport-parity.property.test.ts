@@ -41,6 +41,7 @@ type TokenName =
   | 'full'
   | 'narrowed'
   | 'argRule'
+  | 'argSuffix'
   | 'once'
   | 'twice'
   | 'wrongSession'
@@ -52,6 +53,9 @@ const tokenNames: TokenName[] = [
   'full',
   'narrowed',
   'argRule',
+  'argRule',
+  'argSuffix',
+  'argSuffix',
   'once',
   'twice',
   'wrongSession',
@@ -119,6 +123,7 @@ beforeAll(async () => {
     full: text(full),
     narrowed: text(authority.narrow(full, { resourcePrefixes: ['/case/42/sub/'] })),
     argRule: text(authority.narrow(full, { argConstraints: [{ arg: 'path', oneOf: ['/case/42/notes.md'] }] })),
+    argSuffix: text(authority.narrow(full, { argConstraints: [{ arg: 'path', suffix: '.MD' }] })),
     once: text(authority.narrow(full, { once: true })),
     twice: text(authority.narrow(full, { maxCalls: 2 })),
     wrongSession: text(authority.invite(keys.privateKey, { ...spec, session: 'other-session-9' })),

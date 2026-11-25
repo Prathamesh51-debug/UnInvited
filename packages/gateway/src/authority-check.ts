@@ -32,6 +32,27 @@ export interface AuthorityDeps {
   revocationStore?: RevocationStore;
 }
 
+// Mirrors the authority's own argValues limits. A value that would make the authority reject the
+// whole request is left out instead, so a constrained argument that is unusable reads as missing
+// (the constraint then denies) while unrelated arguments cannot deny a call by themselves.
+const ARG_NAME_OK = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const ARG_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const ARG_MAX_LENGTH = 1024;
+const ARG_MAX_ENTRIES = 32;
+
+/** Top-level string arguments only; never stringifies other types. Values are not logged or returned in errors. */
+export function collectArgValues(args: unknown): Record<string, string> | undefined {
+  if (typeof args !== 'object' || args === null || Array.isArray(args)) return undefined;
+  const entries: Array<[string, string]> = [];
+  for (const [name, value] of Object.entries(args as Record<string, unknown>)) {
+    if (entries.length >= ARG_MAX_ENTRIES) break;
+    if (!ARG_NAME_OK.test(name) || typeof value !== 'string') continue;
+    if (value.length > ARG_MAX_LENGTH || ARG_CONTROL.test(value) || value.toLowerCase().startsWith('ed25519/')) continue;
+    entries.push([name, value]);
+  }
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
+}
+
 function deny(reason: ReasonCode, blocks?: number): CheckResult {
   const authority: NonNullable<CheckResult['authority']> = { verdict: 'DENY', reason };
   if (blocks !== undefined) authority.blocks = blocks;
@@ -134,6 +155,8 @@ export function createAuthorityCheck(d: AuthorityDeps): AuthorityCheck {
       now: d.now(),
     };
     if (ctx.fingerprint !== undefined) request.fingerprint = ctx.fingerprint;
+    const argValues = collectArgValues(args);
+    if (argValues !== undefined) request.argValues = argValues;
     const r = d.authority.authorize(token, request);
     if (r.verdict === 'ALLOW') {
       const allow: CheckResult = {
