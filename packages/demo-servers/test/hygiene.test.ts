@@ -15,13 +15,17 @@ const banned = [
   'process.stdout',
 ];
 
+// echo-http.ts is the one deliberate network server (loopback test upstream), so it may use node:http and node:net.
+const networkAllowed = new Map([['echo-http.ts', ['node:http', 'node:net']]]);
+
 describe('src hygiene', () => {
   it('uses no I/O modules, fetch, or stdout writes', () => {
     const files = readdirSync(srcDir).filter((f) => f.endsWith('.ts'));
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) {
       const text = readFileSync(join(srcDir, f), 'utf8');
-      for (const b of banned) {
+      const allowed = networkAllowed.get(f) ?? [];
+      for (const b of banned.filter((x) => !allowed.includes(x))) {
         expect(text.includes(b), `${f} contains ${b}`).toBe(false);
       }
     }
