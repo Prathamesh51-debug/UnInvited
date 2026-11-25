@@ -39,6 +39,12 @@ export interface CheckResult {
   diff?: FieldChange[];
   /** Detail of the authority check; never holds token text. */
   authority?: { verdict: Verdict; reason: ReasonCode; blocks?: number };
+  /**
+   * Side effect an ALLOW needs (spending a call budget). decideCall runs it only when every check
+   * allowed; it returns a reason to turn the call into a DENY, or undefined to keep the ALLOW.
+   * A throw counts as uthority_error. Never present on a decideCall result.
+   */
+  commit?: () => Promise<ReasonCode | undefined>;
 }
 
 export type Check = (ctx: CallContext) => CheckResult | Promise<CheckResult>;
@@ -70,7 +76,23 @@ export async function decideCall(ctx: CallContext, identity: Check, authority?: 
     reasons: results.flatMap((r) => r.reasons),
   };
   if (diff !== undefined) out.diff = diff;
-  const detail = results.find((r) => r.authority !== undefined)?.authority;
+  let detail = results.find((r) => r.authority !== undefined)?.authority;
+  if (out.verdict === 'ALLOW') {
+    const commit = results.find((r) => r.commit !== undefined)?.commit;
+    if (commit !== undefined) {
+      let denied: ReasonCode | undefined;
+      try {
+        denied = await commit();
+      } catch {
+        denied = 'authority_error';
+      }
+      if (denied !== undefined) {
+        out.verdict = 'DENY';
+        out.reasons = [denied];
+        detail = { verdict: 'DENY', reason: denied, ...(detail?.blocks === undefined ? {} : { blocks: detail.blocks }) };
+      }
+    }
+  }
   if (detail !== undefined) out.authority = detail;
   return out;
 }

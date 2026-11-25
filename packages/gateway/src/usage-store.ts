@@ -5,6 +5,8 @@ import { join } from 'node:path';
 export interface UsageStore {
   /** Atomically increments and returns the new count; never exceeds Number.MAX_SAFE_INTEGER. */
   increment(revocationId: string): Promise<number>;
+  /** Gives back one count (floor 0). Used to undo an increment when a call is denied after it. */
+  release(revocationId: string): Promise<void>;
   /** Test and CLI support only. */
   reset(revocationId: string): Promise<void>;
 }
@@ -37,6 +39,12 @@ export function createMemoryUsageStore(): UsageStore {
       const next = bump(counts.get(id) ?? 0);
       counts.set(id, next);
       return Promise.resolve(next);
+    },
+    release(id) {
+      const n = counts.get(id) ?? 0;
+      if (n > 1) counts.set(id, n - 1);
+      else counts.delete(id);
+      return Promise.resolve();
     },
     reset(id) {
       counts.delete(id);
@@ -107,6 +115,13 @@ export function createFileUsageStore(dir: string): UsageStore {
         const next = bump(await readCount(path));
         await writeCountAtomic(path, next);
         return next;
+      });
+    },
+    release(id) {
+      return run(id, async () => {
+        const path = fileFor(dir, id);
+        const n = await readCount(path);
+        if (n > 0) await writeCountAtomic(path, n - 1);
       });
     },
     reset(id) {

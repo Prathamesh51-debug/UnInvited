@@ -2,9 +2,14 @@
 // current invitation covers it. Fails closed. The token, session, and resource never reach
 // results, logs, or errors.
 import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
 import { createAuthority, loadRootPublicKey } from '@uninvited/authority';
 import type { Authority } from '@uninvited/authority';
 import type { GatewayConfig } from './config.js';
+import { createFileRevocationStore } from './revocation-store.js';
+import type { RevocationStore } from './revocation-store.js';
+import { createFileUsageStore } from './usage-store.js';
+import type { UsageStore } from './usage-store.js';
 import type { AuthorityCheck, CallContext, CheckResult, ReasonCode } from './decision.js';
 
 export const MAX_TOKEN_BYTES = 16 * 1024;
@@ -20,12 +25,50 @@ export interface AuthorityDeps {
   getToken: () => string | undefined;
   session: string;
   now: () => Date;
+  /** Spends declared max_calls budgets. Without it, declared budgets are not enforced. */
+  usageStore?: UsageStore;
+  /** Denies tokens with any revoked block. Without it, nothing is revoked. */
+  revocationStore?: RevocationStore;
 }
 
 function deny(reason: ReasonCode, blocks?: number): CheckResult {
   const authority: NonNullable<CheckResult['authority']> = { verdict: 'DENY', reason };
   if (blocks !== undefined) authority.blocks = blocks;
   return { verdict: 'DENY', reasons: [reason], authority };
+}
+
+/**
+ * Spends one call from the counter of every block that declares a budget (each block counts against
+ * its own revocation id, so minting child tokens cannot reset a parent's budget). Counters are
+ * incremented in order; if any is exhausted or a store call fails, every count taken by this call
+ * is given back, so a denied call burns nothing. Under concurrency a counter may briefly read high
+ * while another call holds an increment it will give back, which can only deny extra calls, never
+ * admit more than a declared budget. A crash between increments can leave a count spent.
+ */
+async function spend(
+  store: UsageStore,
+  budgets: ReadonlyArray<{ revocationId: string; maxCalls: number }>,
+): Promise<ReasonCode | undefined> {
+  const taken: string[] = [];
+  let outcome: ReasonCode | undefined;
+  for (const b of budgets) {
+    try {
+      const n = await store.increment(b.revocationId);
+      taken.push(b.revocationId);
+      if (n > b.maxCalls) {
+        outcome = 'authority_denied';
+        break;
+      }
+    } catch {
+      // The increment may or may not have been written; try to give it back too.
+      taken.push(b.revocationId);
+      outcome = 'authority_denied';
+      break;
+    }
+  }
+  if (outcome === undefined) return undefined;
+  for (const id of taken) await store.release(id).catch(() => {});
+  return outcome;
 }
 
 export function createAuthorityCheck(d: AuthorityDeps): AuthorityCheck {
@@ -43,7 +86,7 @@ export function createAuthorityCheck(d: AuthorityDeps): AuthorityCheck {
     return token;
   }
 
-  return (ctx: CallContext): CheckResult => {
+  return async (ctx: CallContext): Promise<CheckResult> => {
     const mapping = Object.hasOwn(d.resources, ctx.alias) ? d.resources[ctx.alias]?.[ctx.tool] : undefined;
     if (mapping === undefined || !Object.hasOwn(d.resources[ctx.alias] ?? {}, ctx.tool)) return deny('tool_unmapped');
 
@@ -60,6 +103,28 @@ export function createAuthorityCheck(d: AuthorityDeps): AuthorityCheck {
     const token = parseToken(text);
     if (token === undefined) return deny('token_invalid');
 
+    // Revocation: any block of the chain being revoked revokes the whole token. Fail closed on error.
+    if (d.revocationStore !== undefined) {
+      try {
+        const answers = await Promise.all(token.revocationIds.map((id) => d.revocationStore!.isRevoked(id)));
+        if (answers.some((revoked) => revoked)) return deny('token_invalid', token.blocks);
+      } catch {
+        return deny('authority_error', token.blocks);
+      }
+    }
+
+    // Budgets declared in any block of the chain. Unreadable budget declarations deny.
+    let budgets: Array<{ revocationId: string; maxCalls: number }> = [];
+    if (d.usageStore !== undefined) {
+      try {
+        budgets = d.authority
+          .blockBudgets(token)
+          .flatMap((b) => (b.maxCalls === undefined ? [] : [{ revocationId: b.revocationId, maxCalls: b.maxCalls }]));
+      } catch {
+        return deny('authority_error', token.blocks);
+      }
+    }
+
     const request: Parameters<Authority['authorize']>[1] = {
       server: ctx.alias,
       tool: ctx.tool,
@@ -70,7 +135,13 @@ export function createAuthorityCheck(d: AuthorityDeps): AuthorityCheck {
     if (ctx.fingerprint !== undefined) request.fingerprint = ctx.fingerprint;
     const r = d.authority.authorize(token, request);
     if (r.verdict === 'ALLOW') {
-      return { verdict: 'ALLOW', reasons: [], authority: { verdict: 'ALLOW', reason: 'ok', blocks: r.blocks } };
+      const allow: CheckResult = {
+        verdict: 'ALLOW',
+        reasons: [],
+        authority: { verdict: 'ALLOW', reason: 'ok', blocks: r.blocks },
+      };
+      if (budgets.length > 0 && d.usageStore !== undefined) allow.commit = () => spend(d.usageStore!, budgets);
+      return allow;
     }
     const reason: ReasonCode =
       r.reason === 'resource_invalid' ? 'resource_invalid' : r.reason === 'logic' ? 'authority_denied' : 'authority_error';
@@ -98,6 +169,8 @@ export async function setupAuthority(
     const rootPublicKey = await loadRootPublicKey(authority.biscuit, o.keyDir);
     const token = o.env['UNINVITED_TOKEN'];
     const check = createAuthorityCheck({
+      usageStore: createFileUsageStore(config.usageDir ?? resolve('.uninvited/usage')),
+      revocationStore: createFileRevocationStore(config.revocationDir ?? resolve('.uninvited')),
       authority,
       rootPublicKey,
       resources: config.resources,

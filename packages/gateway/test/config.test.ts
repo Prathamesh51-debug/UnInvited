@@ -26,13 +26,13 @@ describe('parseConfig', () => {
     const c = parseConfig(mk({ servers: [{ alias: 'web', transport: 'http', url: 'https://x', headers }] }), base);
     expect(c.servers[0]).toMatchObject({ transport: 'http', headers });
   });
-  it('defaults and resolves usageDir and revocationFile', () => {
+  it('defaults and resolves usageDir and revocationDir', () => {
     const d = parseConfig(mk(), base);
     expect(d.usageDir).toBe(path.resolve(base, '.uninvited/usage'));
-    expect(d.revocationFile).toBe(path.resolve(base, '.uninvited/revoked.txt'));
-    const c = parseConfig(mk({ usageDir: 'u', revocationFile: 'sub/r.txt' }), base);
+    expect(d.revocationDir).toBe(path.resolve(base, '.uninvited'));
+    const c = parseConfig(mk({ usageDir: 'u', revocationDir: 'sub' }), base);
     expect(c.usageDir).toBe(path.resolve(base, 'u'));
-    expect(c.revocationFile).toBe(path.resolve(base, 'sub/r.txt'));
+    expect(c.revocationDir).toBe(path.resolve(base, 'sub'));
   });
   it('resolves explicit lockfile and auditLog against the config directory', () => {
     const c = parseConfig(mk({ lockfile: 'sub/l.lock', auditLog: 'a.jsonl' }), base);
