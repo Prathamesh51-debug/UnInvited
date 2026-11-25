@@ -1,0 +1,4 @@
+## 2026-11-25: engine-remote-rules task 8.4 Property test: transport parity
+- Kiro features: specs (design Property 5 and tasks.md defined the property and its requirement links); property-based testing (fast-check generated op sequences across both transports); steering (testing.md tags and no-numRuns rule).
+- PBT catches: none in the gateway. Two harness bugs found by the property: the SDK client's implicit tools/list before callTool added extra gateway traffic on the in-memory side, and both sides shared one lock file that the gateway rewrites (first change recorded as tool_changed, later as tool_quarantined). Fixed by sending raw requests and giving each side its own lock copy per run.
+- Notes: the test runs a real HTTP gateway on 127.0.0.1:0 with raw fetch, not a direct handleRequest call.
