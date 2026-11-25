@@ -220,7 +220,7 @@ describe('narrowing only removes authority', () => {
       { a: 'crypt', t: 'read_file', p: '/' },
       {},
     );
-    const forged: Invitation = { raw: narrowed.raw.appendBlock(blk), blocks: 2 };
+    const forged: Invitation = { raw: narrowed.raw.appendBlock(blk), blocks: 2, revocationId: '' };
     expect(auth.authorize(forged, req({ resource: '/hr/x' })).verdict).toBe('DENY');
     expect(auth.authorize(forged, req({ resource: '/case/42/b/x' })).verdict).toBe('DENY');
     const wrongTool = auth.biscuit && auth.authorize(forged, req({ tool: 'delete_all' }));
@@ -232,7 +232,7 @@ describe('narrowing only removes authority', () => {
     const sessionTok = root({ session: SESSION_A });
     const blk = new b.BlockBuilder();
     blk.addCodeWithParameters('session({s});', { s: SESSION_A }, {});
-    const forged: Invitation = { raw: sessionTok.raw.appendBlock(blk), blocks: 1 };
+    const forged: Invitation = { raw: sessionTok.raw.appendBlock(blk), blocks: 1, revocationId: '' };
     expect(auth.authorize(forged, req({ session: SESSION_B })).verdict).toBe('DENY');
     expect(auth.authorize(forged, req()).verdict).toBe('DENY');
   });
@@ -273,5 +273,93 @@ describe('hostile values', () => {
       expect(blob).not.toContain(text);
       expect(blob).not.toContain(privText);
     }
+  });
+});
+
+describe('argument constraints, window, budget, revocation id', () => {
+  const at = (hh: number, mm = 0) => new Date(Date.UTC(2026, 11, 1, hh, mm));
+
+  it('rejects hostile or malformed declarations', () => {
+    const t = root();
+    expect(codeOf(() => auth.narrow(t, { argConstraints: [{ arg: 'to', oneOf: ['a\u0000b'] }] }))).toBe('arg_invalid');
+    expect(codeOf(() => auth.narrow(t, { argConstraints: [{ arg: 'to', suffix: '@x\u0085' }] }))).toBe('arg_invalid');
+    expect(codeOf(() => auth.narrow(t, { argConstraints: [{ arg: 'bad name', oneOf: ['a'] }] }))).toBe('arg_invalid');
+    expect(codeOf(() => auth.narrow(t, { argConstraints: [{ arg: 'to' }] }))).toBe('arg_invalid');
+    expect(codeOf(() => auth.narrow(t, { argConstraints: [{ arg: 'to', oneOf: ['ed25519/ab'] }] }))).toBe('arg_invalid');
+    expect(codeOf(() => auth.narrow(t, { window: { startMinute: 5, endMinute: 5 } }))).toBe('window_invalid');
+    expect(codeOf(() => auth.narrow(t, { window: { startMinute: -1, endMinute: 5 } }))).toBe('window_invalid');
+    expect(codeOf(() => auth.narrow(t, { window: { startMinute: 0, endMinute: 1440 } }))).toBe('window_invalid');
+    expect(codeOf(() => auth.narrow(t, { maxCalls: 0 }))).toBe('budget_invalid');
+    expect(codeOf(() => auth.narrow(t, { maxCalls: 2, once: true }))).toBe('budget_invalid');
+    expect(codeOf(() => auth.narrow(t, { maxCalls: 3 }))).toBeUndefined();
+    expect(codeOf(() => auth.narrow(t, { once: true }))).toBeUndefined();
+  });
+
+  it('exact-value constraint allows listed values only', () => {
+    const t = auth.narrow(root(), { argConstraints: [{ arg: 'to', oneOf: ['a@x.com', 'b@x.com'] }] });
+    expect(auth.authorize(t, req({ argValues: { to: 'a@x.com' } })).verdict).toBe('ALLOW');
+    expect(auth.authorize(t, req({ argValues: { to: 'c@x.com' } })).verdict).toBe('DENY');
+    expect(auth.authorize(t, req({ argValues: { to: 'A@x.com' } })).verdict).toBe('DENY');
+    expect(auth.authorize(t, req()).verdict).toBe('DENY');
+  });
+
+  it('suffix constraint matches after lowercasing', () => {
+    const t = auth.narrow(root(), { argConstraints: [{ arg: 'to', suffix: '@Example.COM' }] });
+    expect(auth.authorize(t, req({ argValues: { to: 'Foo@EXAMPLE.com' } })).verdict).toBe('ALLOW');
+    expect(auth.authorize(t, req({ argValues: { to: 'foo@example.com.evil.io' } })).verdict).toBe('DENY');
+    expect(auth.authorize(t, req({ argValues: { to: 'foo@other.com' } })).verdict).toBe('DENY');
+  });
+
+  it('constraints on different arguments both apply', () => {
+    const t = auth.narrow(root(), { argConstraints: [{ arg: 'a', oneOf: ['1'] }, { arg: 'b', oneOf: ['2'] }] });
+    expect(auth.authorize(t, req({ argValues: { a: '1', b: '2' } })).verdict).toBe('ALLOW');
+    expect(auth.authorize(t, req({ argValues: { a: '1', b: '9' } })).verdict).toBe('DENY');
+    expect(auth.authorize(t, req({ argValues: { a: '9', b: '2' } })).verdict).toBe('DENY');
+  });
+
+  it('control characters and key-shaped values in argValues are request_invalid', () => {
+    const t = root();
+    for (const v of ['a\u0000', 'a\u001f', 'a\u007f', 'a\u0085', 'ed25519/zz', 'ED25519/zz']) {
+      expect(auth.authorize(t, req({ argValues: { to: v } })).reason).toBe('request_invalid');
+    }
+    expect(auth.authorize(t, req({ argValues: { 'bad name': 'x' } })).reason).toBe('request_invalid');
+  });
+
+  it('injection-shaped argument values stay literal', () => {
+    const t = auth.narrow(root(), { argConstraints: [{ arg: 'to', oneOf: ['ok'] }] });
+    expect(auth.authorize(t, req({ argValues: { to: 'x"); allow if true; check if ("' } })).verdict).toBe('DENY');
+  });
+
+  it('window allows inside and denies outside', () => {
+    const t = auth.narrow(root({ expiresAt: new Date(NOW.getTime() + 48 * HOUR) }), { window: { startMinute: 9 * 60, endMinute: 17 * 60 } });
+    expect(auth.authorize(t, req({ now: at(9) })).verdict).toBe('ALLOW');
+    expect(auth.authorize(t, req({ now: at(16, 59) })).verdict).toBe('ALLOW');
+    expect(auth.authorize(t, req({ now: at(17) })).verdict).toBe('DENY');
+    expect(auth.authorize(t, req({ now: at(8, 59) })).verdict).toBe('DENY');
+  });
+
+  it('window spanning midnight', () => {
+    const t = auth.narrow(root({ expiresAt: new Date(NOW.getTime() + 48 * HOUR) }), { window: { startMinute: 22 * 60, endMinute: 6 * 60 } });
+    expect(auth.authorize(t, req({ now: at(23) })).verdict).toBe('ALLOW');
+    expect(auth.authorize(t, req({ now: at(0, 0) })).verdict).toBe('ALLOW');
+    expect(auth.authorize(t, req({ now: at(5, 59) })).verdict).toBe('ALLOW');
+    expect(auth.authorize(t, req({ now: at(6) })).verdict).toBe('DENY');
+    expect(auth.authorize(t, req({ now: at(12) })).verdict).toBe('DENY');
+  });
+
+  it('budget is inert for authorize and survives serialization', () => {
+    const t = auth.narrow(root(), { maxCalls: 2 });
+    expect(auth.authorize(t, req()).verdict).toBe('ALLOW');
+    expect(auth.authorize(t, req()).verdict).toBe('ALLOW');
+    expect(auth.authorize(auth.parse(auth.serialize(t), keys.pub as never), req()).verdict).toBe('ALLOW');
+  });
+
+  it('revocationId is hex and differs between a token and its narrowings', () => {
+    const r = root();
+    const n1 = auth.narrow(r, { maxCalls: 1 });
+    const n2 = auth.narrow(r, { maxCalls: 2 });
+    for (const t of [r, n1, n2]) expect(t.revocationId).toMatch(/^[0-9a-f]+$/);
+    expect(new Set([r.revocationId, n1.revocationId, n2.revocationId]).size).toBe(3);
+    expect(auth.parse(auth.serialize(n1), keys.pub as never).revocationId).toBe(n1.revocationId);
   });
 });

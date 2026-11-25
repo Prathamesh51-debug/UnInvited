@@ -14,6 +14,15 @@ export interface InviteSpec {
   fingerprints?: Readonly<Record<string, string>>;
 }
 
+export interface ArgConstraint {
+  /** Argument name, same charset as the gateway config's resourceArg. */
+  arg: string;
+  /** Exact-value allow-list (compared as given, case-sensitive). */
+  oneOf?: readonly string[];
+  /** Suffix match against the lowercased request value; the suffix is lowercased when declared. */
+  suffix?: string;
+}
+
 export interface NarrowSpec {
   tools?: readonly string[];
   resourcePrefixes?: readonly string[];
@@ -21,6 +30,13 @@ export interface NarrowSpec {
   fingerprints?: Readonly<Record<string, string>>;
   session?: string;
   delegatedTo?: string;
+  argConstraints?: readonly ArgConstraint[];
+  /** UTC minutes since midnight, 0..1439; start inclusive, end exclusive; end < start spans midnight. */
+  window?: { startMinute: number; endMinute: number };
+  /** Call budget. Inert for authorize (recorded as max_calls); the gateway enforces it. */
+  maxCalls?: number;
+  /** Sugar for maxCalls: 1. */
+  once?: boolean;
 }
 
 export interface AuthzRequest {
@@ -30,6 +46,8 @@ export interface AuthzRequest {
   fingerprint?: string;
   session?: string;
   now: Date;
+  /** Declared string arguments, bound as Datalog parameters (never spliced into code). */
+  argValues?: Readonly<Record<string, string>>;
 }
 
 export type AuthorizeReason = 'ok' | 'logic' | 'error' | 'resource_invalid' | 'request_invalid';
@@ -50,6 +68,9 @@ export type InvitationErrorCode =
   | 'session_invalid'
   | 'spec_empty'
   | 'token_invalid'
+  | 'arg_invalid'
+  | 'window_invalid'
+  | 'budget_invalid'
   | 'too_many';
 
 export class InvitationError extends Error {
@@ -64,6 +85,8 @@ export class InvitationError extends Error {
 export interface Invitation {
   readonly raw: Biscuit;
   readonly blocks: number;
+  /** Identifier of the last block (the presented token, not its root), hex. */
+  readonly revocationId: string;
 }
 
 export interface Authority {
@@ -86,6 +109,13 @@ const MAX_PREFIXES = 16;
 const MAX_FINGERPRINTS = 64;
 const MAX_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000;
 const MAX_DETAIL_LENGTH = 300;
+const ARG_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/;
+const MAX_ARG_CONSTRAINTS = 16;
+const MAX_ARG_VALUES = 64;
+const MAX_ARG_LENGTH = 1024;
+const MAX_ARG_ENTRIES = 32;
+const MINUTES_PER_DAY = 1440;
 
 interface Pair {
   alias: string;
@@ -148,6 +178,61 @@ function checkFingerprints(fps: Readonly<Record<string, string>>): Array<[Pair, 
   });
 }
 
+/** No control characters, bounded, and not key-shaped (Biscuit panics on ed25519/ values). */
+function isSafeArgString(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_ARG_LENGTH &&
+    !CONTROL_RE.test(value) &&
+    !value.toLowerCase().startsWith('ed25519/')
+  );
+}
+
+interface CheckedConstraint {
+  arg: string;
+  oneOf?: readonly string[];
+  suffix?: string;
+}
+
+function checkArgConstraints(list: readonly ArgConstraint[]): CheckedConstraint[] {
+  if (!Array.isArray(list) || list.length === 0) throw new InvitationError('arg_invalid');
+  if (list.length > MAX_ARG_CONSTRAINTS) throw new InvitationError('too_many');
+  return list.map((c) => {
+    if (typeof c !== 'object' || c === null || typeof c.arg !== 'string' || !ARG_NAME_RE.test(c.arg)) {
+      throw new InvitationError('arg_invalid');
+    }
+    if (c.oneOf === undefined && c.suffix === undefined) throw new InvitationError('arg_invalid');
+    const out: CheckedConstraint = { arg: c.arg };
+    if (c.oneOf !== undefined) {
+      if (!Array.isArray(c.oneOf) || c.oneOf.length === 0) throw new InvitationError('arg_invalid');
+      if (c.oneOf.length > MAX_ARG_VALUES) throw new InvitationError('too_many');
+      if (!c.oneOf.every(isSafeArgString)) throw new InvitationError('arg_invalid');
+      out.oneOf = c.oneOf;
+    }
+    if (c.suffix !== undefined) {
+      if (!isSafeArgString(c.suffix) || c.suffix.length === 0) throw new InvitationError('arg_invalid');
+      out.suffix = c.suffix.toLowerCase();
+    }
+    return out;
+  });
+}
+
+function checkWindow(w: { startMinute: number; endMinute: number }): void {
+  const ok = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < MINUTES_PER_DAY;
+  if (typeof w !== 'object' || w === null || !ok(w.startMinute) || !ok(w.endMinute) || w.startMinute === w.endMinute) {
+    throw new InvitationError('window_invalid');
+  }
+}
+
+function checkBudget(spec: NarrowSpec): number | undefined {
+  if (spec.once !== undefined && typeof spec.once !== 'boolean') throw new InvitationError('budget_invalid');
+  if (spec.once === true && spec.maxCalls !== undefined) throw new InvitationError('budget_invalid');
+  if (spec.once === true) return 1;
+  if (spec.maxCalls === undefined) return undefined;
+  if (!Number.isSafeInteger(spec.maxCalls) || spec.maxCalls < 1) throw new InvitationError('budget_invalid');
+  return spec.maxCalls;
+}
+
 function checkSession(session: string): void {
   if (typeof session !== 'string' || !SESSION_RE.test(session)) throw new InvitationError('session_invalid');
 }
@@ -185,7 +270,11 @@ export async function createAuthority(
   const nowFn = options.now ?? (() => new Date());
   const limits = { max_time_micro: options.limitMicros ?? 1_000_000 };
 
-  const wrap = (raw: Biscuit): Invitation => ({ raw, blocks: Math.max(0, raw.countBlocks() - 1) });
+  const wrap = (raw: Biscuit): Invitation => {
+    const ids = raw.getRevocationIdentifiers();
+    const last: unknown = ids[ids.length - 1];
+    return { raw, blocks: Math.max(0, raw.countBlocks() - 1), revocationId: typeof last === 'string' ? last : '' };
+  };
 
   function invite(rootKey: PrivateKey, spec: InviteSpec): Invitation {
     const pairs = checkTools(spec.tools);
@@ -214,7 +303,11 @@ export async function createAuthority(
       spec.expiresAt !== undefined ||
       spec.fingerprints !== undefined ||
       spec.session !== undefined ||
-      spec.delegatedTo !== undefined;
+      spec.delegatedTo !== undefined ||
+      spec.argConstraints !== undefined ||
+      spec.window !== undefined ||
+      spec.maxCalls !== undefined ||
+      spec.once !== undefined;
     if (!hasField) throw new InvitationError('spec_empty');
     const pairs = spec.tools === undefined ? undefined : checkTools(spec.tools);
     if (spec.resourcePrefixes !== undefined) checkPrefixes(spec.resourcePrefixes);
@@ -224,6 +317,10 @@ export async function createAuthority(
     if (spec.delegatedTo !== undefined && !LABEL_RE.test(spec.delegatedTo)) {
       throw new InvitationError('spec_empty', 'delegatedTo label is invalid');
     }
+
+    const constraints = spec.argConstraints === undefined ? undefined : checkArgConstraints(spec.argConstraints);
+    if (spec.window !== undefined) checkWindow(spec.window);
+    const budget = checkBudget(spec);
 
     const code = new Code();
     if (pairs) {
@@ -241,6 +338,24 @@ export async function createAuthority(
     if (expires !== undefined) code.add('check if time($t), $t < {};', expires);
     if (spec.session !== undefined) code.add('check if session({});', spec.session);
     if (spec.delegatedTo !== undefined) code.add('delegated_to({});', spec.delegatedTo);
+    if (constraints) {
+      for (const c of constraints) {
+        if (c.oneOf) {
+          for (const v of c.oneOf) code.add('allow_arg({}, {});', c.arg, v);
+          code.add('check if arg({}, $v), allow_arg({}, $v);', c.arg, c.arg);
+        }
+        if (c.suffix !== undefined) {
+          code.add('allow_arg_suffix({}, {});', c.arg, c.suffix);
+          code.add('check if arg_lc({}, $v), allow_arg_suffix({}, $s), $v.ends_with($s);', c.arg, c.arg);
+        }
+      }
+    }
+    if (spec.window !== undefined) {
+      const { startMinute: s, endMinute: e } = spec.window;
+      if (s < e) code.add('check if minute($m), $m >= {}, $m < {};', s, e);
+      else code.add('check if minute($m), $m >= {} || $m < {};', s, e);
+    }
+    if (budget !== undefined) code.add('max_calls({});', budget);
 
     const block = new biscuit.BlockBuilder();
     block.addCodeWithParameters(code.text, code.values, {});
@@ -270,8 +385,20 @@ export async function createAuthority(
       const norm = normalizeResource(resource);
       if (!norm.ok) return deny('resource_invalid', norm.reason);
 
+      const argEntries = request.argValues === undefined ? [] : Object.entries(request.argValues);
+      if (argEntries.length > MAX_ARG_ENTRIES) return deny('request_invalid', 'argValues');
+      for (const [name, value] of argEntries) {
+        if (!ARG_NAME_RE.test(name) || !isSafeArgString(value)) return deny('request_invalid', 'argValues');
+      }
+
       const code = new Code();
       code.add('server({}); tool({}); resource({}); time({});', server, tool, norm.path, Math.floor(nowMs / 1000));
+      const minute = (Math.floor(nowMs / 60000) % MINUTES_PER_DAY + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+      code.add('minute({});', minute);
+      for (const [name, value] of argEntries) {
+        code.add('arg({}, {});', name, value);
+        code.add('arg_lc({}, {});', name, value.toLowerCase());
+      }
       if (session !== undefined) code.add('session({});', session);
       if (fingerprint !== undefined) code.add('current_fp({}, {}, {});', server, tool, fingerprint);
       code.add(
