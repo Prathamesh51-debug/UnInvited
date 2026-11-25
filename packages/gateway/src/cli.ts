@@ -53,7 +53,7 @@ import {
   loadOrCreateRootKey,
   loadRootPublicKey,
 } from '@uninvited/authority';
-import type { Authority } from '@uninvited/authority';
+import type { ArgConstraint, Authority } from '@uninvited/authority';
 
 export interface CliIo {
   stdout: (s: string) => void;
@@ -276,16 +276,71 @@ async function runPinning(argv: readonly string[], io: CliIo, deps: CliDeps): Pr
 const AUTHORITY_USAGE =
   'usage: uninvited invite --tools a__x,b__y --prefix /p/ [--prefix ...] --expires 1h [--session ID] [--fingerprint a__x=sha256:...]\n' +
   '       uninvited narrow <token> [--tools ...] [--prefix ...] [--expires 30m] [--session ID] [--fingerprint ...] [--delegated-to LABEL]\n' +
-  '       uninvited check <token> <tool> <path> [--session ID] [--fingerprint sha256:...]   (all accept --key-dir <path>)';
+  '       invite and narrow also take [--arg name=value]... [--arg-suffix name=suffix]... [--window HH:MM-HH:MM] [--max-calls N | --once]\n' +
+  '       uninvited check <token> <tool> <path> [--session ID] [--fingerprint sha256:...] [--arg name=value]...   (all accept --key-dir <path>)';
 
 class KeyFailure extends Error {}
 
+const RULE_FLAGS = ['--arg', '--arg-suffix', '--window', '--max-calls', '--once'] as const;
 const FLAGS_BY_COMMAND: Record<string, readonly string[]> = {
-  invite: ['--tools', '--prefix', '--expires', '--session', '--fingerprint', '--key-dir'],
-  narrow: ['--tools', '--prefix', '--expires', '--session', '--fingerprint', '--delegated-to', '--key-dir'],
-  check: ['--session', '--fingerprint', '--key-dir'],
+  invite: ['--tools', '--prefix', '--expires', '--session', '--fingerprint', '--key-dir', ...RULE_FLAGS],
+  narrow: ['--tools', '--prefix', '--expires', '--session', '--fingerprint', '--delegated-to', '--key-dir', ...RULE_FLAGS],
+  check: ['--session', '--fingerprint', '--key-dir', '--arg'],
 };
-const REPEATABLE = new Set(['--prefix', '--fingerprint']);
+const REPEATABLE = new Set(['--prefix', '--fingerprint', '--arg', '--arg-suffix']);
+const BOOLEAN_FLAGS = new Set(['--once']);
+
+const ARG_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+// eslint-disable-next-line no-control-regex
+const ARG_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/;
+
+/** Splits `name=value` at the first `=`. Messages never echo the value. */
+function parseNameValue(flag: string, text: string): [string, string] {
+  const i = text.indexOf('=');
+  const name = i < 0 ? '' : text.slice(0, i);
+  const value = i < 0 ? '' : text.slice(i + 1);
+  if (!ARG_NAME_RE.test(name)) throw new BadInput(`${flag} must look like name=value with a name of letters, digits, and _`);
+  if (value.length === 0 || value.length > 1024 || ARG_CONTROL_RE.test(value) || value.toLowerCase().startsWith('ed25519/')) {
+    throw new BadInput(`${flag} has an invalid value`);
+  }
+  return [name, value];
+}
+
+function parseArgConstraints(exact: readonly string[], suffixes: readonly string[]): ArgConstraint[] | undefined {
+  const byName = new Map<string, { oneOf?: string[]; suffix?: string }>();
+  for (const text of exact) {
+    const [name, value] = parseNameValue('--arg', text);
+    const entry = byName.get(name) ?? {};
+    entry.oneOf = [...(entry.oneOf ?? []), ...(entry.oneOf?.includes(value) ? [] : [value])];
+    byName.set(name, entry);
+  }
+  for (const text of suffixes) {
+    const [name, value] = parseNameValue('--arg-suffix', text);
+    const entry = byName.get(name) ?? {};
+    if (entry.suffix !== undefined) throw new BadInput('--arg-suffix given twice for the same argument');
+    entry.suffix = value;
+    byName.set(name, entry);
+  }
+  if (byName.size === 0) return undefined;
+  if (byName.size > 16) throw new BadInput('too many argument constraints (at most 16)');
+  return [...byName].map(([arg, c]) => ({ arg, ...c }));
+}
+
+function parseWindow(text: string): { startMinute: number; endMinute: number } {
+  const m = /^([01][0-9]|2[0-3]):([0-5][0-9])-([01][0-9]|2[0-3]):([0-5][0-9])$/.exec(text);
+  if (m === null) throw new BadInput('--window must look like HH:MM-HH:MM (UTC, 00:00 to 23:59)');
+  const startMinute = Number(m[1]) * 60 + Number(m[2]);
+  const endMinute = Number(m[3]) * 60 + Number(m[4]);
+  if (startMinute === endMinute) throw new BadInput('--window start and end must differ');
+  return { startMinute, endMinute };
+}
+
+function parseMaxCalls(text: string): number {
+  if (!/^[1-9][0-9]{0,15}$/.test(text) || !Number.isSafeInteger(Number(text))) {
+    throw new BadInput('--max-calls must be a positive integer');
+  }
+  return Number(text);
+}
 
 function parseExpires(text: string, now: Date): Date {
   const m = /^([1-9][0-9]*)([smhd])$/.exec(text);
@@ -315,7 +370,7 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
     const a = rest[i]!;
     if (a.startsWith('--')) {
       if (!allowed.includes(a)) throw new BadInput(`unknown option: ${a}`);
-      const v = rest[++i];
+      const v = BOOLEAN_FLAGS.has(a) ? '' : rest[++i];
       if (v === undefined) throw new BadInput(`${a} needs a value`);
       const list = flags.get(a) ?? [];
       if (list.length > 0 && !REPEATABLE.has(a)) throw new BadInput(`${a} given twice`);
@@ -338,13 +393,38 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
   const expiresAt = expiresFlag === undefined ? undefined : parseExpires(expiresFlag, now);
   const session = one('--session');
   const fpFlags = flags.get('--fingerprint');
+  let argConstraints: ArgConstraint[] | undefined;
+  let window: { startMinute: number; endMinute: number } | undefined;
+  let maxCalls: number | undefined;
+  const once = flags.has('--once');
+  const argValues: Record<string, string> = {};
+  if (command === 'check') {
+    for (const text of flags.get('--arg') ?? []) {
+      const [name, value] = parseNameValue('--arg', text);
+      if (Object.hasOwn(argValues, name)) throw new BadInput('--arg given twice for the same argument');
+      argValues[name] = value;
+    }
+  } else {
+    argConstraints = parseArgConstraints(flags.get('--arg') ?? [], flags.get('--arg-suffix') ?? []);
+    const windowFlag = one('--window');
+    window = windowFlag === undefined ? undefined : parseWindow(windowFlag);
+    const maxCallsFlag = one('--max-calls');
+    maxCalls = maxCallsFlag === undefined ? undefined : parseMaxCalls(maxCallsFlag);
+    if (once && maxCalls !== undefined) throw new BadInput('--once and --max-calls cannot be used together');
+  }
+  const ruleSpec = {
+    ...(argConstraints === undefined ? {} : { argConstraints }),
+    ...(window === undefined ? {} : { window }),
+    ...(maxCalls === undefined ? {} : { maxCalls }),
+    ...(once ? { once: true } : {}),
+  };
 
   if (command === 'invite') {
     if (tools === undefined || prefixes === undefined || expiresAt === undefined) {
       throw new BadInput('invite needs --tools, --prefix, and --expires');
     }
   } else if (command === 'narrow') {
-    if (tools === undefined && prefixes === undefined && expiresAt === undefined && session === undefined && fpFlags === undefined) {
+    if (tools === undefined && prefixes === undefined && expiresAt === undefined && session === undefined && fpFlags === undefined && Object.keys(ruleSpec).length === 0) {
       throw new BadInput('narrow needs at least one restriction option');
     }
   } else if (fpFlags !== undefined && fpFlags.length > 1) {
@@ -363,13 +443,15 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
     if (command === 'invite') {
       const fingerprints = fpFlags === undefined ? undefined : parseFingerprintPairs(fpFlags);
       const { privateKey } = await loadOrCreateRootKey(authority.biscuit, keyDir);
-      const token = authority.invite(privateKey, {
+      let token = authority.invite(privateKey, {
         tools: tools!,
         resourcePrefixes: prefixes!,
         expiresAt: expiresAt!,
         ...(session === undefined ? {} : { session }),
         ...(fingerprints === undefined ? {} : { fingerprints }),
       });
+      // InviteSpec has no rule fields; the rules go in a first narrowing block.
+      if (Object.keys(ruleSpec).length > 0) token = authority.narrow(token, ruleSpec);
       io.stdout(`${authority.serialize(token)}\n`);
       return 0;
     }
@@ -385,6 +467,7 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
         ...(session === undefined ? {} : { session }),
         ...(fingerprints === undefined ? {} : { fingerprints }),
         ...(delegatedTo === undefined ? {} : { delegatedTo }),
+        ...ruleSpec,
       });
       io.stdout(`${authority.serialize(narrowed)}\n`);
       return 0;
@@ -397,6 +480,7 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
       tool: positional[1]!.slice(sep + 2),
       resource: positional[2]!,
       now,
+      ...(Object.keys(argValues).length === 0 ? {} : { argValues }),
       ...(fingerprint === undefined ? {} : { fingerprint }),
       ...(session === undefined ? {} : { session }),
     });

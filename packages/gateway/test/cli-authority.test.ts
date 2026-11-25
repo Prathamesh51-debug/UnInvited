@@ -119,6 +119,87 @@ describe('CLI invite, narrow, check', () => {
     expect(c.out).toBe('');
   });
 
+  it('--arg builds a oneOf set and check --arg decides ALLOW or DENY', async () => {
+    const dir = await tempDir();
+    const token = await mint(dir, ['--arg', 'to=a@x.org', '--arg', 'to=b@x.org']);
+    const base = ['check', token, 'crypt__read_file', '/case/42/a.md'];
+    expect((await run([...base, '--arg', 'to=a@x.org'], dir)).code).toBe(0);
+    expect((await run([...base, '--arg', 'to=b@x.org'], dir)).code).toBe(0);
+    expect((await run([...base, '--arg', 'to=c@x.org'], dir)).code).toBe(1);
+    expect((await run(base, dir)).code).toBe(1);
+  });
+
+  it('--arg-suffix matches after lowercasing, on narrow too', async () => {
+    const dir = await tempDir();
+    const token = await mint(dir);
+    const n = await run(['narrow', token, '--arg-suffix', 'to=@example.com'], dir);
+    expect(n.code).toBe(0);
+    const base = ['check', n.out.trim(), 'crypt__read_file', '/case/42/a.md'];
+    expect((await run([...base, '--arg', 'to=Bob@Example.COM'], dir)).code).toBe(0);
+    expect((await run([...base, '--arg', 'to=bob@evil.org'], dir)).code).toBe(1);
+  });
+
+  it('--window is checked against the injected clock (12:00 UTC)', async () => {
+    const dir = await tempDir();
+    const inside = await mint(dir, ['--window', '11:00-13:00']);
+    const outside = await mint(dir, ['--window', '13:00-14:00']);
+    const wrapIn = await mint(dir, ['--window', '23:00-12:30']);
+    const args = ['crypt__read_file', '/case/42/a.md'];
+    expect((await run(['check', inside, ...args], dir)).code).toBe(0);
+    expect((await run(['check', outside, ...args], dir)).code).toBe(1);
+    expect((await run(['check', wrapIn, ...args], dir)).code).toBe(0);
+  });
+
+  it('--max-calls and --once mint tokens the check preview still allows', async () => {
+    const dir = await tempDir();
+    for (const extra of [['--max-calls', '3'], ['--once']]) {
+      const token = await mint(dir, extra);
+      expect((await run(['check', token, 'crypt__read_file', '/case/42/a.md'], dir)).code).toBe(0);
+    }
+    const token = await mint(dir);
+    const n = await run(['narrow', token, '--once'], dir);
+    expect(n.code).toBe(0);
+  });
+
+  it('rejects malformed rule flags with exit 2, empty stdout, and no token echo', async () => {
+    const dir = await tempDir();
+    const token = await mint(dir);
+    const fresh = await tempDir();
+    const invite = ['invite', '--tools', 'crypt__read_file', '--prefix', '/case/42/', '--expires', '1h'];
+    const cases: string[][] = [
+      [...invite, '--max-calls', '3', '--once'],
+      [...invite, '--once', '--max-calls', '3'],
+      [...invite, '--max-calls', '0'],
+      [...invite, '--max-calls', '1.5'],
+      [...invite, '--max-calls', '-2'],
+      [...invite, '--max-calls', 'abc'],
+      [...invite, '--window', '25:00-26:00'],
+      [...invite, '--window', '09:60-10:00'],
+      [...invite, '--window', '9:00-10:00'],
+      [...invite, '--window', '10:00-10:00'],
+      [...invite, '--window', '09:00-10:00', '--window', '10:00-11:00'],
+      [...invite, '--arg', 'novalue'],
+      [...invite, '--arg', '=x'],
+      [...invite, '--arg', 'to='],
+      [...invite, '--arg', 'bad-name=x'],
+      [...invite, '--arg-suffix', 'to=@a', '--arg-suffix', 'to=@b'],
+      [...invite, '--once', '--once'],
+      ['narrow', token, '--max-calls', '2', '--once'],
+      ['check', token, 'crypt__read_file', '/case/42/a', '--arg', 'to'],
+      ['check', token, 'crypt__read_file', '/case/42/a', '--arg', 'to=a', '--arg', 'to=b'],
+      ['check', token, 'crypt__read_file', '/case/42/a', '--once'],
+      ['check', token, 'crypt__read_file', '/case/42/a', '--window', '09:00-10:00'],
+    ];
+    for (const args of cases) {
+      const r = await run(args, fresh);
+      expect(r.code, args.join(' ')).toBe(2);
+      expect(r.out).toBe('');
+      expect(r.err).not.toContain(token);
+    }
+    // Bad input never creates a root key.
+    await expect(readFile(path.join(fresh, 'root.key'), 'utf8')).rejects.toThrow();
+  });
+
   it('never prints private key text', async () => {
     const dir = await tempDir();
     const token = await mint(dir);
