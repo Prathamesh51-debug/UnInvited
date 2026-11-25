@@ -1,4 +1,5 @@
 import { request } from 'node:http';
+import type { IncomingMessage } from 'node:http';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,6 +11,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createAuthorityCheck } from '../src/authority-check.js';
 import { parseConfig } from '../src/config.js';
 import type { GatewayConfig } from '../src/config.js';
+import { createEventsAuthorizer } from '../src/events-auth.js';
+import { createGatewayEvents } from '../src/events.js';
+import type { GatewayEvents } from '../src/events.js';
 import { currentBearerToken, startHttpServe } from '../src/http-serve.js';
 import type { HttpServeHandle, HttpServeOptions } from '../src/http-serve.js';
 import { writeLockAtomic } from '../src/lockfile.js';
@@ -30,6 +34,7 @@ let clients: Client[];
 let handles: Awaited<ReturnType<typeof createCryptFilesServer>>[];
 let authority: Authority;
 let rootPrivate: Parameters<Authority['invite']>[0];
+let rootPublic: Parameters<Authority['parse']>[1];
 
 const connector: UpstreamConnector = async () => {
   const handle = await createCryptFilesServer();
@@ -116,6 +121,7 @@ beforeEach(async () => {
   authority = await createAuthority();
   const keys = await loadOrCreateRootKey(authority.biscuit, path.join(dir, 'keys'));
   rootPrivate = keys.privateKey;
+  rootPublic = keys.publicKey;
   await approve();
   gateway = createGateway({
     config,
@@ -236,5 +242,204 @@ describe('http-serve', () => {
     expect(r.status).toBe(403);
     const ok = await raw(http.port, { headers: { ...jsonHeaders, host: 'gateway.example' }, body: listBody });
     expect(ok.status).toBe(200);
+  });
+});
+
+// ---- /events ----
+
+function mintEvents(session = SESSION, tools = ['uninvited__events']): string {
+  return authority.serialize(
+    authority.invite(rootPrivate, {
+      tools,
+      resourcePrefixes: ['/events/'],
+      expiresAt: new Date(Date.now() + 3600_000),
+      session,
+    }),
+  );
+}
+
+interface Stream {
+  status: number;
+  res: IncomingMessage;
+  text(): string;
+  close(): void;
+}
+
+function openEvents(
+  port: number,
+  o: { path?: string; token?: string; headers?: Record<string, string>; pause?: boolean } = {},
+): Promise<Stream> {
+  const headers = { ...(o.token === undefined ? {} : { authorization: `Bearer ${o.token}` }), ...o.headers };
+  return new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port, path: o.path ?? '/events', headers }, (res) => {
+      let buf = '';
+      if (o.pause === true) res.pause();
+      res.on('data', (d: Buffer) => (buf += d.toString('utf8')));
+      res.on('error', () => {});
+      resolve({ status: res.statusCode ?? 0, res, text: () => buf, close: () => req.destroy() });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function until(cond: () => boolean, ms = 3000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error('timeout');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+describe('http-serve /events', () => {
+  let events: GatewayEvents;
+  let open: Stream[];
+  beforeEach(() => {
+    events = createGatewayEvents(5);
+    open = [];
+  });
+  afterEach(() => {
+    for (const s of open) s.close();
+  });
+
+  async function serveEvents(extra: Partial<HttpServeOptions> = {}): Promise<HttpServeHandle> {
+    return serve({
+      events,
+      authorizeEvents: createEventsAuthorizer({ authority, rootPublicKey: rootPublic, session: SESSION, now: () => new Date() }),
+      ...extra,
+    });
+  }
+  async function stream(h: HttpServeHandle, o: Parameters<typeof openEvents>[1] = { token: mintEvents() }): Promise<Stream> {
+    const s = await openEvents(h.port, o);
+    open.push(s);
+    return s;
+  }
+  const ev = (tool: string, ts = new Date().toISOString()) => ({ kind: 'call_allowed' as const, ts, alias: 'crypt', tool });
+
+  it('streams an event emitted after connection, as text/event-stream', async () => {
+    const h = await serveEvents();
+    const s = await stream(h);
+    expect(s.status).toBe(200);
+    expect(s.res.headers['content-type']).toContain('text/event-stream');
+    events.emit(ev('read_file'));
+    await until(() => s.text().includes('data: '));
+    expect(s.text()).toContain('"tool":"read_file"');
+  });
+
+  it('sends only the five event fields, never extra data', async () => {
+    const h = await serveEvents();
+    const s = await stream(h);
+    events.emit({ ...ev('t'), args: { secret: 'ARGVALUE' }, token: 'TOKENVALUE' } as never);
+    await until(() => s.text().includes('data: '));
+    expect(s.text()).not.toContain('ARGVALUE');
+    expect(s.text()).not.toContain('TOKENVALUE');
+  });
+
+  it('sends keep-alive comments at the heartbeat interval', async () => {
+    const h = await serveEvents({ heartbeatMs: 30 });
+    const s = await stream(h);
+    await until(() => s.text().includes(': keep-alive'));
+  });
+
+  it('replays retained events newer than ?since= and survives a since older than the buffer', async () => {
+    for (let i = 0; i < 8; i++) events.emit(ev(`t${i}`, new Date(Date.UTC(2030, 0, 1, 0, 0, i)).toISOString()));
+    const h = await serveEvents();
+    const all = await stream(h, { token: mintEvents(), path: '/events?since=1990-01-01T00:00:00Z' });
+    await until(() => all.text().includes('"tool":"t7"'));
+    expect(all.text()).not.toContain('"tool":"t2"'); // evicted: the buffer holds 5
+    expect(all.text()).toContain('"tool":"t3"');
+    const some = await stream(h, { token: mintEvents(), path: '/events?since=2030-01-01T00:00:05Z' });
+    await until(() => some.text().includes('"tool":"t7"'));
+    expect(some.text()).not.toContain('"tool":"t5"');
+    const none = await stream(h, { token: mintEvents() });
+    await until(() => none.text().includes(': connected'));
+    expect(none.text()).not.toContain('data: ');
+  });
+
+  it('rejects a malformed ?since= with 400', async () => {
+    const h = await serveEvents();
+    expect((await stream(h, { token: mintEvents(), path: '/events?since=banana' })).status).toBe(400);
+  });
+
+  it('applies the same Host and Origin checks as /mcp', async () => {
+    const h = await serveEvents();
+    expect((await stream(h, { token: mintEvents(), headers: { host: 'evil.example' } })).status).toBe(403);
+    expect((await stream(h, { token: mintEvents(), headers: { origin: 'http://evil.example' } })).status).toBe(403);
+    expect((await stream(h, { token: mintEvents(), headers: { origin: 'http://localhost:3000' } })).status).toBe(200);
+  });
+
+  it('denies without a valid events invitation and never echoes the token', async () => {
+    const h = await serveEvents();
+    const junk = 'not-a-token-SECRETMARKER';
+    for (const token of [undefined, junk, mint(), mintEvents('another-session-99')]) {
+      const s = await stream(h, token === undefined ? {} : { token });
+      expect(s.status).toBe(401);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(s.text()).not.toContain('SECRETMARKER');
+      expect(s.text()).not.toContain(token ?? 'x-none');
+    }
+    expect(h.eventClients).toBe(0);
+  });
+
+  it('denies every request when no authorizer is configured, and 404s without an event bus', async () => {
+    const h = await serve({ events });
+    expect((await stream(h, { token: mintEvents() })).status).toBe(401);
+    await h.close();
+    http = undefined;
+    const h2 = await serve();
+    expect((await stream(h2, { token: mintEvents() })).status).toBe(404);
+  });
+
+  it('rejects non-GET methods on /events', async () => {
+    const h = await serveEvents();
+    expect((await raw(h.port, { method: 'POST', path: '/events' })).status).toBe(405);
+  });
+
+  it('caps concurrent streams and frees a slot when one disconnects', async () => {
+    const h = await serveEvents({ maxEventClients: 2 });
+    const a = await stream(h);
+    await stream(h);
+    expect((await stream(h)).status).toBe(503);
+    a.close();
+    await until(() => h.eventClients === 1);
+    expect((await stream(h)).status).toBe(200);
+  });
+
+  it('unsubscribes on disconnect: no listener leak', async () => {
+    let live = 0;
+    const base = events;
+    events = {
+      emit: (e) => base.emit(e),
+      history: () => base.history(),
+      subscribe: (fn) => {
+        live++;
+        const off = base.subscribe(fn);
+        return () => {
+          live--;
+          off();
+        };
+      },
+    };
+    const h = await serveEvents({ heartbeatMs: 20 });
+    const streams = [await stream(h), await stream(h), await stream(h)];
+    await until(() => live === 3);
+    for (const s of streams) s.close();
+    await until(() => live === 0 && h.eventClients === 0);
+  });
+
+  it('disconnects a client that stops reading instead of buffering without bound', async () => {
+    const h = await serveEvents({ maxEventBufferBytes: 200_000 });
+    await stream(h, { token: mintEvents(), pause: true });
+    await until(() => h.eventClients === 1);
+    const fast = await stream(h);
+    const big = 'x'.repeat(60_000);
+    for (let i = 0; i < 3000 && h.eventClients === 2; i++) {
+      events.emit(ev(big));
+      await new Promise((r) => setImmediate(r));
+    }
+    await until(() => h.eventClients === 1);
+    expect(h.eventClients).toBe(1);
+    events.emit(ev('after'));
+    await until(() => fast.text().includes('"tool":"after"'));
   });
 });

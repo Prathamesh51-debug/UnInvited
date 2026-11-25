@@ -14,6 +14,7 @@ import {
   localhostAllowedHostnames,
   originValidationResponse,
 } from '@modelcontextprotocol/server';
+import type { GatewayEvent, GatewayEvents } from './events.js';
 import type { Gateway } from './proxy.js';
 
 export interface HttpServeOptions {
@@ -27,15 +28,33 @@ export interface HttpServeOptions {
   getToken?: (authorizationHeader: string | undefined) => string | undefined;
   maxBodyBytes?: number;
   rateLimit?: { windowMs: number; max: number };
+  /** Event bus served at GET /events. Without it /events is 404. */
+  events?: GatewayEvents;
+  /**
+   * Decides whether a bearer invitation may read /events (see createEventsAuthorizer). Without it
+   * every /events request is denied.
+   */
+  authorizeEvents?: (token: string) => boolean | Promise<boolean>;
+  /** Concurrent /events streams allowed. Default 16. */
+  maxEventClients?: number;
+  /** A stream whose unsent output exceeds this many bytes is disconnected. Default 256 KiB. */
+  maxEventBufferBytes?: number;
+  /** Interval of the : keep-alive comment. Default 15 s. */
+  heartbeatMs?: number;
 }
 
 export interface HttpServeHandle {
   close(): Promise<void>;
   readonly port: number;
+  /** Open /events streams right now. */
+  readonly eventClients: number;
 }
 
 const DEFAULT_MAX_BODY = 4 * 1024 * 1024;
 const DEFAULT_RATE = { windowMs: 10_000, max: 100 };
+const DEFAULT_MAX_EVENT_CLIENTS = 16;
+const DEFAULT_MAX_EVENT_BUFFER = 256 * 1024;
+const DEFAULT_HEARTBEAT_MS = 15_000;
 const MAX_TRACKED_IPS = 10_000;
 const LOOPBACK = new Set(['127.0.0.1', '::1', '[::1]', 'localhost']);
 
@@ -70,6 +89,17 @@ function createRateLimiter(cfg: { windowMs: number; max: number }, now: () => nu
     counts.set(ip, n);
     return n <= cfg.max;
   };
+}
+
+/** Only the five secret-free fields of an event ever reach the wire. */
+function eventLine(e: GatewayEvent): string {
+  const o: Record<string, string> = { kind: e.kind, ts: e.ts };
+  if (e.alias !== undefined) o['alias'] = e.alias;
+  if (e.tool !== undefined) o['tool'] = e.tool;
+  if (e.reason !== undefined) o['reason'] = e.reason;
+  return `data: ${JSON.stringify(o)}
+
+`;
 }
 
 function toWebRequest(req: IncomingMessage, url: URL): Request {
@@ -123,7 +153,80 @@ export async function startHttpServe(opts: HttpServeOptions): Promise<HttpServeH
   const tokenOf = opts.getToken ?? bearerFromHeader;
   const rateOk = createRateLimiter(opts.rateLimit ?? DEFAULT_RATE, Date.now);
 
-  async function handle(req: IncomingMessage): Promise<Response> {
+  const maxEventClients = opts.maxEventClients ?? DEFAULT_MAX_EVENT_CLIENTS;
+  const maxEventBuffer = opts.maxEventBufferBytes ?? DEFAULT_MAX_EVENT_BUFFER;
+  const heartbeatMs = opts.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
+  let eventClients = 0;
+
+  /** Streams events to one client. Returns a Response only when it refuses; undefined once it owns es. */
+  async function serveEvents(req: IncomingMessage, res: ServerResponse, url: URL): Promise<Response | undefined> {
+    const events = opts.events;
+    if (events === undefined) return plain(404, 'not found');
+    const token = tokenOf(req.headers['authorization']);
+    let ok = false;
+    if (token !== undefined && opts.authorizeEvents !== undefined) {
+      try {
+        ok = (await opts.authorizeEvents(token)) === true;
+      } catch {
+        ok = false;
+      }
+    }
+    if (!ok) return plain(401, 'unauthorized', { 'www-authenticate': 'Bearer' });
+    const sinceRaw = url.searchParams.get('since');
+    let since: number | undefined;
+    if (sinceRaw !== null) {
+      since = Date.parse(sinceRaw);
+      if (Number.isNaN(since)) return plain(400, 'bad request');
+    }
+    if (eventClients >= maxEventClients) return plain(503, 'too many event streams', { 'retry-after': '5' });
+
+    eventClients++;
+    let unsubscribe: (() => void) | undefined;
+    let timer: NodeJS.Timeout | undefined;
+    let closed = false;
+    const cleanup = (): void => {
+      if (closed) return;
+      closed = true;
+      eventClients--;
+      unsubscribe?.();
+      if (timer !== undefined) clearInterval(timer);
+    };
+    const send = (chunk: string): void => {
+      if (closed) return;
+      res.write(chunk);
+      // A client that does not read lets output pile up here; drop it rather than grow without bound.
+      if (res.writableLength > maxEventBuffer) {
+        cleanup();
+        res.destroy();
+      }
+    };
+    res.on('close', cleanup);
+    res.on('error', cleanup);
+    req.on('error', cleanup);
+
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+    send(': connected\n\n');
+    // History and subscription happen in one tick, so no event is missed or sent twice.
+    if (since !== undefined) {
+      for (const e of events.history()) {
+        const t = Date.parse(e.ts);
+        if (!Number.isNaN(t) && t > since) send(eventLine(e));
+      }
+    }
+    if (!closed) {
+      unsubscribe = events.subscribe((e) => send(eventLine(e)));
+      timer = setInterval(() => send(': keep-alive\n\n'), heartbeatMs);
+      timer.unref();
+    }
+    return undefined;
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<Response | undefined> {
     let url: URL;
     try {
       url = new URL(req.url ?? '/', 'http://gateway.invalid');
@@ -142,6 +245,10 @@ export async function startHttpServe(opts: HttpServeOptions): Promise<HttpServeH
     if (badOrigin !== undefined) return badOrigin;
     if (!rateOk(req.socket.remoteAddress ?? 'unknown')) return plain(429, 'too many requests', { 'retry-after': '10' });
 
+    if (url.pathname === '/events') {
+      if (webReq.method !== 'GET') return plain(405, 'method not allowed', { allow: 'GET' });
+      return serveEvents(req, res, url);
+    }
     if (url.pathname !== '/mcp') return plain(404, 'not found');
     // Stateless: no server-initiated stream and no transport session to delete.
     if (webReq.method !== 'POST') return plain(405, 'method not allowed', { allow: 'POST' });
@@ -163,9 +270,9 @@ export async function startHttpServe(opts: HttpServeOptions): Promise<HttpServeH
   }
 
   const server: HttpServer = createServer((req, res) => {
-    handle(req)
+    handle(req, res)
       .catch(() => plain(500, 'internal error'))
-      .then((r) => writeWebResponse(res, r))
+      .then((r) => (r === undefined ? undefined : writeWebResponse(res, r)))
       .catch(() => {
         res.destroy();
       });
@@ -182,6 +289,9 @@ export async function startHttpServe(opts: HttpServeOptions): Promise<HttpServeH
 
   return {
     port,
+    get eventClients() {
+      return eventClients;
+    },
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());
