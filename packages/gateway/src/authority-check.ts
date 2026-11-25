@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { createAuthority, loadRootPublicKey } from '@uninvited/authority';
 import type { Authority } from '@uninvited/authority';
 import type { GatewayConfig } from './config.js';
+import { createEventsAuthorizer } from './events-auth.js';
 import { createFileRevocationStore } from './revocation-store.js';
 import type { RevocationStore } from './revocation-store.js';
 import { createFileUsageStore } from './usage-store.js';
@@ -156,8 +157,8 @@ export function denyAllAuthority(reason: 'authority_unavailable'): AuthorityChec
 
 export async function setupAuthority(
   config: GatewayConfig,
-  o: { env: NodeJS.ProcessEnv; keyDir: string; now?: () => Date },
-): Promise<{ check: AuthorityCheck; session: string } | undefined> {
+  o: { env: NodeJS.ProcessEnv; keyDir: string; now?: () => Date; getToken?: () => string | undefined },
+): Promise<{ check: AuthorityCheck; session: string; authorizeEvents: (token: string) => Promise<boolean> } | undefined> {
   if (config.authority === 'off') return undefined;
 
   const fromEnv = o.env['UNINVITED_SESSION'];
@@ -168,19 +169,22 @@ export async function setupAuthority(
     const authority = await createAuthority({ now });
     const rootPublicKey = await loadRootPublicKey(authority.biscuit, o.keyDir);
     const token = o.env['UNINVITED_TOKEN'];
+    const usageStore = createFileUsageStore(config.usageDir ?? resolve('.uninvited/usage'));
+    const revocationStore = createFileRevocationStore(config.revocationDir ?? resolve('.uninvited'));
     const check = createAuthorityCheck({
-      usageStore: createFileUsageStore(config.usageDir ?? resolve('.uninvited/usage')),
-      revocationStore: createFileRevocationStore(config.revocationDir ?? resolve('.uninvited')),
+      usageStore,
+      revocationStore,
       authority,
       rootPublicKey,
       resources: config.resources,
-      getToken: () => token,
+      getToken: o.getToken ?? (() => token),
       session,
       now,
     });
-    return { check, session };
+    const authorizeEvents = createEventsAuthorizer({ authority, rootPublicKey, session, now, revocationStore });
+    return { check, session, authorizeEvents };
   } catch {
     process.stderr.write('uninvited: authority unavailable (cannot load Biscuit or the root public key); denying all calls\n');
-    return { check: denyAllAuthority('authority_unavailable'), session };
+    return { check: denyAllAuthority('authority_unavailable'), session, authorizeEvents: async () => false };
   }
 }

@@ -58,6 +58,11 @@ const DEFAULT_HEARTBEAT_MS = 15_000;
 const MAX_TRACKED_IPS = 10_000;
 const LOOPBACK = new Set(['127.0.0.1', '::1', '[::1]', 'localhost']);
 
+/** True for the hosts that may bind without ALLOWED_HOSTS. */
+export function isLoopbackHost(host: string): boolean {
+  return LOOPBACK.has(host.toLowerCase());
+}
+
 const requestContext = new AsyncLocalStorage<{ token: string | undefined }>();
 
 /** The invitation of the HTTP request being processed. Pass this as `getToken` to createAuthorityCheck. */
@@ -143,7 +148,7 @@ async function writeWebResponse(res: ServerResponse, r: Response): Promise<void>
 
 export async function startHttpServe(opts: HttpServeOptions): Promise<HttpServeHandle> {
   const host = opts.host ?? '127.0.0.1';
-  const loopback = LOOPBACK.has(host.toLowerCase());
+  const loopback = isLoopbackHost(host);
   const configured = [...(opts.allowedHosts ?? [])].filter((h) => h !== '');
   if (!loopback && configured.length === 0) {
     throw new Error('ALLOWED_HOSTS is required to bind a non-loopback host');
