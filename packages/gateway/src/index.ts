@@ -21,3 +21,7 @@ export type { UsageStore } from './usage-store.js';
 export { createAuthorityCheck, denyAllAuthority, setupAuthority } from './authority-check.js';
 export { createGatewayEvents } from './events.js';
 export type { GatewayEvent, GatewayEventKind, GatewayEvents } from './events.js';
+export { createFileRevocationStore, createMemoryRevocationStore } from './revocation-store.js';
+export type { RevocationStore } from './revocation-store.js';
+export { PolicyError, defaultUpstreamPolicy } from './upstream-policy.js';
+export type { PolicyReason, UpstreamPolicy } from './upstream-policy.js';
