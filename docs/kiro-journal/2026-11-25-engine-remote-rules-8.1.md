@@ -1,0 +1,6 @@
+## 2026-11-25: engine-remote-rules task 8.1 `http-serve.ts`: bridge, host/origin checks, rate limit, `/mcp`
+- Kiro features: spec (requirements, design) and steering (invariants 3, 4, 8) fixed the Host/Origin order, session binding and deny rules; the dashboard-server hosts code was the reference for Host/Origin handling.
+- Typings checked in `@modelcontextprotocol/server` 2.4.0 `index.d.mts`: `WebStandardStreamableHTTPServerTransport` options are `sessionIdGenerator`, `enableJsonResponse`, `maxRequestBodySize` (default 4 MiB, 413), `keepAliveMs`, `eventStore`, `allowedHosts`/`allowedOrigins` (deprecated, unused here). Stateless mode (`sessionIdGenerator: undefined`) throws if a transport handles a second request, so one transport is created per request and closed after it.
+- Session: the transport's `mcp-session-id` is not used. The invitation binds to the gateway-process session in `AuthorityDeps.session`; the bearer token reaches the check through `currentBearerToken()` (AsyncLocalStorage), so no `session` option exists on `HttpServeOptions`.
+- Deviations: `GET`/`DELETE /mcp` return 405 (stateless, no server-initiated stream); JSON responses are enabled. The `/events` route is left to 8.2.
+- PBT catches: none (example tests only; Property 5 is task 8.4).

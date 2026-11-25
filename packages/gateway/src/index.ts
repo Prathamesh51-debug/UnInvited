@@ -27,3 +27,5 @@ export { PolicyError, defaultUpstreamPolicy } from './upstream-policy.js';
 export type { PolicyReason, UpstreamPolicy } from './upstream-policy.js';
 export { createDefaultConnector } from './upstream.js';
 export type { HttpUpstreamDeps } from './upstream.js';
+export { bearerFromHeader, currentBearerToken, startHttpServe } from './http-serve.js';
+export type { HttpServeHandle, HttpServeOptions } from './http-serve.js';
