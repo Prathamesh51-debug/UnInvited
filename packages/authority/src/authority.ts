@@ -87,12 +87,27 @@ export interface Invitation {
   readonly blocks: number;
   /** Identifier of the last block (the presented token, not its root), hex. */
   readonly revocationId: string;
+  /** Identifiers of every block in order (authority block first), hex. Revoking any one revokes this token. */
+  readonly revocationIds: readonly string[];
+}
+
+/** One block of a token: its own revocation id and the call budget it declares, if any. */
+export interface BlockBudget {
+  revocationId: string;
+  /** Smallest max_calls(n) the block declares; undefined when it declares none. */
+  maxCalls?: number;
 }
 
 export interface Authority {
   invite(rootKey: PrivateKey, spec: InviteSpec): Invitation;
   narrow(token: Invitation, spec: NarrowSpec): Invitation;
   authorize(token: Invitation, request: AuthzRequest): AuthorizeResult;
+  /**
+   * Per-block revocation ids and declared call budgets, authority block first. Throws
+   * InvitationError('budget_invalid') when a block mentions max_calls in a form that cannot be read
+   * exactly, so callers can fail closed instead of missing a budget.
+   */
+  blockBudgets(token: Invitation): BlockBudget[];
   serialize(token: Invitation): string;
   parse(text: string, rootPublicKey: PublicKey): Invitation;
   readonly biscuit: BiscuitModule;
@@ -116,6 +131,7 @@ const MAX_ARG_VALUES = 64;
 const MAX_ARG_LENGTH = 1024;
 const MAX_ARG_ENTRIES = 32;
 const MINUTES_PER_DAY = 1440;
+const BUDGET_FACT_RE = /^max_calls\((\d{1,16})\);$/;
 
 interface Pair {
   alias: string;
@@ -272,8 +288,13 @@ export async function createAuthority(
 
   const wrap = (raw: Biscuit): Invitation => {
     const ids = raw.getRevocationIdentifiers();
-    const last: unknown = ids[ids.length - 1];
-    return { raw, blocks: Math.max(0, raw.countBlocks() - 1), revocationId: typeof last === 'string' ? last : '' };
+    const all = ids.map((id: unknown) => (typeof id === 'string' ? id : ''));
+    return {
+      raw,
+      blocks: Math.max(0, raw.countBlocks() - 1),
+      revocationId: all[all.length - 1] ?? '',
+      revocationIds: all,
+    };
   };
 
   function invite(rootKey: PrivateKey, spec: InviteSpec): Invitation {
@@ -415,6 +436,32 @@ export async function createAuthority(
     }
   }
 
+  function blockBudgets(token: Invitation): BlockBudget[] {
+    const count = token.raw.countBlocks();
+    if (count !== token.revocationIds.length) throw new InvitationError('budget_invalid');
+    const out: BlockBudget[] = [];
+    for (let i = 0; i < count; i++) {
+      const id = token.revocationIds[i] as string;
+      if (id === '') throw new InvitationError('budget_invalid');
+      const source = token.raw.getBlockSource(i);
+      const mentions = source.match(/max_calls/g)?.length ?? 0;
+      let maxCalls: number | undefined;
+      let parsed = 0;
+      for (const line of source.split('\n')) {
+        const m = BUDGET_FACT_RE.exec(line.trim());
+        if (!m) continue;
+        const n = Number(m[1]);
+        if (!Number.isSafeInteger(n) || n < 1) throw new InvitationError('budget_invalid');
+        parsed++;
+        maxCalls = maxCalls === undefined ? n : Math.min(maxCalls, n);
+      }
+      // Any mention that is not a plain max_calls(n); fact line is unreadable: refuse the token.
+      if (mentions !== parsed) throw new InvitationError('budget_invalid');
+      out.push(maxCalls === undefined ? { revocationId: id } : { revocationId: id, maxCalls });
+    }
+    return out;
+  }
+
   function serialize(token: Invitation): string {
     return token.raw.toBase64();
   }
@@ -427,5 +474,5 @@ export async function createAuthority(
     }
   }
 
-  return { invite, narrow, authorize, serialize, parse, biscuit };
+  return { invite, narrow, authorize, blockBudgets, serialize, parse, biscuit };
 }

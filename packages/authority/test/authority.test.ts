@@ -220,7 +220,7 @@ describe('narrowing only removes authority', () => {
       { a: 'crypt', t: 'read_file', p: '/' },
       {},
     );
-    const forged: Invitation = { raw: narrowed.raw.appendBlock(blk), blocks: 2, revocationId: '' };
+    const forged: Invitation = { raw: narrowed.raw.appendBlock(blk), blocks: 2, revocationId: '', revocationIds: [] };
     expect(auth.authorize(forged, req({ resource: '/hr/x' })).verdict).toBe('DENY');
     expect(auth.authorize(forged, req({ resource: '/case/42/b/x' })).verdict).toBe('DENY');
     const wrongTool = auth.biscuit && auth.authorize(forged, req({ tool: 'delete_all' }));
@@ -232,7 +232,7 @@ describe('narrowing only removes authority', () => {
     const sessionTok = root({ session: SESSION_A });
     const blk = new b.BlockBuilder();
     blk.addCodeWithParameters('session({s});', { s: SESSION_A }, {});
-    const forged: Invitation = { raw: sessionTok.raw.appendBlock(blk), blocks: 1, revocationId: '' };
+    const forged: Invitation = { raw: sessionTok.raw.appendBlock(blk), blocks: 1, revocationId: '', revocationIds: [] };
     expect(auth.authorize(forged, req({ session: SESSION_B })).verdict).toBe('DENY');
     expect(auth.authorize(forged, req()).verdict).toBe('DENY');
   });
@@ -363,3 +363,41 @@ describe('argument constraints, window, budget, revocation id', () => {
     expect(auth.parse(auth.serialize(n1), keys.pub as never).revocationId).toBe(n1.revocationId);
   });
 });
+
+describe('per-block revocation ids and budgets', () => {
+  it('revocation ids are 128 hex characters, one per block, authority block first', () => {
+    const r = root();
+    const n1 = auth.narrow(r, { maxCalls: 5 });
+    const n2 = auth.narrow(n1, { resourcePrefixes: ['/case/42/a/'] });
+    expect(r.revocationIds).toHaveLength(1);
+    expect(n2.revocationIds).toHaveLength(3);
+    for (const id of n2.revocationIds) expect(id).toMatch(/^[0-9a-f]{128}$/);
+    expect(n2.revocationIds.slice(0, 2)).toEqual(n1.revocationIds);
+    expect(n2.revocationId).toBe(n2.revocationIds[2]);
+  });
+  it('blockBudgets reports each declared budget against its own block id', () => {
+    const r = root();
+    const n1 = auth.narrow(r, { maxCalls: 5 });
+    const n2 = auth.narrow(n1, { resourcePrefixes: ['/case/42/a/'] });
+    const n3 = auth.narrow(n2, { once: true });
+    const budgets = auth.blockBudgets(n3);
+    expect(budgets.map((b) => b.maxCalls)).toEqual([undefined, 5, undefined, 1]);
+    expect(budgets.map((b) => b.revocationId)).toEqual(n3.revocationIds);
+  });
+  it('a block that mentions max_calls in an unreadable form is refused', () => {
+    const blk = new auth.biscuit.BlockBuilder();
+    blk.addCode('check if max_calls(5);');
+    const tok = root();
+    const forged = { ...tok, ...rewrap(tok.raw.appendBlock(blk)) };
+    expect(() => auth.blockBudgets(forged)).toThrow(InvitationError);
+  });
+  it('a token whose ids do not line up with its blocks is refused', () => {
+    const tok = root();
+    expect(() => auth.blockBudgets({ ...tok, revocationIds: [] })).toThrow(InvitationError);
+  });
+});
+
+function rewrap(raw: Invitation['raw']): Invitation {
+  const ids = raw.getRevocationIdentifiers().map(String);
+  return { raw, blocks: raw.countBlocks() - 1, revocationId: ids[ids.length - 1] ?? '', revocationIds: ids };
+}
