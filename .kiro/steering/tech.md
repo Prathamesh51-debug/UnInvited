@@ -65,6 +65,9 @@ Exact versions from `pnpm list -r --depth 0` on 2026-11-17, matching `pnpm-lock.
 | Transport type | `import type { Transport } from '@modelcontextprotocol/server'` or from `@modelcontextprotocol/client` (both export it) |
 | Stdio client transport | `import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'`; params type `StdioServerParameters` (`command`, `args`, `env`, `cwd`, `stderr`) from the same path |
 | zod | `import * as z from 'zod/v4'` |
+| Streamable HTTP server transport | `import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server'` (gateway `http-serve.ts`, demo `echo-http.ts`); the gateway builds one per request with `sessionIdGenerator: undefined` (stateless) |
+| Streamable HTTP client transport | `import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'` (gateway `upstream.ts`) |
+| Host and Origin checks | `import { hostHeaderValidationResponse, originValidationResponse, localhostAllowedHostnames } from '@modelcontextprotocol/server'` (the three `http-serve.ts` imports; `validateHostHeader` is also exported) |
 
 ## Repository layout
 
@@ -79,9 +82,11 @@ packages/core/             @uninvited/core: src/index.ts; test/ (setup/fast-chec
 packages/test-setup/       @uninvited/test-setup: shared fast-check setup (src/fast-check.ts, FC_NUM_RUNS check)
 packages/authority/        @uninvited/authority src/: normalize, biscuit-loader, authority, keystore
 packages/gateway/          @uninvited/gateway src/: hash-files, config, names, lockfile, pins, decision, audit, upstream,
-                           authority-check, proxy, serve, init, cli; bin/uninvited.mjs (fingerprint, serve, approve, diff, status,
-                           invite, narrow, check, init)
-packages/demo-servers/     @uninvited/demo-servers: crypt-files and mailer-export servers (src/), servers/ behavior modules
+                           authority-check, proxy, serve, init, cli, plus upstream-policy, events, events-auth, usage-store,
+                           revocation-store, http-serve; bin/uninvited.mjs (fingerprint, serve [--http], approve, diff, status,
+                           invite, narrow, check, revoke, init)
+packages/demo-servers/     @uninvited/demo-servers: crypt-files and mailer-export servers (src/), echo-http.ts (in-process HTTP
+                           MCP server on 127.0.0.1 for tests), servers/ behavior modules
                            (crypt-files, crypt-files-changeling), stdio entries (src/*-stdio.ts), test/
 packages/scenarios/        @uninvited/scenarios: three scripted agents, five scenarios, runner, formatter, CLI (src/cli.ts,
                            bin/scenario.mjs); src/trace.ts holds the wire types (export ./trace)
@@ -122,6 +127,8 @@ node scripts/scan-secrets.mjs [--repo <dir>]   # scans all git history; prints r
 node scripts/smoke.mjs https://uninvited.onrender.com   # four checks, PASS/FAIL lines; exit 0 all pass, 1 a failure, 2 bad URL
 node packages/gateway/bin/uninvited.mjs serve|approve|diff|status --config uninvited.config.json
 node packages/gateway/bin/uninvited.mjs invite|narrow|check ...   # mint, narrow, and test invitations (see README)
+node packages/gateway/bin/uninvited.mjs serve --http [--port N] [--host H]   # POST /mcp (stateless) and GET /events; PORT and HOST are fallbacks; ALLOWED_HOSTS needed off loopback
+node packages/gateway/bin/uninvited.mjs revoke <token|128-hex-id> [--config <path>]   # appends to <revocationDir>/revoked.txt
 node packages/gateway/bin/uninvited.mjs init [--config <path>] [--force]   # starter config + mcp.json entry on stdout; never overwrites without --force
 $env:UNINVITED_TOKEN = '<invitation>'; $env:UNINVITED_SESSION = '<id>'   # read by `serve`; session defaults to random
 ```

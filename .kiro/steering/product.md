@@ -33,6 +33,17 @@ Capability tokens that can only be narrowed as they pass between agents, bound t
 | "Not who you invited" | tool fingerprint mismatch |
 | rooms in a house | resource paths: `/case/42/*` is the study, `/hr/*` is the locked cellar |
 
+Terms added by the engine-remote-rules spec:
+
+| Term | Meaning |
+|---|---|
+| Upstream_Policy | Interface that decides whether a remote (`http`) upstream URL may be connected and bounds its timeouts and response size. |
+| Gateway_Event | Typed record of an allowed or denied call, quarantine, tool-list change, upstream outcome, or invitation use. It carries no arguments or token text. |
+| Usage_Store | Durable per-block call counter that enforces `--max-calls` and `--once` budgets. |
+| Revocation_Store | Durable list of revoked block ids; revoking one denies that token and its descendants. |
+| Argument_Constraint | Narrowing rule limiting a top-level string argument to exact values (`--arg`) or a suffix (`--arg-suffix`); ASCII case only. |
+| Window | Narrowing rule limiting use to a UTC time-of-day range (`--window HH:MM-HH:MM`). |
+
 The UI shows both labels, for example "Invitation (Biscuit token)".
 
 ## Gateway survey
@@ -61,7 +72,7 @@ ToolHive is the only product in the table with a documented per-call policy on t
 - Does not protect Kiro's shell tool; the PreToolUse hook guards write only.
 - Does not inspect prompts or model output for prompt injection.
 - Proxies tool traffic only; no MCP resources, prompts, sampling, or elicitation.
-- Local only: no remote, multi-user, or cloud deployment; not an identity provider.
+- No multi-user or hosted-console deployment; not an identity provider. The gateway can serve HTTP and connect to remote upstreams, with the limits in the README (no TLS, no private-address blocklist).
 
 ## Hackathon context
 

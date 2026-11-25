@@ -30,3 +30,11 @@ apply as soon as the code they cover exists.
    - Why: avoids false assurance: `shell` can make any write the hook would block (`echo x > file`).
 10. Request data goes into Biscuit Datalog only as template parameters, never by string concatenation.
     - Why: stops Datalog injection: a spliced value containing `"`, `)`, or `;` can add its own facts or policies.
+11. Remote upstream URLs pass an `UpstreamPolicy` before any connection: `https`, or `http` only for loopback hosts, and no userinfo. Timeouts and a response size cap apply.
+    - Why: stops a config entry from sending the gateway to a plaintext or credentialed URL. It is not a private-address blocklist, so internal `https` hosts are still reachable; do not claim SSRF protection.
+12. Header values from `env:NAME` are resolved at connect time and never reach a log line, audit event, or gateway event.
+    - Why: these are usually upstream credentials; the repo and CI logs are public.
+13. Gateway events carry only kind, time, server alias, tool name, and a reason code: never token text, argument values, or header values. `/events` needs an invitation for the reserved tool `uninvited__events` on `/events/`.
+    - Why: the stream can be shown to a console; the arguments and tokens it would leak are the secrets this project protects.
+14. Budgets are charged to every block of the token chain that declares one, and revoking any block id denies the token and its descendants. A usage or revocation store error denies the call.
+    - Why: stops a narrowed child from outspending its parent and stops an unreadable store from becoming allow-by-default.
