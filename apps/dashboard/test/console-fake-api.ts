@@ -13,6 +13,8 @@ export interface FakeConsoleApi extends ConsoleApi {
   failNext: ConsoleApiError | null;
   invitations: InvitationView[];
   usageRows: UsageRow[];
+  /** `alias/tool` to the resource argument, as the backend would hold it. */
+  mappings: Record<string, string>;
 }
 
 /** The token text the fake hands out on create and narrow. Tests look for it in the DOM. */
@@ -27,7 +29,7 @@ export function makeFakeConsoleApi(): FakeConsoleApi {
     ],
     tools: {
       crypt: [
-        { alias: 'crypt', name: 'read_file', fingerprint: 'fp-ok', pinned: 'fp-ok', state: 'approved' },
+        { alias: 'crypt', name: 'read_file', fingerprint: 'fp-ok', pinned: 'fp-ok', state: 'approved', stringArgs: ['encoding', 'path'] },
         {
           alias: 'crypt',
           name: 'search',
@@ -58,6 +60,22 @@ export function makeFakeConsoleApi(): FakeConsoleApi {
     ],
     usageRows: [{ invitationId: 'inv1', revocationId: 'r1', used: 2, maxCalls: 5 }],
     failNext: null,
+    mappings: {},
+    async listResourceMappings(alias) {
+      return Object.entries(api.mappings)
+        .filter(([k]) => k.startsWith(`${alias}/`))
+        .map(([k, arg]) => ({ alias, tool: k.slice(alias.length + 1), arg }));
+    },
+    async setResourceMapping(alias, tool, arg) {
+      api.calls.push(`map ${alias} ${tool} ${arg}`);
+      if (api.failNext) throw api.failNext;
+      api.mappings[`${alias}/${tool}`] = arg;
+      return { alias, tool, arg };
+    },
+    async removeResourceMapping(alias, tool) {
+      api.calls.push(`unmap ${alias} ${tool}`);
+      delete api.mappings[`${alias}/${tool}`];
+    },
     async info() {
       return { id: 'w', kind: 'local', label: 'uninvited.config.json', authority: 'ed25519/00' };
     },
@@ -108,7 +126,7 @@ export function makeFakeConsoleApi(): FakeConsoleApi {
       if (api.failNext) throw api.failNext;
       const list = api.tools[alias] ?? [];
       const found = list.find((t) => t.name === tool) as ToolView;
-      const updated: ToolView = { alias, name: tool, fingerprint: found.fingerprint, pinned: found.fingerprint, state: 'approved' };
+      const updated: ToolView = { alias, name: tool, fingerprint: found.fingerprint, pinned: found.fingerprint, state: 'approved', ...(found.stringArgs === undefined ? {} : { stringArgs: found.stringArgs }) };
       api.tools[alias] = list.map((t) => (t.name === tool ? updated : t));
       return updated;
     },

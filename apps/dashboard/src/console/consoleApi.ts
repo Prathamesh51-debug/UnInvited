@@ -5,6 +5,7 @@ import type {
   CreatedInvitation,
   InvitationView,
   NarrowInvitation,
+  ResourceMapping,
   ServerView,
   StdioInput,
   StdioProposal,
@@ -38,6 +39,9 @@ export interface ConsoleApi {
   proposeStdioServer(input: StdioInput): Promise<StdioProposal>;
   confirmStdioServer(proposalId: string, commandLine: string): Promise<ServerView>;
   listTools(alias: string): Promise<ToolView[]>;
+  listResourceMappings(alias: string): Promise<ResourceMapping[]>;
+  setResourceMapping(alias: string, tool: string, arg: string): Promise<ResourceMapping>;
+  removeResourceMapping(alias: string, tool: string): Promise<void>;
   approveIdentity(alias: string, expectedId: string): Promise<void>;
   approveTool(alias: string, tool: string, expectedFingerprint: string): Promise<ToolView>;
   listInvitations(): Promise<InvitationView[]>;
@@ -169,6 +173,10 @@ export function createConsoleApi(options: HttpApiOptions): ConsoleApi {
     confirmStdioServer: (proposalId, commandLine) =>
       call('POST', '/api/servers/stdio/confirm', { proposalId, commandLine }),
     listTools: (alias) => call('GET', `/api/servers/${enc(alias)}/tools`),
+    listResourceMappings: (alias) => call('GET', `/api/servers/${enc(alias)}/resources`),
+    setResourceMapping: (alias, tool, arg) =>
+      call('PUT', `/api/servers/${enc(alias)}/resources/${enc(tool)}`, { arg }),
+    removeResourceMapping: (alias, tool) => call('DELETE', `/api/servers/${enc(alias)}/resources/${enc(tool)}`),
     approveIdentity: (alias, expectedId) =>
       call('POST', `/api/servers/${enc(alias)}/identity/approve`, { expectedId }),
     approveTool: (alias, tool, expectedFingerprint) =>

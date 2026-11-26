@@ -112,6 +112,40 @@ describe('Tools view', () => {
     expect((await screen.findByRole('status')).textContent).toContain('Identity approved');
   });
 
+  it('notes that unmapped tools are denied and offers only string arguments', async () => {
+    await openTools();
+    expect(screen.getByText(/Unmapped tools are denied/)).toBeTruthy();
+    const select = screen.getByLabelText('Resource argument for read_file') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.value)).toEqual(['', 'encoding', 'path']);
+    expect(select.value).toBe('');
+  });
+
+  it('sets and clears a resource mapping', async () => {
+    const { api } = await openTools();
+    const select = screen.getByLabelText('Resource argument for read_file') as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'path' } });
+    await waitFor(() => expect(api.mappings).toEqual({ 'crypt/read_file': 'path' }));
+    expect((await screen.findByRole('status')).textContent).toContain('now reads its path from path');
+    expect((screen.getByLabelText('Resource argument for read_file') as HTMLSelectElement).value).toBe('path');
+    fireEvent.change(screen.getByLabelText('Resource argument for read_file'), { target: { value: '' } });
+    await waitFor(() => expect(api.mappings).toEqual({}));
+    expect((await screen.findByRole('status')).textContent).toContain('denied');
+  });
+
+  it('shows a fixed message when the mapping is refused', async () => {
+    const { api } = await openTools();
+    api.failNext = new ConsoleApiError(400, 'invalid_input');
+    fireEvent.change(screen.getByLabelText('Resource argument for read_file'), { target: { value: 'path' } });
+    expect((await screen.findByRole('alert')).textContent).toContain('Check the values');
+    expect(api.mappings).toEqual({});
+  });
+
+  it.each([375, 1280])('has zero axe violations in the tools list at %i px', async (width) => {
+    setWidth(width);
+    const { container } = await openTools();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
   it('reloads and explains when the tool changed after it was viewed', async () => {
     const api = makeFakeConsoleApi();
     await openTools(api);

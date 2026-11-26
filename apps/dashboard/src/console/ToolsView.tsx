@@ -16,6 +16,8 @@ export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias
   const [tools, setTools] = useState<ToolView[] | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  /** Tool name to the argument that holds its resource path. */
+  const [mapped, setMapped] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let live = true;
@@ -36,6 +38,8 @@ export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias
     async (target: string) => {
       if (target === '') return;
       try {
+        const list = await api.listResourceMappings(target);
+        setMapped(Object.fromEntries(list.map((m) => [m.tool, m.arg])));
         setTools(await api.listTools(target));
       } catch (err) {
         setTools([]);
@@ -76,6 +80,24 @@ export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias
         await reloadServers();
         await load(s.alias);
       }
+    }
+  };
+
+  const chooseArg = async (tool: ToolView, arg: string) => {
+    setError('');
+    setNotice('');
+    try {
+      if (arg === '') {
+        await api.removeResourceMapping(tool.alias, tool.name);
+        setMapped((cur) => Object.fromEntries(Object.entries(cur).filter(([k]) => k !== tool.name)));
+        setNotice(`Mapping of ${tool.name} removed. Calls to it are denied.`);
+      } else {
+        const m = await api.setResourceMapping(tool.alias, tool.name, arg);
+        setMapped((cur) => ({ ...cur, [m.tool]: m.arg }));
+        setNotice(`${tool.name} now reads its path from ${m.arg}. Restart the gateway to apply it.`);
+      }
+    } catch (err) {
+      setError(describeError(err));
     }
   };
 
@@ -135,6 +157,7 @@ export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias
           {error}
         </p>
       )}
+      <p className="cap">Unmapped tools are denied: a tool needs a resource argument before any invitation can allow a call to it.</p>
       {tools === null ? (
         alias !== '' && <p className="cap">Loading tools…</p>
       ) : tools.length === 0 ? (
@@ -159,6 +182,19 @@ export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias
                   )}
                   {t.diff !== undefined && t.diff.length > 0 && <DiffTable rows={t.diff} />}
                 </>
+              )}
+              {(t.stringArgs !== undefined || mapped[t.name] !== undefined) && (
+                <label className="pick">
+                  Resource argument for {t.name}
+                  <select value={mapped[t.name] ?? ''} onChange={(e) => void chooseArg(t, e.target.value)}>
+                    <option value="">None (calls are denied)</option>
+                    {[...new Set([...(t.stringArgs ?? []), ...(mapped[t.name] === undefined ? [] : [mapped[t.name] as string])])].map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               )}
               {t.state !== 'approved' && (
                 <div className="form-actions">
