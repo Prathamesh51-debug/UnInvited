@@ -2,10 +2,16 @@ import { useMemo, useState } from 'react';
 import { createConsoleApi, SESSION_KEY, type ConsoleApi } from './consoleApi';
 import { ServersView } from './ServersView';
 import { ToolsView } from './ToolsView';
+import { InvitationsView } from './InvitationsView';
+import { ConnectView } from './ConnectView';
+import { UsageView } from './UsageView';
 
 const VIEWS = [
   { id: 'servers', label: 'Servers' },
   { id: 'tools', label: 'Tools' },
+  { id: 'invitations', label: 'Invitations' },
+  { id: 'connect', label: 'Connect' },
+  { id: 'usage', label: 'Usage' },
 ] as const;
 
 type ViewId = (typeof VIEWS)[number]['id'];
@@ -46,6 +52,9 @@ export function ConsoleApp({ api }: { api: ConsoleApi }) {
           />
         )}
         {view === 'tools' && <ToolsView api={api} initialAlias={alias} />}
+        {view === 'invitations' && <InvitationsView api={api} />}
+        {view === 'connect' && <ConnectView api={api} />}
+        {view === 'usage' && <UsageView api={api} />}
       </main>
     </div>
   );

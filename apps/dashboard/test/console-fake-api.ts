@@ -1,4 +1,4 @@
-import type { ServerView, StdioProposal, ToolView } from '@uninvited/gateway/console-types';
+import type { InvitationView, ServerView, StdioProposal, ToolView, UsageRow } from '@uninvited/gateway/console-types';
 import { ConsoleApiError, type ConsoleApi } from '../src/console/consoleApi';
 
 export interface FakeConsoleApi extends ConsoleApi {
@@ -9,7 +9,12 @@ export interface FakeConsoleApi extends ConsoleApi {
   approvals: string[];
   /** Fingerprint the "server" currently holds; approveTool refuses anything else. */
   failNext: ConsoleApiError | null;
+  invitations: InvitationView[];
+  usageRows: UsageRow[];
 }
+
+/** The token text the fake hands out on create and narrow. Tests look for it in the DOM. */
+export const FAKE_TOKEN = 'TOKEN-ABC-123';
 
 const COMMAND_LINE = 'node server.js --flag';
 
@@ -34,6 +39,21 @@ export function makeFakeConsoleApi(): FakeConsoleApi {
     },
     calls: [],
     approvals: [],
+    invitations: [
+      {
+        id: 'inv1',
+        label: 'study access',
+        createdAt: '2026-01-01T00:00:00Z',
+        expiresAt: '2026-01-01T01:00:00Z',
+        tools: ['crypt/read_file'],
+        prefixes: ['/case/42'],
+        rules: { args: [], maxCalls: 5 },
+        revocationIds: ['r1'],
+        status: 'active',
+        tokenKept: false,
+      },
+    ],
+    usageRows: [{ invitationId: 'inv1', revocationId: 'r1', used: 2, maxCalls: 5 }],
     failNext: null,
     async info() {
       return { id: 'w', kind: 'local', label: 'uninvited.config.json', authority: 'ed25519/00' };
@@ -87,6 +107,61 @@ export function makeFakeConsoleApi(): FakeConsoleApi {
       const updated: ToolView = { alias, name: tool, fingerprint: found.fingerprint, pinned: found.fingerprint, state: 'approved' };
       api.tools[alias] = list.map((t) => (t.name === tool ? updated : t));
       return updated;
+    },
+    async listInvitations() {
+      return api.invitations.map((i) => ({ ...i }));
+    },
+    async createInvitation(input) {
+      api.calls.push(`create ${JSON.stringify(input)}`);
+      if (api.failNext) throw api.failNext;
+      const view: InvitationView = {
+        id: `inv${api.invitations.length + 1}`,
+        label: input.label,
+        createdAt: '2026-01-01T00:00:00Z',
+        expiresAt: '2026-01-01T01:00:00Z',
+        tools: input.tools,
+        prefixes: input.prefixes,
+        rules: { args: [] },
+        revocationIds: [],
+        status: 'active',
+        tokenKept: input.keepToken === true,
+      };
+      api.invitations.push(view);
+      return { view, token: FAKE_TOKEN };
+    },
+    async narrowInvitation(input) {
+      api.calls.push(`narrow ${JSON.stringify(input)}`);
+      if (api.failNext) throw api.failNext;
+      const view: InvitationView = {
+        id: `inv${api.invitations.length + 1}`,
+        label: input.label,
+        createdAt: '2026-01-01T00:00:00Z',
+        expiresAt: '2026-01-01T01:00:00Z',
+        tools: input.tools ?? [],
+        prefixes: input.prefixes ?? [],
+        rules: { args: [] },
+        parentId: input.parentId,
+        revocationIds: [],
+        status: 'active',
+        tokenKept: input.keepToken === true,
+      };
+      api.invitations.push(view);
+      return { view, token: FAKE_TOKEN };
+    },
+    async revokeInvitation(id) {
+      api.calls.push(`revoke ${id}`);
+      const found = api.invitations.find((i) => i.id === id) as InvitationView;
+      found.status = 'revoked';
+      return { ...found };
+    },
+    async connectEntries() {
+      return {
+        stdio: { name: 'uninvited', json: JSON.stringify({ command: 'node', args: ['uninvited.mjs', 'serve'], env: { UNINVITED_TOKEN: '<invitation>' } }, null, 2) },
+        http: { name: 'uninvited-http', json: JSON.stringify({ url: 'http://127.0.0.1:8787/mcp', headers: { Authorization: 'Bearer <invitation>' } }, null, 2) },
+      };
+    },
+    async usage() {
+      return api.usageRows.map((r) => ({ ...r }));
     },
   };
   return api;
