@@ -1,0 +1,4 @@
+## 2026-11-27: hosted-mode task 2.5 Property test: encryption round-trip and tamper rejection
+- Kiro features: spec design/requirements (Property 3, Requirements 4.1-4.3) defined the properties; property-based testing (fast-check) explored tamper, truncation, swap, version, re-encoding and context cases.
+- PBT catches: "Property 3: non-canonical base64url ... is rejected" failed. Counterexample: envelope `v1.Mzyowz05bnpjsiF8.GQ.lXtT0ggLGiv_LaujKr001A` with the ciphertext's last character changed so it decodes to the same bytes is still accepted by `open()` (spare bits are ignored by `Buffer.from(..., 'base64url')`). Envelope is malleable, not forgeable. Not fixed here.
+- Notes: 14 of 15 properties pass; the failing property is kept as written. Fix would be a canonical re-encode check in `open()` (crypto.ts), left for the user.
