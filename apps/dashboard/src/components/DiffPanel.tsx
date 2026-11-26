@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import type { AuditView, TraceStep } from '@uninvited/scenarios/trace';
+import { DiffTable } from './DiffTable';
 
 interface DiffEntry {
   key: string;
@@ -44,26 +45,7 @@ export function DiffPanel({ steps }: { steps: TraceStep[] }) {
             <p className="diff-tool">
               Tool: <code>{entry.tool}</code>
             </p>
-            <table className="diff-table">
-              <thead>
-                <tr>
-                  <th>Field</th>
-                  <th>Invited version</th>
-                  <th>Current version</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entry.diff.map((d, i) => (
-                  <tr key={`${d.field}-${i}`}>
-                    <td>
-                      <code>{d.field}</code>
-                    </td>
-                    <td className="old">{d.before}</td>
-                    <td className="new">{d.after}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DiffTable rows={entry.diff} />
           </Fragment>
         ))
       )}

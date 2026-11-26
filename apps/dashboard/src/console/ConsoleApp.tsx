@@ -1,0 +1,87 @@
+import { useMemo, useState } from 'react';
+import { createConsoleApi, SESSION_KEY, type ConsoleApi } from './consoleApi';
+import { ServersView } from './ServersView';
+import { ToolsView } from './ToolsView';
+
+const VIEWS = [
+  { id: 'servers', label: 'Servers' },
+  { id: 'tools', label: 'Tools' },
+] as const;
+
+type ViewId = (typeof VIEWS)[number]['id'];
+
+/** The console shell: masthead, view switcher, and the active view. */
+export function ConsoleApp({ api }: { api: ConsoleApi }) {
+  const [view, setView] = useState<ViewId>('servers');
+  const [alias, setAlias] = useState<string | undefined>(undefined);
+  return (
+    <div className="app page console">
+      <header className="top">
+        <div className="title">
+          <h1>UnInvited</h1>
+          <p className="sub tagline">Console · Review the servers and tools you invited.</p>
+        </div>
+      </header>
+      <nav aria-label="Console views" className="views">
+        {VIEWS.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            className={v.id === view ? 'view-tab on' : 'view-tab'}
+            aria-current={v.id === view ? 'page' : undefined}
+            onClick={() => setView(v.id)}
+          >
+            {v.label}
+          </button>
+        ))}
+      </nav>
+      <main className="console-main">
+        {view === 'servers' && (
+          <ServersView
+            api={api}
+            onOpenTools={(a) => {
+              setAlias(a);
+              setView('tools');
+            }}
+          />
+        )}
+        {view === 'tools' && <ToolsView api={api} initialAlias={alias} />}
+      </main>
+    </div>
+  );
+}
+
+/** Holds the session. A 401 from the API drops it and shows the sign-in note. */
+export function ConsoleRoot({
+  initialSession,
+  makeApi,
+}: {
+  initialSession: string | null;
+  makeApi?: (session: string, onUnauthorized: () => void) => ConsoleApi;
+}) {
+  const [session, setSession] = useState<string | null>(initialSession);
+  const api = useMemo(() => {
+    if (session === null) return null;
+    const drop = () => {
+      window.sessionStorage.removeItem(SESSION_KEY);
+      setSession(null);
+    };
+    return makeApi ? makeApi(session, drop) : createConsoleApi({ session, onUnauthorized: drop });
+  }, [session, makeApi]);
+
+  if (api === null) {
+    return (
+      <div className="app page console">
+        <main className="console-main">
+          <section className="card servers">
+            <h1 className="plain">UnInvited console</h1>
+            <p role="status">
+              No session. Start <code>uninvited ui</code> and open the one-time URL it prints.
+            </p>
+          </section>
+        </main>
+      </div>
+    );
+  }
+  return <ConsoleApp api={api} />;
+}

@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { ServerView, ToolState, ToolView } from '@uninvited/gateway/console-types';
+import { DiffTable } from '../components/DiffTable';
+import { describeError, ConsoleApiError, type ConsoleApi } from './consoleApi';
+
+const STATE_TEXT: Record<ToolState, string> = {
+  approved: 'Approved',
+  new: 'New, not approved yet',
+  changed: 'Not who you invited (changed)',
+  quarantined: 'Quarantined',
+};
+
+export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias?: string | undefined }) {
+  const [servers, setServers] = useState<ServerView[] | null>(null);
+  const [alias, setAlias] = useState(initialAlias ?? '');
+  const [tools, setTools] = useState<ToolView[] | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    api.listServers().then(
+      (list) => {
+        if (!live) return;
+        setServers(list);
+        setAlias((cur) => (cur !== '' ? cur : (list[0]?.alias ?? '')));
+      },
+      (err) => live && setError(describeError(err)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+
+  const load = useCallback(
+    async (target: string) => {
+      if (target === '') return;
+      try {
+        setTools(await api.listTools(target));
+      } catch (err) {
+        setTools([]);
+        setError(describeError(err));
+      }
+    },
+    [api],
+  );
+
+  useEffect(() => {
+    setTools(null);
+    void load(alias);
+  }, [alias, load]);
+
+  const approve = async (tool: ToolView) => {
+    setError('');
+    try {
+      // Send the fingerprint the user is looking at, so a change since then is refused.
+      const updated = await api.approveTool(tool.alias, tool.name, tool.fingerprint);
+      setTools((cur) => (cur ?? []).map((t) => (t.name === tool.name ? updated : t)));
+    } catch (err) {
+      setError(describeError(err));
+      if (err instanceof ConsoleApiError && err.code === 'changed_since_viewed') await load(alias);
+    }
+  };
+
+  return (
+    <section className="card tools" aria-labelledby="tools-h">
+      <h2 id="tools-h">Tools</h2>
+      {servers !== null && servers.length === 0 ? (
+        <p className="cap">No servers yet. Add one in Servers.</p>
+      ) : (
+        <label className="pick">
+          Server
+          <select value={alias} onChange={(e) => setAlias(e.target.value)}>
+            {(servers ?? []).map((s) => (
+              <option key={s.alias} value={s.alias}>
+                {s.alias}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {error !== '' && (
+        <p className="notice" role="alert">
+          {error}
+        </p>
+      )}
+      {tools === null ? (
+        alias !== '' && <p className="cap">Loading tools…</p>
+      ) : tools.length === 0 ? (
+        <p className="cap">No tools to show.</p>
+      ) : (
+        <ul className="item-list">
+          {tools.map((t) => (
+            <li key={t.name} className="item">
+              <h3>
+                <code>{t.name}</code>
+              </h3>
+              <p className={t.state === 'approved' ? 'status ok' : 'status bad'}>State: {STATE_TEXT[t.state]}</p>
+              <p>
+                Fingerprint: <code>{t.fingerprint}</code>
+              </p>
+              {(t.state === 'changed' || t.state === 'quarantined') && (
+                <>
+                  {t.pinned !== undefined && (
+                    <p>
+                      Invited fingerprint: <code>{t.pinned}</code>
+                    </p>
+                  )}
+                  {t.diff !== undefined && t.diff.length > 0 && <DiffTable rows={t.diff} />}
+                </>
+              )}
+              {t.state !== 'approved' && (
+                <div className="form-actions">
+                  <button type="button" className="plain-btn primary" onClick={() => void approve(t)}>
+                    Approve {t.name}
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

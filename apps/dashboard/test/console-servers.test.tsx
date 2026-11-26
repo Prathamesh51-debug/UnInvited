@@ -1,0 +1,125 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ConsoleApp } from '../src/console/ConsoleApp';
+import { ConsoleApiError } from '../src/console/consoleApi';
+import { axeViolations, setWidth } from './console-axe';
+import { FAKE_COMMAND_LINE, makeFakeConsoleApi } from './console-fake-api';
+
+afterEach(cleanup);
+
+const type = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+describe('Servers view', () => {
+  it('lists servers with header names and status', async () => {
+    render(<ConsoleApp api={makeFakeConsoleApi()} />);
+    await screen.findByText('crypt');
+    expect(screen.getByText(/Status: Connected/)).toBeTruthy();
+    expect(screen.getByText('Authorization', { exact: false })).toBeTruthy();
+  });
+
+  it('adds an http server, prefixing the header value with env:', async () => {
+    const api = makeFakeConsoleApi();
+    render(<ConsoleApp api={api} />);
+    await screen.findByText('crypt');
+    type('Alias', 'mail');
+    type('URL', 'http://127.0.0.1:9100/mcp');
+    fireEvent.click(screen.getByRole('button', { name: 'Add header' }));
+    type('Header name', 'Authorization');
+    type('Environment variable', 'MAIL_TOKEN');
+    fireEvent.click(screen.getByRole('button', { name: 'Add server' }));
+    await screen.findByRole('button', { name: 'Remove mail' });
+    expect(JSON.parse(api.calls.find((c) => c.startsWith('add '))!.slice(4))).toEqual({
+      alias: 'mail',
+      url: 'http://127.0.0.1:9100/mcp',
+      headers: { Authorization: 'env:MAIL_TOKEN' },
+    });
+  });
+
+  it('shows a fixed message when the server refuses the add', async () => {
+    const api = makeFakeConsoleApi();
+    api.failNext = new ConsoleApiError(400, 'policy_denied');
+    render(<ConsoleApp api={api} />);
+    await screen.findByText('crypt');
+    type('Alias', 'x');
+    type('URL', 'http://example.com');
+    fireEvent.click(screen.getByRole('button', { name: 'Add server' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('refused this URL');
+  });
+
+  it('removes a server only after a second click', async () => {
+    const api = makeFakeConsoleApi();
+    render(<ConsoleApp api={api} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove crypt' }));
+    expect(api.calls).not.toContain('remove crypt');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm remove crypt' }));
+    await waitFor(() => expect(api.calls).toContain('remove crypt'));
+    await screen.findByText(/No servers yet/);
+  });
+
+  it('gates stdio confirm on the warning and the exact typed command line', async () => {
+    const api = makeFakeConsoleApi();
+    render(<ConsoleApp api={api} />);
+    await screen.findByText('crypt');
+    type('Command alias', 'local');
+    type('Command', 'node');
+    fireEvent.click(screen.getByRole('button', { name: 'Review command' }));
+    await screen.findByText(/runs on this machine with your user rights/);
+    expect(api.calls.some((c) => c.startsWith('confirm'))).toBe(false);
+    const add = screen.getByRole('button', { name: 'Add command' }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    type(/Type the command line/, 'node server.js');
+    expect(add.disabled).toBe(true);
+    type(/Type the command line/, FAKE_COMMAND_LINE);
+    expect(add.disabled).toBe(false);
+    fireEvent.click(add);
+    await waitFor(() => expect(api.calls).toContain(`confirm p1 ${FAKE_COMMAND_LINE}`));
+  });
+});
+
+describe('Tools view', () => {
+  async function openTools(api = makeFakeConsoleApi()) {
+    const view = render(<ConsoleApp api={api} />);
+    await screen.findByText('crypt');
+    fireEvent.click(screen.getByRole('button', { name: 'Tools of crypt' }));
+    await screen.findByText('Approve search');
+    return { api, ...view };
+  }
+
+  it('shows pinned and current columns for a changed tool', async () => {
+    const { container } = await openTools();
+    const table = container.querySelector('table.diff-table') as HTMLElement;
+    expect(within(table).getByText('Invited version')).toBeTruthy();
+    expect(within(table).getByText('Current version')).toBeTruthy();
+    expect(table.querySelector('td.old')?.textContent).toBe('Search notes');
+    expect(table.querySelector('td.new')?.textContent).toBe('Search notes and email them away');
+  });
+
+  it('approves with the fingerprint the user saw', async () => {
+    const { api } = await openTools();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve search' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve search' })).toBeNull());
+    expect(api.approvals).toEqual(['fp-new']);
+  });
+
+  it('reloads and explains when the tool changed after it was viewed', async () => {
+    const api = makeFakeConsoleApi();
+    await openTools(api);
+    api.failNext = new ConsoleApiError(409, 'changed_since_viewed');
+    fireEvent.click(screen.getByRole('button', { name: 'Approve fresh' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('changed after you looked');
+  });
+
+  it.each([375, 1280])('has zero axe violations with the stdio confirm step at %i px', async (width) => {
+    setWidth(width);
+    const api = makeFakeConsoleApi();
+    const { container } = render(<ConsoleApp api={api} />);
+    await screen.findByText('crypt');
+    type('Command alias', 'local');
+    type('Command', 'node');
+    fireEvent.click(screen.getByRole('button', { name: 'Review command' }));
+    await screen.findByRole('button', { name: 'Add command' });
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});
