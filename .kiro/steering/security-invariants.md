@@ -38,3 +38,9 @@ apply as soon as the code they cover exists.
     - Why: the stream can be shown to a console; the arguments and tokens it would leak are the secrets this project protects.
 14. Budgets are charged to every block of the token chain that declares one, and revoking any block id denies the token and its descendants. A usage or revocation store error denies the call.
     - Why: stops a narrowed child from outspending its parent and stops an unreadable store from becoming allow-by-default.
+15. `uninvited ui` binds `127.0.0.1` only and has no host option; it reads neither `HOST` nor `ALLOWED_HOSTS`. `Host` (with the bound port) and `Origin` are checked before the body, authentication, or static files.
+    - Why: stops DNS rebinding and cross-site calls from a web page to the console.
+16. Every console route except `POST /api/session` needs a session bearer. The console secret is random, printed once in a URL fragment, single use, and locked out after 10 failed exchanges; sessions are in memory, capped, and expire. No cookies.
+    - Why: stops other local processes and web pages from driving the console; a fragment never reaches a log or Referer header.
+17. The console never returns, logs, or writes the root private key outside the key directory, and invitation text appears only in the creation response. The console secret, sessions, tokens, header values, and arguments never reach a log line; the access log holds method, route template, and status only. The registry holds no token text.
+    - Why: stops key theft and token leaks through a screen share, pasted log, or saved file.

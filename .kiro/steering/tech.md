@@ -91,7 +91,12 @@ packages/demo-servers/     @uninvited/demo-servers: crypt-files and mailer-expor
 packages/scenarios/        @uninvited/scenarios: three scripted agents, five scenarios, runner, formatter, CLI (src/cli.ts,
                            bin/scenario.mjs); src/trace.ts holds the wire types (export ./trace)
 apps/dashboard-server/     @uninvited/dashboard-server: sandboxed node:http server with SSE, limits, static files (src/main.ts)
-apps/dashboard/            @uninvited/dashboard: Vite + React page (src/, test/); builds to dist/
+apps/dashboard/            @uninvited/dashboard: Vite + React page (src/, test/); builds to dist/. Second entry console.html
+                           (src/console/, vite.console.config.ts, `build:console`) builds to packages/gateway/console-ui/
+packages/gateway/src/console/  `uninvited ui`: backend.ts (ConsoleBackend), types.ts (export ./console-types), server, guard,
+                           session, static, routes, http, cli-ui; local/ (LocalBackend: servers, tools, invitations, audit,
+                           live, connect, usage); invitation-spec.ts (shared with the invite/narrow CLI)
+packages/gateway/console-ui/  built console assets; git-ignored; in `files`; built by `prepack`
 Dockerfile, .dockerignore  dashboard image (two node:24-slim stages, non-root, HEALTHCHECK on /healthz)
 docs/deploy.md             build/run commands, env variables, Fly.io and Render notes
 scripts/hooks/             Node built-ins only: run-core-tests.mjs (test-core-on-save hook), check-mcp-routing.mjs
@@ -129,6 +134,8 @@ node packages/gateway/bin/uninvited.mjs serve|approve|diff|status --config uninv
 node packages/gateway/bin/uninvited.mjs invite|narrow|check ...   # mint, narrow, and test invitations (see README)
 node packages/gateway/bin/uninvited.mjs serve --http [--port N] [--host H]   # POST /mcp (stateless) and GET /events; PORT and HOST are fallbacks; ALLOWED_HOSTS needed off loopback
 node packages/gateway/bin/uninvited.mjs revoke <token|128-hex-id> [--config <path>]   # appends to <revocationDir>/revoked.txt
+pnpm --filter @uninvited/dashboard build:console   # build the console UI into packages/gateway/console-ui/ (before `ui`; `prepack` runs it)
+node packages/gateway/bin/uninvited.mjs ui [--config <path>] [--port N]   # loopback console; one stdout line with the #secret= URL; access log on stderr; exit 2 on bad args
 node packages/gateway/bin/uninvited.mjs init [--config <path>] [--force]   # starter config + mcp.json entry on stdout; never overwrites without --force
 $env:UNINVITED_TOKEN = '<invitation>'; $env:UNINVITED_SESSION = '<id>'   # read by `serve`; session defaults to random
 ```
