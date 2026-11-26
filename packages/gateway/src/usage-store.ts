@@ -7,6 +7,8 @@ export interface UsageStore {
   increment(revocationId: string): Promise<number>;
   /** Gives back one count (floor 0). Used to undo an increment when a call is denied after it. */
   release(revocationId: string): Promise<void>;
+  /** Read-only: the current count, 0 when nothing was recorded. Never writes. */
+  peek(revocationId: string): Promise<number>;
   /** Test and CLI support only. */
   reset(revocationId: string): Promise<void>;
 }
@@ -45,6 +47,9 @@ export function createMemoryUsageStore(): UsageStore {
       if (n > 1) counts.set(id, n - 1);
       else counts.delete(id);
       return Promise.resolve();
+    },
+    peek(id) {
+      return Promise.resolve(counts.get(id) ?? 0);
     },
     reset(id) {
       counts.delete(id);
@@ -123,6 +128,9 @@ export function createFileUsageStore(dir: string): UsageStore {
         const n = await readCount(path);
         if (n > 0) await writeCountAtomic(path, n - 1);
       });
+    },
+    peek(id) {
+      return run(id, () => readCount(fileFor(dir, id)));
     },
     reset(id) {
       return run(id, async () => {

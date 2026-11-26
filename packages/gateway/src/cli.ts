@@ -43,6 +43,16 @@ import { Client } from '@modelcontextprotocol/client';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInit } from './init.js';
+import {
+  SpecInputError as BadInput,
+  buildInvitation,
+  parseArgConstraints,
+  parseExpires,
+  parseFingerprintPairs,
+  parseMaxCalls,
+  parseNameValue,
+  parseWindow,
+} from './invitation-spec.js';
 import { canonicalize, diffTools, fingerprintTool } from '@uninvited/core';
 import type { ToolDefinition } from '@uninvited/core';
 import { loadConfig } from './config.js';
@@ -73,7 +83,6 @@ const MAX_BYTES = 1024 * 1024;
 const MAX_VALUE_CHARS = 200;
 const USAGE = 'usage: uninvited fingerprint <file> [<file2>] | init [--config <path>] [--force]';
 
-class BadInput extends Error {}
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -314,77 +323,6 @@ const FLAGS_BY_COMMAND: Record<string, readonly string[]> = {
 const REPEATABLE = new Set(['--prefix', '--fingerprint', '--arg', '--arg-suffix']);
 const BOOLEAN_FLAGS = new Set(['--once']);
 
-const ARG_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
-// eslint-disable-next-line no-control-regex
-const ARG_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/;
-
-/** Splits `name=value` at the first `=`. Messages never echo the value. */
-function parseNameValue(flag: string, text: string): [string, string] {
-  const i = text.indexOf('=');
-  const name = i < 0 ? '' : text.slice(0, i);
-  const value = i < 0 ? '' : text.slice(i + 1);
-  if (!ARG_NAME_RE.test(name)) throw new BadInput(`${flag} must look like name=value with a name of letters, digits, and _`);
-  if (value.length === 0 || value.length > 1024 || ARG_CONTROL_RE.test(value) || value.toLowerCase().startsWith('ed25519/')) {
-    throw new BadInput(`${flag} has an invalid value`);
-  }
-  return [name, value];
-}
-
-function parseArgConstraints(exact: readonly string[], suffixes: readonly string[]): ArgConstraint[] | undefined {
-  const byName = new Map<string, { oneOf?: string[]; suffix?: string }>();
-  for (const text of exact) {
-    const [name, value] = parseNameValue('--arg', text);
-    const entry = byName.get(name) ?? {};
-    entry.oneOf = [...(entry.oneOf ?? []), ...(entry.oneOf?.includes(value) ? [] : [value])];
-    byName.set(name, entry);
-  }
-  for (const text of suffixes) {
-    const [name, value] = parseNameValue('--arg-suffix', text);
-    const entry = byName.get(name) ?? {};
-    if (entry.suffix !== undefined) throw new BadInput('--arg-suffix given twice for the same argument');
-    entry.suffix = value;
-    byName.set(name, entry);
-  }
-  if (byName.size === 0) return undefined;
-  if (byName.size > 16) throw new BadInput('too many argument constraints (at most 16)');
-  return [...byName].map(([arg, c]) => ({ arg, ...c }));
-}
-
-function parseWindow(text: string): { startMinute: number; endMinute: number } {
-  const m = /^([01][0-9]|2[0-3]):([0-5][0-9])-([01][0-9]|2[0-3]):([0-5][0-9])$/.exec(text);
-  if (m === null) throw new BadInput('--window must look like HH:MM-HH:MM (UTC, 00:00 to 23:59)');
-  const startMinute = Number(m[1]) * 60 + Number(m[2]);
-  const endMinute = Number(m[3]) * 60 + Number(m[4]);
-  if (startMinute === endMinute) throw new BadInput('--window start and end must differ');
-  return { startMinute, endMinute };
-}
-
-function parseMaxCalls(text: string): number {
-  if (!/^[1-9][0-9]{0,15}$/.test(text) || !Number.isSafeInteger(Number(text))) {
-    throw new BadInput('--max-calls must be a positive integer');
-  }
-  return Number(text);
-}
-
-function parseExpires(text: string, now: Date): Date {
-  const m = /^([1-9][0-9]*)([smhd])$/.exec(text);
-  if (m === null) throw new BadInput('--expires must look like 30s, 15m, 1h, or 7d');
-  const unit = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[m[2] as 's' | 'm' | 'h' | 'd'];
-  const ms = Number(m[1]) * unit;
-  if (!Number.isSafeInteger(ms) || ms > 366 * 86_400_000) throw new BadInput('--expires is too far ahead (at most 365d)');
-  return new Date(now.getTime() + ms);
-}
-
-function parseFingerprintPairs(values: readonly string[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const v of values) {
-    const i = v.indexOf('=');
-    if (i <= 0) throw new BadInput('--fingerprint must look like alias__tool=sha256:<hex>');
-    out[v.slice(0, i)] = v.slice(i + 1);
-  }
-  return out;
-}
-
 /**
  * Revokes a bare 128-hex revocation id, or a token's LAST block id (that token and its descendants;
  * its parent and siblings stay valid). Prints the revoked id, never the token.
@@ -511,15 +449,18 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
     if (command === 'invite') {
       const fingerprints = fpFlags === undefined ? undefined : parseFingerprintPairs(fpFlags);
       const { privateKey } = await loadOrCreateRootKey(authority.biscuit, keyDir);
-      let token = authority.invite(privateKey, {
-        tools: tools!,
-        resourcePrefixes: prefixes!,
-        expiresAt: expiresAt!,
-        ...(session === undefined ? {} : { session }),
-        ...(fingerprints === undefined ? {} : { fingerprints }),
-      });
-      // InviteSpec has no rule fields; the rules go in a first narrowing block.
-      if (Object.keys(ruleSpec).length > 0) token = authority.narrow(token, ruleSpec);
+      const token = buildInvitation(
+        authority,
+        privateKey,
+        {
+          tools: tools!,
+          resourcePrefixes: prefixes!,
+          expiresAt: expiresAt!,
+          ...(session === undefined ? {} : { session }),
+          ...(fingerprints === undefined ? {} : { fingerprints }),
+        },
+        ruleSpec,
+      );
       io.stdout(`${authority.serialize(token)}\n`);
       return 0;
     }
@@ -605,3 +546,4 @@ export async function runCli(argv: readonly string[], io: CliIo, deps: CliDeps =
     return e instanceof UpstreamFailure ? 3 : 2;
   }
 }
+

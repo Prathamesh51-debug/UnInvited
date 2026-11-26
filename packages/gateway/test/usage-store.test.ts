@@ -26,6 +26,15 @@ function suite(name: string, make: () => Promise<UsageStore>) {
       expect(await s.increment(id)).toBe(3);
       expect(await s.increment('b'.repeat(64))).toBe(1);
     });
+    it('peek reads the count without changing it', async () => {
+      const s = await make();
+      expect(await s.peek(id)).toBe(0);
+      await s.increment(id);
+      await s.increment(id);
+      expect(await s.peek(id)).toBe(2);
+      expect(await s.peek(id)).toBe(2);
+      expect(await s.increment(id)).toBe(3);
+    });
     it('reset returns the count to 0', async () => {
       const s = await make();
       await s.increment(id);

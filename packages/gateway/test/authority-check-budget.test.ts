@@ -136,6 +136,7 @@ describe('call budgets', () => {
     const broken: UsageStore = {
       increment: () => Promise.reject(new Error('disk')),
       release: () => Promise.resolve(),
+      peek: () => Promise.resolve(0),
       reset: () => Promise.resolve(),
     };
     const r = await run(checkFor(t, { usageStore: broken }));
@@ -148,6 +149,7 @@ describe('call budgets', () => {
     const broken: UsageStore = {
       increment: () => Promise.reject(new Error('disk')),
       release: () => Promise.resolve(),
+      peek: () => Promise.resolve(0),
       reset: () => Promise.resolve(),
     };
     expect(await allowedCount(checkFor(t, { usageStore: broken }), 3)).toBe(3);
