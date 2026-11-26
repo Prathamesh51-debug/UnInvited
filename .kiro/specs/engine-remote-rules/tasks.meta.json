@@ -279,6 +279,11 @@
         "executionId": "76aac256-07b1-463f-baec-28f2fcfd139a",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1795628240381
+      },
+      {
+        "executionId": "76aac256-07b1-463f-baec-28f2fcfd139a",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795628367173
       }
     ],
     "3.2 Property test: events never carry secrets": [
@@ -434,6 +439,13 @@
         "executionId": "76aac256-07b1-463f-baec-28f2fcfd139a",
         "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
         "timestamp": 1795628235440
+      }
+    ],
+    "11. Final checkpoint": [
+      {
+        "executionId": "76aac256-07b1-463f-baec-28f2fcfd139a",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795628367273
       }
     ]
   }

@@ -270,8 +270,8 @@ assigned port. Commits happen only in the checkpoint task; stage by explicit pat
       otherwise a manual read-through.
     - _Requirements: all (documentation only, no new acceptance criteria)_
 
-- [ ] 11. Final checkpoint
-  - [-] 11.1 Checkpoint: verify and commit
+- [x] 11. Final checkpoint
+  - [x] 11.1 Checkpoint: verify and commit
     - Ensure all tests pass, ask the user if questions arise: run `pnpm test` and `pnpm -r typecheck`.
     - Run `git status --short`; stage by explicit path, one `git add` and one `git commit` per step,
       never `git add -A` or `git add .`. Commit separately, in this order: `docs(spec): add
