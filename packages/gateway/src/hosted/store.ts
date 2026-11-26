@@ -49,6 +49,8 @@ export interface RegistryRow {
   rules: InvitationRuleSummary;
   parentId?: string;
   revocationIds: string[];
+  /** Per-block call budgets, for usage reads. */
+  budgets?: Array<{ revocationId: string; maxCalls: number }>;
 }
 
 export interface WorkspaceData {

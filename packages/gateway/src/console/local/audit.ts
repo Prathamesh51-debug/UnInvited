@@ -59,6 +59,9 @@ function toRow(line: string): AuditRow | undefined {
   return row;
 }
 
+/** One audit line as a console row, or undefined when it is not a valid row. */
+export const auditRowFromLine = toRow;
+
 /** Newest-first rows from one bounded window of the audit file. A missing file is an empty history. */
 export async function readAuditPage(file: string, q: AuditPageQuery = {}): Promise<AuditPage> {
   const limit = Math.max(1, Math.min(AUDIT_MAX_LIMIT, Math.floor(q.limit ?? AUDIT_DEFAULT_LIMIT)));

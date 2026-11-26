@@ -44,9 +44,20 @@ export class ConsoleError extends Error {
   }
 }
 
+/** Present on a hosted workspace only. No secret: the gateway URL contains the public workspace id. */
+export interface HostedWorkspaceInfo {
+  gatewayUrl: string;
+  /** True unless the operator declared persistent storage. Data is then lost on restart or redeploy. */
+  ephemeral: boolean;
+  session: string;
+  demo: { present: boolean; changed: boolean };
+  quotas: { servers: number; tools: number; invitations: number };
+}
+
 export interface WorkspaceInfo {
   id: string;
-  kind: 'local';
+  kind: 'local' | 'hosted';
+  hosted?: HostedWorkspaceInfo;
   /** Display label only (for example the config file name). Not a path to open. */
   label: string;
   /** Authority public key in `ed25519/<hex>` form. Never the private key. */
@@ -194,7 +205,8 @@ export interface McpEntry {
 }
 
 export interface ConnectEntries {
-  stdio: McpEntry;
+  /** Absent for a hosted workspace. */
+  stdio?: McpEntry;
   http: McpEntry;
 }
 
