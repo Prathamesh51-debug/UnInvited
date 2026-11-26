@@ -144,8 +144,8 @@ Tabs:
 - **Tools**: each tool is `approved`, `new`, `changed`, or `quarantined`; changed and quarantined tools show the pinned and current fields side by side. An approval carries the fingerprint you saw and fails with `changed_since_viewed` if the tool moved since. There is a button to approve a server identity, and tool approval is refused until that is done. Each tool also has a resource mapping (which string argument holds the resource path). A tool with no mapping is denied, and the console never maps one for you.
 - **Invitations**: create, narrow, list, and revoke, using the same functions as `invite` and `narrow`. The text of a new invitation is shown once, in the creation dialog, and is discarded when it closes. The registry (`.uninvited/console/invitations.json` beside the config) holds metadata only. "Keep this token" writes the text to `tokens.json`; narrowing an invitation you did not keep needs you to paste its text. Revoking marks the invitation and its registered descendants revoked.
 - **Connect**: the stdio and `serve --http` entries for Kiro with placeholder tokens, each with a copy button. Paste them into `.kiro/settings/mcp.json` yourself; the console never writes there.
-- **Usage**: stored call counts against `--max-calls` for each budgeted invitation.
 - **Live**: audit history plus a live stream. The live stream needs a running `serve --http` gateway and its URL; enter it (and its session, if you set `UNINVITED_SESSION`) in the tab. The console mints its own `uninvited__events` invitation for this and never returns it. Events carry kind, time, server alias, tool name, and reason code only.
+- **Usage**: stored call counts against `--max-calls` for each budgeted invitation.
 
 Limits:
 - Config edits (servers, mappings) reach a running gateway only after you restart it. Lock, revocation, and usage files are read on use.
