@@ -75,16 +75,21 @@ describe('createLocalBackend', () => {
     expect(added.identityId).toMatch(/^sha256:/);
     expect((await backend.listServers()).map((s) => s.alias)).toEqual(['seed', 'crypt']);
 
-    // The console does not edit the resources map (which argument names a path). The user adds it by hand.
-    const edited = JSON.parse(await readFile(configPath, 'utf8')) as Record<string, unknown>;
-    edited['resources'] = { crypt: { read_file: { arg: 'path' }, list_files: { arg: 'prefix' } } };
-    await writeFile(configPath, JSON.stringify(edited), 'utf8');
+    // Which argument names a path is set through the backend. Until then the tool is unmapped.
+    expect(await backend.listResourceMappings('crypt')).toEqual([]);
+    await backend.setResourceMapping('crypt', 'read_file', 'path');
+    await backend.setResourceMapping('crypt', 'list_files', 'prefix');
+    expect(await backend.listResourceMappings('crypt')).toEqual([
+      { alias: 'crypt', tool: 'list_files', arg: 'prefix' },
+      { alias: 'crypt', tool: 'read_file', arg: 'path' },
+    ]);
 
     // 2. Approve the identity the user saw, then the tool by the fingerprint the user saw.
     await backend.approveIdentity('crypt', added.identityId!);
     const before = await backend.listTools('crypt');
     const readFileTool = before.find((t) => t.name === 'read_file')!;
     expect(readFileTool.state).toBe('new');
+    expect(readFileTool.stringArgs).toContain('path');
     const approved = await backend.approveTool('crypt', 'read_file', readFileTool.fingerprint);
     expect(approved.state).toBe('approved');
 

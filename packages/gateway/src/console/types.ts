@@ -106,6 +106,15 @@ export interface ToolView {
   pinned?: string;
   state: ToolState;
   diff?: ToolDiffEntry[];
+  /** Names of the top-level string properties of the tool's input schema, for choosing a resource argument. Absent when the schema was not read. */
+  stringArgs?: string[];
+}
+
+/** Which argument of a tool holds the resource path the authority check matches. Without one the tool is denied (`tool_unmapped`). */
+export interface ResourceMapping {
+  alias: string;
+  tool: string;
+  arg: string;
 }
 
 export type InvitationStatus = 'active' | 'expired' | 'revoked';

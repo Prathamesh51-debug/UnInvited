@@ -61,6 +61,19 @@ function exclusive<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
+const ARG_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+/** Top-level properties declared `type: "string"` whose names a resource mapping accepts. */
+function stringArgsOf(schema: unknown): string[] {
+  if (typeof schema !== 'object' || schema === null) return [];
+  const props = (schema as { properties?: unknown }).properties;
+  if (typeof props !== 'object' || props === null || Array.isArray(props)) return [];
+  return Object.entries(props)
+    .filter(([name, p]) => ARG_NAME.test(name) && typeof p === 'object' && p !== null && (p as { type?: unknown }).type === 'string')
+    .map(([name]) => name)
+    .sort();
+}
+
 function pinnedView(alias: string, name: string, pin: ToolPin): ToolView {
   const view: ToolView = {
     alias,
@@ -93,6 +106,7 @@ export function createToolsModule(deps: ToolsDeps): ToolsModule {
     if (pin?.fingerprint !== undefined) out.pinned = pin.fingerprint;
     const diff = toDiff(ev.diff);
     if (diff !== undefined) out.diff = diff;
+    out.stringArgs = stringArgsOf(tool.inputSchema);
     return out;
   }
 

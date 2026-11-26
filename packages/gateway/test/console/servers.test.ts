@@ -147,6 +147,36 @@ describe('writeTextAtomic', () => {
   });
 });
 
+describe('resource mappings', () => {
+  it('lists, sets, replaces, and removes mappings, keeping the rest of the config', async () => {
+    const m = make();
+    expect(await m.listResourceMappings('files')).toEqual([{ alias: 'files', tool: 'read_file', arg: 'path' }]);
+    expect(await m.listResourceMappings('web')).toEqual([]);
+    expect(await m.setResourceMapping('web', 'fetch', 'url')).toEqual({ alias: 'web', tool: 'fetch', arg: 'url' });
+    await m.setResourceMapping('files', 'read_file', 'file');
+    const saved = JSON.parse(await read());
+    expect(saved.resources).toEqual({ files: { read_file: { arg: 'file' } }, web: { fetch: { arg: 'url' } } });
+    expect(saved.servers).toEqual(baseConfig.servers);
+    await m.removeResourceMapping('web', 'fetch');
+    expect(JSON.parse(await read()).resources).toEqual({ files: { read_file: { arg: 'file' } } });
+    expect((await readdir(dir)).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+    expect(calls).toBe(0);
+  });
+
+  it('rejects bad names and unknown aliases without changing the file', async () => {
+    const m = make();
+    const before = await read();
+    expect(await codeOf(m.setResourceMapping('files', 'read_file', 'not valid'))).toBe('invalid_input');
+    expect(await codeOf(m.setResourceMapping('files', 'read_file', '1abc'))).toBe('invalid_input');
+    expect(await codeOf(m.setResourceMapping('files', 'bad tool', 'path'))).toBe('invalid_input');
+    expect(await codeOf(m.setResourceMapping('nope', 'read_file', 'path'))).toBe('not_found');
+    expect(await codeOf(m.listResourceMappings('nope'))).toBe('not_found');
+    expect(await codeOf(m.removeResourceMapping('nope', 'read_file'))).toBe('not_found');
+    expect(await codeOf(m.removeResourceMapping('files', 'other'))).toBe('not_found');
+    expect(await read()).toBe(before);
+  });
+});
+
 describe('removeServer', () => {
   it('drops the server and its resources entry and leaves the lockfile alone', async () => {
     const lockPath = path.join(dir, 'uninvited.lock');

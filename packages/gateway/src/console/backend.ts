@@ -8,6 +8,7 @@ import type {
   InvitationView,
   LiveSource,
   NarrowInvitation,
+  ResourceMapping,
   ServerView,
   StdioInput,
   StdioProposal,
@@ -32,6 +33,12 @@ export interface ConsoleBackend {
   proposeStdioServer(input: StdioInput): Promise<StdioProposal>;
   confirmStdioServer(proposalId: string, commandLine: string): Promise<ServerView>;
   listTools(alias: string): Promise<ToolView[]>;
+  /** Resource-argument mappings of one server, sorted by tool. `not_found` for an unknown alias. */
+  listResourceMappings(alias: string): Promise<ResourceMapping[]>;
+  /** Sets or replaces the mapping. `invalid_input` for a bad tool or argument name, `not_found` for an unknown alias. */
+  setResourceMapping(alias: string, tool: string, arg: string): Promise<ResourceMapping>;
+  /** Removes the mapping, so the tool is denied again. `not_found` if the alias or mapping does not exist. */
+  removeResourceMapping(alias: string, tool: string): Promise<void>;
   approveIdentity(alias: string, expectedId: string): Promise<void>;
   approveTool(alias: string, tool: string, expectedFingerprint: string): Promise<ToolView>;
   listInvitations(): Promise<InvitationView[]>;

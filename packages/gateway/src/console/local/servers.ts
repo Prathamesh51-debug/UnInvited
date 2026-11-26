@@ -11,7 +11,7 @@ import type { UpstreamConnector } from '../../upstream.js';
 import { defaultUpstreamPolicy } from '../../upstream-policy.js';
 import type { UpstreamPolicy } from '../../upstream-policy.js';
 import { ConsoleError } from '../types.js';
-import type { AddHttpServer, ServerStatus, ServerView, StdioInput, StdioProposal } from '../types.js';
+import type { AddHttpServer, ResourceMapping, ServerStatus, ServerView, StdioInput, StdioProposal } from '../types.js';
 
 export interface ServersDeps {
   /** Config file the console edits. */
@@ -30,6 +30,9 @@ export interface ServersModule {
   removeServer(alias: string): Promise<void>;
   proposeStdioServer(input: StdioInput): Promise<StdioProposal>;
   confirmStdioServer(proposalId: string, commandLine: string): Promise<ServerView>;
+  listResourceMappings(alias: string): Promise<ResourceMapping[]>;
+  setResourceMapping(alias: string, tool: string, arg: string): Promise<ResourceMapping>;
+  removeResourceMapping(alias: string, tool: string): Promise<void>;
 }
 
 const ENV_REF = /^env:[A-Za-z_][A-Za-z0-9_]*$/;
@@ -85,6 +88,14 @@ export async function writeTextAtomic(file: string, text: string, doRename: (a: 
 }
 
 type RawConfig = Record<string, unknown> & { servers?: unknown; resources?: unknown };
+
+// Same patterns as the config schema's `toolName` and `resourceArg`.
+const TOOL_NAME = /^[A-Za-z0-9_.-]{1,100}$/;
+const ARG_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+function rawMap(v: unknown): Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
 
 function quoteArg(a: string): string {
   return /[\s"'\\]/.test(a) || a === '' ? JSON.stringify(a) : a;
@@ -350,6 +361,41 @@ export function createServers(deps: ServersDeps): ServersModule {
       const added = config.servers.find((s) => s.alias === p.server.alias);
       if (added === undefined) throw new ConsoleError('config_invalid', 500);
       return viewOf(config, added);
+    },
+
+    async listResourceMappings(alias) {
+      const config = await readConfig();
+      if (!config.servers.some((s) => s.alias === alias)) throw new ConsoleError('not_found', 404);
+      const own = Object.hasOwn(config.resources, alias) ? (config.resources[alias] ?? {}) : {};
+      return Object.entries(own)
+        .map(([tool, m]) => ({ alias, tool, arg: m.arg }))
+        .sort((a, b) => (a.tool < b.tool ? -1 : a.tool > b.tool ? 1 : 0));
+    },
+
+    async setResourceMapping(alias, tool, arg) {
+      if (!TOOL_NAME.test(tool) || !ARG_NAME.test(arg)) throw new ConsoleError('invalid_input', 400);
+      await withMutex(configPath, async () => {
+        const { raw } = await readRaw();
+        if (!rawServers(raw).some((s) => s.alias === alias)) throw new ConsoleError('not_found', 404);
+        const all = rawMap(raw.resources);
+        const mine = rawMap(all[alias]);
+        // parseConfig inside commit is the final check; nothing is written if it refuses.
+        await commit({ ...raw, resources: { ...all, [alias]: { ...mine, [tool]: { arg } } } });
+      });
+      return { alias, tool, arg };
+    },
+
+    async removeResourceMapping(alias, tool) {
+      await withMutex(configPath, async () => {
+        const { raw } = await readRaw();
+        if (!rawServers(raw).some((s) => s.alias === alias)) throw new ConsoleError('not_found', 404);
+        const all = rawMap(raw.resources);
+        const mine = rawMap(all[alias]);
+        if (!Object.hasOwn(mine, tool)) throw new ConsoleError('not_found', 404);
+        const { [tool]: _gone, ...rest } = mine;
+        const { [alias]: _old, ...others } = all;
+        await commit({ ...raw, resources: Object.keys(rest).length === 0 ? others : { ...others, [alias]: rest } });
+      });
     },
   };
 }
