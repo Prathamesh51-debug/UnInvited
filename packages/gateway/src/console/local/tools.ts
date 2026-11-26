@@ -2,12 +2,13 @@ import { Client } from '@modelcontextprotocol/client';
 import { canonicalize, fingerprintTool } from '@uninvited/core';
 import type { FieldChange, ToolDefinition } from '@uninvited/core';
 import type { GatewayConfig } from '../../config.js';
-import { readLock, writeLockAtomic } from '../../lockfile.js';
 import type { ToolPin } from '../../lockfile.js';
 import { approveServer, evaluateIdentity, evaluateTool } from '../../pins.js';
 import { listAllTools, resolveIdentity } from '../../upstream.js';
 import type { UpstreamConnector, UpstreamServer } from '../../upstream.js';
 import { ConsoleError } from '../types.js';
+import { createFileLockPort } from './ports.js';
+import type { LockPort } from './ports.js';
 import type { ToolDiffEntry, ToolState, ToolView } from '../types.js';
 
 const MAX_VALUE_CHARS = 200;
@@ -16,6 +17,8 @@ export interface ToolsDeps {
   /** Loads the current config on every call, so edits made by the servers module are seen. */
   loadConfig: () => Promise<GatewayConfig>;
   connector: UpstreamConnector;
+  /** Where pins are read and written. Default: the lockfile the config names. */
+  lock?: LockPort;
   now?: () => Date;
 }
 
@@ -53,14 +56,6 @@ async function fetchTools(connector: UpstreamConnector, server: UpstreamServer, 
   }
 }
 
-// One writer at a time, so two approvals cannot overwrite each other's read-modify-write.
-let chain: Promise<unknown> = Promise.resolve();
-function exclusive<T>(fn: () => Promise<T>): Promise<T> {
-  const run = chain.then(fn, fn);
-  chain = run.catch(() => undefined);
-  return run;
-}
-
 const ARG_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 
 /** Top-level properties declared `type: "string"` whose names a resource mapping accepts. */
@@ -87,12 +82,13 @@ function pinnedView(alias: string, name: string, pin: ToolPin): ToolView {
 
 export function createToolsModule(deps: ToolsDeps): ToolsModule {
   const now = deps.now ?? (() => new Date());
+  const lockPort = deps.lock ?? createFileLockPort();
 
   async function context(alias: string) {
     const config = await deps.loadConfig();
     const server = config.servers.find((s) => s.alias === alias);
     if (server === undefined) throw new ConsoleError('not_found', 404);
-    const lock = await readLock(config.lockfile);
+    const lock = await lockPort.read(config.lockfile);
     const idOut = await resolveIdentity(server, config.baseDir, deps.connector);
     if (!idOut.ok) throw new ConsoleError('upstream_unreachable', 502);
     return { config, server, lock, idOut, entry: lock.servers[alias] };
@@ -125,9 +121,9 @@ export function createToolsModule(deps: ToolsDeps): ToolsModule {
     async approveIdentity(alias, expectedId) {
       const { config, idOut } = await context(alias);
       if (idOut.id !== expectedId) throw new ConsoleError('changed_since_viewed', 409);
-      await exclusive(async () => {
-        const lock = await readLock(config.lockfile);
-        await writeLockAtomic(config.lockfile, approveServer(lock, alias, idOut.id, [], undefined, now()));
+      await lockPort.exclusive(async () => {
+        const lock = await lockPort.read(config.lockfile);
+        await lockPort.write(config.lockfile, approveServer(lock, alias, idOut.id, [], undefined, now()));
       });
     },
 
@@ -139,12 +135,12 @@ export function createToolsModule(deps: ToolsDeps): ToolsModule {
       if (current === undefined || fingerprintTool(current) !== expectedFingerprint) {
         throw new ConsoleError('changed_since_viewed', 409);
       }
-      return exclusive(async () => {
-        const lock = await readLock(config.lockfile);
+      return lockPort.exclusive(async () => {
+        const lock = await lockPort.read(config.lockfile);
         const next = approveServer(lock, alias, idOut.id, tools, tool, now());
         const approved = next.servers[alias]?.tools[tool];
         if (approved?.fingerprint !== expectedFingerprint) throw new ConsoleError('changed_since_viewed', 409);
-        await writeLockAtomic(config.lockfile, next);
+        await lockPort.write(config.lockfile, next);
         return view(alias, current, approved, true);
       });
     },

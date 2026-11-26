@@ -8,15 +8,16 @@
  */
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmod, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
-import path from 'node:path';
+import { chmod, open, rename, rm } from 'node:fs/promises';
 import * as z from 'zod/v4';
-import { InvitationError, KeyStoreError, loadOrCreateRootKey, loadRootPublicKey } from '@uninvited/authority';
+import { InvitationError } from '@uninvited/authority';
 import type { ArgConstraint, Authority, Invitation, NarrowSpec } from '@uninvited/authority';
 import { SpecInputError, buildInvitation, parseArgConstraints, parseExpires, parseFingerprintPairs, parseMaxCalls, parseWindow } from '../../invitation-spec.js';
 import type { RuleSpec } from '../../invitation-spec.js';
 import type { RevocationStore } from '../../revocation-store.js';
 import { ConsoleError } from '../types.js';
+import { createFileKeyPort, createFileRegistryPort } from './ports.js';
+import type { KeyPort, RegistryPort } from './ports.js';
 import type {
   CreateInvitation,
   CreatedInvitation,
@@ -29,9 +30,13 @@ import type {
 export interface InvitationServiceOptions {
   authority: Authority;
   /** Root key directory (default is chosen by the caller; tests pass a temp directory). */
-  keyDir: string;
+  keyDir?: string;
+  /** Where the root key comes from. Default: the key directory `keyDir`. */
+  key?: KeyPort;
   /** Directory for `invitations.json` and `tokens.json`. */
-  registryDir: string;
+  registryDir?: string;
+  /** Where registry and kept-token text is stored. Default: files in `registryDir`. */
+  registry?: RegistryPort;
   revocationStore: RevocationStore;
   now?: () => Date;
 }
@@ -137,14 +142,14 @@ async function writeAtomic(file: string, text: string, ownerOnly: boolean): Prom
   }
 }
 
-async function readJson<T>(file: string, schema: z.ZodType<T>, empty: T): Promise<T> {
-  let text: string;
+async function readJson<T>(read: () => Promise<string | undefined>, schema: z.ZodType<T>, empty: T): Promise<T> {
+  let text: string | undefined;
   try {
-    text = await readFile(file, 'utf8');
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty;
+    text = await read();
+  } catch {
     throw new ConsoleError('registry_unreadable', 500);
   }
+  if (text === undefined) return empty;
   try {
     const parsed = schema.safeParse(JSON.parse(text));
     if (!parsed.success) throw new Error('invalid');
@@ -216,10 +221,15 @@ function authorityError(e: unknown): never {
 }
 
 export function createInvitationService(opts: InvitationServiceOptions): InvitationService {
-  const { authority, keyDir, registryDir, revocationStore } = opts;
+  const { authority, revocationStore } = opts;
   const now = opts.now ?? (() => new Date());
-  const registryFile = path.join(registryDir, REGISTRY_FILE);
-  const tokensFile = path.join(registryDir, TOKENS_FILE);
+  if ((opts.key === undefined && opts.keyDir === undefined) || (opts.registry === undefined && opts.registryDir === undefined)) {
+    throw new TypeError('createInvitationService needs keyDir or key, and registryDir or registry');
+  }
+  const keys = opts.key ?? createFileKeyPort(authority, opts.keyDir!);
+  const store =
+    opts.registry ??
+    createFileRegistryPort({ registryDir: opts.registryDir!, writeFile: writeAtomic, registryFile: REGISTRY_FILE, tokensFile: TOKENS_FILE });
 
   // Registry writers run one at a time inside this process.
   let tail: Promise<unknown> = Promise.resolve();
@@ -229,8 +239,8 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
     return next;
   }
 
-  const loadRegistry = () => readJson<Registry>(registryFile, RegistrySchema, { version: 1, items: [] });
-  const loadTokens = () => readJson<Tokens>(tokensFile, TokensSchema, { version: 1, tokens: {} });
+  const loadRegistry = () => readJson<Registry>(() => store.readRegistry(), RegistrySchema, { version: 1, items: [] });
+  const loadTokens = () => readJson<Tokens>(() => store.readTokens(), TokensSchema, { version: 1, tokens: {} });
 
   async function statusOf(r: InvitationRecord): Promise<InvitationView['status']> {
     // Any revoked block id in the chain revokes the token (the chain includes every ancestor's ids).
@@ -272,11 +282,10 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
     await exclusive(async () => {
       const registry = await loadRegistry();
       const tokens = keep ? await loadTokens() : undefined;
-      await mkdir(registryDir, { recursive: true, mode: 0o700 });
       if (keep && tokens !== undefined) {
         tokens.tokens[record.id] = text;
         try {
-          await writeAtomic(tokensFile, `${JSON.stringify(tokens)}\n`, true);
+          await store.writeTokens(`${JSON.stringify(tokens)}\n`);
         } catch {
           // The file could not be protected or written; nothing is registered.
           throw new ConsoleError('registry_unreadable', 500);
@@ -284,11 +293,11 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
       }
       try {
         registry.items.push(record);
-        await writeAtomic(registryFile, `${JSON.stringify(registry)}\n`, false);
+        await store.writeRegistry(`${JSON.stringify(registry)}\n`);
       } catch (e) {
         if (keep && tokens !== undefined) {
           delete tokens.tokens[record.id];
-          await writeAtomic(tokensFile, `${JSON.stringify(tokens)}\n`, true).catch(() => {});
+          await store.writeTokens(`${JSON.stringify(tokens)}\n`).catch(() => {});
         }
         throw e;
       }
@@ -323,9 +332,8 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
 
       let privateKey;
       try {
-        ({ privateKey } = await loadOrCreateRootKey(authority.biscuit, keyDir));
-      } catch (e) {
-        if (e instanceof KeyStoreError) throw new ConsoleError('key_unavailable', 500);
+        privateKey = await keys.privateKey();
+      } catch {
         throw new ConsoleError('key_unavailable', 500);
       }
 
@@ -380,7 +388,7 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
 
       let publicKey;
       try {
-        publicKey = await loadRootPublicKey(authority.biscuit, keyDir);
+        publicKey = await keys.publicKey();
       } catch {
         throw new ConsoleError('key_unavailable', 500);
       }
