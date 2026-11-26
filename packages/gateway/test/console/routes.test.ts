@@ -54,6 +54,9 @@ function fakeBackend(): Fake {
     connectEntries: rec('connectEntries', {}),
     auditHistory: rec('auditHistory', []),
     usage: rec('usage', []),
+    listResourceMappings: rec('listResourceMappings', []),
+    setResourceMapping: rec('setResourceMapping', { tool: 't', arg: 'path' }),
+    removeResourceMapping: rec('removeResourceMapping', undefined),
     live: {
       configure: async (url: string, session?: string) => {
         calls.push(['live.configure', [url, session]]);
@@ -137,6 +140,9 @@ describe('console routes', () => {
       ['GET', '/api/servers/a/tools', 'listTools', undefined, 200],
       ['POST', '/api/servers/a/identity/approve', 'approveIdentity', { expectedId: 'id' }, 204],
       ['POST', '/api/servers/a/tools/t%2Fx/approve', 'approveTool', { expectedFingerprint: 'f' }, 200],
+      ['GET', '/api/servers/a/resources', 'listResourceMappings', undefined, 200],
+      ['PUT', '/api/servers/a/resources/t%2Fx', 'setResourceMapping', { arg: 'path' }, 200],
+      ['DELETE', '/api/servers/a/resources/t', 'removeResourceMapping', undefined, 204],
       ['GET', '/api/invitations', 'listInvitations', undefined, 200],
       ['POST', '/api/invitations', 'createInvitation', { label: 'l' }, 201],
       ['POST', '/api/invitations/i1/narrow', 'narrowInvitation', { label: 'l', parentId: 'ignored' }, 201],
@@ -437,6 +443,21 @@ describe('dashboard consoleApi client against the real server', () => {
     expect(fake.calls.find((c) => c[0] === 'approveTool')?.[1]).toEqual(['a', 'weird/tool', 'fp']);
     expect(fake.calls.find((c) => c[0] === 'confirmStdioServer')?.[1]).toEqual(['p', 'x y']);
     expect(fake.calls.find((c) => c[0] === 'narrowInvitation')?.[1][0]).toMatchObject({ parentId: 'p1' });
+
+    fake.calls.length = 0;
+    const rapi = api as unknown as {
+      listResourceMappings(a: string): Promise<unknown>;
+      setResourceMapping(a: string, t: string, arg: string): Promise<unknown>;
+      removeResourceMapping(a: string, t: string): Promise<void>;
+    };
+    await rapi.listResourceMappings('a');
+    await rapi.setResourceMapping('a', 'wei/rd', 'path');
+    await expect(rapi.removeResourceMapping('a', 'wei/rd')).resolves.toBeUndefined();
+    expect(fake.calls).toEqual([
+      ['listResourceMappings', ['a']],
+      ['setResourceMapping', ['a', 'wei/rd', 'path']],
+      ['removeResourceMapping', ['a', 'wei/rd']],
+    ]);
 
     // Error shape the client reads, and the 401 callback.
     fake.failWith = new ConsoleError('changed_since_viewed');

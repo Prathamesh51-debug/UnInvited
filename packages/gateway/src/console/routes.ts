@@ -176,6 +176,27 @@ export function createRoutes(deps: RouteDeps): RouteDef[] {
       handler: async (c) => json(await c.backend.listTools(c.params['alias'] as string)),
     },
     {
+      method: 'GET',
+      pattern: '/api/servers/:alias/resources',
+      handler: async (c) => json(await c.backend.listResourceMappings(c.params['alias'] as string)),
+    },
+    {
+      method: 'PUT',
+      pattern: '/api/servers/:alias/resources/:tool',
+      async handler(c) {
+        const arg = str(obj(c.body), 'arg');
+        return json(await c.backend.setResourceMapping(c.params['alias'] as string, c.params['tool'] as string, arg));
+      },
+    },
+    {
+      method: 'DELETE',
+      pattern: '/api/servers/:alias/resources/:tool',
+      async handler(c) {
+        await c.backend.removeResourceMapping(c.params['alias'] as string, c.params['tool'] as string);
+        return { status: 204 };
+      },
+    },
+    {
       method: 'POST',
       pattern: '/api/servers/:alias/identity/approve',
       async handler(c) {
