@@ -71,6 +71,12 @@ importers:
 
   apps/dashboard-server:
     dependencies:
+      '@modelcontextprotocol/client':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@uninvited/demo-servers':
+        specifier: workspace:*
+        version: link:../../packages/demo-servers
       '@uninvited/scenarios':
         specifier: workspace:*
         version: link:../../packages/scenarios
