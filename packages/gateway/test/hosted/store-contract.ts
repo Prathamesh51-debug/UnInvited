@@ -6,12 +6,15 @@ const keys = deriveSubkeys(Buffer.alloc(32, 7).toString('base64'));
 
 function newRec(id = newWorkspaceKey().id, createdAtMs = 1000): { rec: NewWorkspace; secret: string } {
   const k = newWorkspaceKey();
+  // Use the generated id for sealing only when it is a valid seal context (non-empty, no '|').
+  // For bad ids passed in contract tests the sealedRootKey is a dummy; the store rejects before it's read.
+  const sealId = id === '' || id.includes('|') ? 'placeholder' : id;
   return {
     secret: k.secret,
     rec: {
       id,
       keyHash: hashWorkspaceKey(keys, k.secret),
-      sealedRootKey: seal(keys, { purpose: 'rootkey', workspaceId: id }, 'root-private'),
+      sealedRootKey: seal(keys, { purpose: 'rootkey', workspaceId: sealId }, 'root-private'),
       rootPublic: 'pub',
       session: 'sess',
       createdAtMs,
@@ -162,12 +165,47 @@ describe(name + ' workspace store contract', () => {
   it('treats hostile strings as data, never as SQL', async () => {
     const s = make();
     const evil = "x'); DROP TABLE workspaces; --";
-    await s.create(newRec(evil).rec, 5);
-    await s.scope(evil).usage.increment(evil);
-    await s.scope(evil).audit.append(evil);
+    await s.create(newRec('evil').rec, 5);
+    await s.scope('evil').usage.increment(evil);
+    await s.scope('evil').audit.append(evil);
     expect(await s.count()).toBe(1);
-    expect(await s.scope(evil).usage.peek(evil)).toBe(1);
-    expect(await s.scope(evil).audit.recent(5)).toEqual([evil]);
+    expect(await s.scope('evil').usage.peek(evil)).toBe(1);
+    expect(await s.scope('evil').audit.recent(5)).toEqual([evil]);
+  });
+
+  it('rejects ids outside the workspace id format at create and find, and never aliases them', async () => {
+    const s = make();
+    for (const bad of ['', 'a\u0000', 'a\u0000b', 'a b', 'a/b', '../b', "x'; --", 'x'.repeat(65)]) {
+      await expect(s.create(newRec(bad).rec, 5), JSON.stringify(bad)).rejects.toThrow();
+      expect(await s.find(bad)).toBeUndefined();
+    }
+    await s.create(newRec('a').rec, 5);
+    expect(await s.find('a\u0000')).toBeUndefined();
+    await expect(s.scope('a\u0000').lock.read()).rejects.toThrow();
+    expect(await s.count()).toBe(1);
+  });
+
+  it('rejects NUL in every stored string, identically, without changing state', async () => {
+    const s = make();
+    await s.create(newRec('a').rec, 5);
+    const d = s.scope('a');
+    const nul = 'x\u0000y';
+    await expect(s.create({ ...newRec('b').rec, keyHash: nul }, 5)).rejects.toThrow();
+    await expect(d.setKeyHash(nul)).rejects.toThrow();
+    await expect(d.lock.write(nul)).rejects.toThrow();
+    await expect(d.audit.append(nul)).rejects.toThrow();
+    await expect(d.registry.put({ ...row('r1'), label: nul })).rejects.toThrow();
+    await expect(d.config.save({ servers: [{ alias: nul, url: 'u', headers: {} }], resources: {} })).rejects.toThrow();
+    await expect(d.config.save({ servers: [], resources: { [nul]: {} } })).rejects.toThrow();
+    await expect(d.usage.increment(nul)).rejects.toThrow();
+    await expect(d.usage.peek(nul)).rejects.toThrow();
+    await expect(d.revocations.revoke(nul)).rejects.toThrow();
+    await expect(d.revocations.isRevoked(nul)).rejects.toThrow();
+    expect(await s.count()).toBe(1);
+    expect((await s.find('a'))?.keyHash).not.toBe(nul);
+    expect(await d.lock.read()).toBeUndefined();
+    expect(await d.audit.recent(5)).toEqual([]);
+    expect(await d.registry.list()).toEqual([]);
   });
 
   it('releases usage with a floor of zero', async () => {

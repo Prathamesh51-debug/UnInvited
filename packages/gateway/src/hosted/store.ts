@@ -1,6 +1,20 @@
 import type { InvitationRuleSummary } from '../console/types.js';
 import type { RevocationStore } from '../revocation-store.js';
 import type { UsageStore } from '../usage-store.js';
+import { StoreValueError, assertNoNul, assertWorkspaceId } from './store-validation.js';
+
+export { StoreValueError };
+
+/**
+ * Rejects any string that contains a NUL byte (`\u0000`).  Used by both the memory and SQLite stores
+ * to guard every stored string; node:sqlite would otherwise silently truncate TEXT binds at the first NUL.
+ * For workspace ids use `assertWorkspaceId` from `store-validation.ts` instead.
+ */
+export function validateString(s: string, what: string): void {
+  assertNoNul(s, what);
+}
+
+export { assertWorkspaceId };
 
 /**
  * Hosted-mode workspace storage. All data access goes through `scope(id)`, a handle bound to one

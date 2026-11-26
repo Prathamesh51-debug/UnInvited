@@ -5,10 +5,12 @@ import { createSqliteWorkspaceStore } from '../../src/hosted/sqlite-store.js';
 import type { NewWorkspace, RegistryRow, StoredConfig, WorkspaceStore } from '../../src/hosted/store.js';
 
 const AUDIT_ROWS = 3;
+// Mirrors the store's shared rule: the id part of a `uiw1.<id>.<secret>` workspace key (base64url).
+const ID_OK = /^[A-Za-z0-9_-]{1,64}$/;
 const REVOCATION_ID = /^[^\s\p{Cc}]+$/u;
 const TIMEOUT_MS = 180_000;
 
-// Hostile strings: SQL, LIKE wildcards, path traversal, case twins, prefixes, NUL, empty, prototype names.
+// Hostile strings: SQL, LIKE wildcards, path traversal, case twins, prefixes, empty, prototype names.
 const HOSTILE = [
   "a'; DROP TABLE workspaces; --",
   "a' OR '1'='1",
@@ -29,36 +31,71 @@ const HOSTILE = [
 
 const NUL_STRINGS = ['a\u0000b', 'a\u0000', '\u0000'];
 const HOSTILE_PLAIN = HOSTILE.filter((s) => !s.includes('\u0000'));
-const mkText = (list: readonly string[]) => fc.oneof(fc.constantFrom(...list), fc.string({ unit: 'grapheme', maxLength: 8 }));
-const textArb = mkText(HOSTILE_PLAIN);
-const nulTextArb = mkText([...HOSTILE_PLAIN, ...NUL_STRINGS]);
-const keyArb = fc.oneof(
-  { weight: 4, arbitrary: fc.constantFrom('k', 'K', 'k1', "k'--", '%', '_', 'a') },
-  { weight: 1, arbitrary: textArb },
-);
-const idsArb = fc.uniqueArray(textArb, { minLength: 2, maxLength: 4 });
-const nulIdsArb = fc.uniqueArray(nulTextArb, { minLength: 2, maxLength: 4 });
 
-const configArb: fc.Arbitrary<StoredConfig> = fc.record({
-  servers: fc.array(
-    fc.record({ alias: textArb, url: textArb, headers: fc.dictionary(fc.constantFrom('h1', 'h2', 'H1'), textArb, { maxKeys: 2 }) }),
-    { maxLength: 2 },
-  ),
-  resources: fc.dictionary(fc.constantFrom('s1', 's2', 'S1'), fc.dictionary(fc.constantFrom('t1', 't2'), fc.record({ arg: textArb }), { maxKeys: 2 }), {
-    maxKeys: 2,
-  }),
-});
+/** Any NUL at any depth of a stored value (string, array element, or object key/value). */
+function hasNul(value: unknown): boolean {
+  if (typeof value === 'string') return value.includes('\u0000');
+  if (Array.isArray(value)) return value.some(hasNul);
+  if (value !== null && typeof value === 'object') {
+    return Object.entries(value).some(([k, v]) => k.includes('\u0000') || hasNul(v));
+  }
+  return false;
+}
 
-const rowArb: fc.Arbitrary<RegistryRow> = fc.record({
-  id: fc.constantFrom('r1', 'r2', 'r3', "r'--"),
-  label: textArb,
-  createdAtMs: fc.nat(100),
-  expiresAtMs: fc.nat(100),
-  tools: fc.array(textArb, { maxLength: 2 }),
-  prefixes: fc.array(textArb, { maxLength: 2 }),
-  rules: fc.constant({ args: [] }),
-  revocationIds: fc.array(keyArb, { maxLength: 2 }),
-}) as fc.Arbitrary<RegistryRow>;
+const mkText = (extra: readonly string[]) =>
+  fc.oneof(fc.constantFrom(...HOSTILE_PLAIN, ...extra), fc.string({ unit: 'grapheme', maxLength: 8 }));
+const textArb = mkText([]);
+const nulTextArb = mkText(NUL_STRINGS);
+
+// Workspace ids: mostly the base64url shape `newWorkspaceKey()` produces, with a sprinkling of
+// hostile shapes (including NUL) whose create the model must predict as rejected.
+const BAD_IDS_PLAIN = ['', 'a b', 'a/b', '../b', "a'; DROP TABLE workspaces; --", 'x'.repeat(65)];
+const BAD_IDS_NUL = [...NUL_STRINGS, 'a b', "a'; DROP TABLE workspaces; --"];
+const idPoolArb = (nul: boolean) =>
+  fc.oneof(
+    { weight: 8, arbitrary: fc.stringMatching(/^[A-Za-z0-9_-]{2,12}$/) },
+    { weight: 1, arbitrary: fc.constantFrom(...(nul ? BAD_IDS_NUL : BAD_IDS_PLAIN)) },
+  );
+const idsArb = fc.uniqueArray(idPoolArb(false), { minLength: 2, maxLength: 4 });
+const nulIdsArb = fc.uniqueArray(idPoolArb(true), { minLength: 2, maxLength: 4 });
+
+const mkConfig = (t: fc.Arbitrary<string>): fc.Arbitrary<StoredConfig> =>
+  fc.record({
+    servers: fc.array(
+      fc.record({
+        alias: t,
+        url: t,
+        headers: fc.dictionary(fc.constantFrom('h1', 'h2', 'H1'), t, { maxKeys: 2 }),
+      }),
+      { maxLength: 2 },
+    ),
+    resources: fc.dictionary(
+      fc.constantFrom('s1', 's2', 'S1'),
+      fc.dictionary(fc.constantFrom('t1', 't2'), fc.record({ arg: t }), { maxKeys: 2 }),
+      { maxKeys: 2 },
+    ),
+  });
+
+const mkRow = (t: fc.Arbitrary<string>): fc.Arbitrary<RegistryRow> =>
+  fc.record({
+    id: fc.constantFrom('r1', 'r2', 'r3', "r'--"),
+    label: t,
+    createdAtMs: fc.nat(100),
+    expiresAtMs: fc.nat(100),
+    tools: fc.array(t, { maxLength: 2 }),
+    prefixes: fc.array(t, { maxLength: 2 }),
+    rules: fc.constant({ args: [] }),
+    revocationIds: fc.array(t, { maxLength: 2 }),
+  }) as fc.Arbitrary<RegistryRow>;
+
+const mkKeys = (t: fc.Arbitrary<string>, nul: boolean) =>
+  fc.oneof(
+    {
+      weight: 4,
+      arbitrary: fc.constantFrom('k', 'K', 'k1', "k'--", '%', '_', 'a', 'k\n', ...(nul ? ['k\u0000', 'a\u0000b'] : [])),
+    },
+    { weight: 1, arbitrary: t },
+  );
 
 type Op =
   | { t: 'create'; w: number; cap: number; now: number; tag: string }
@@ -74,19 +111,22 @@ type Op =
   | { t: 'expire'; before: number };
 
 const wArb = fc.nat(4); // index into ids; values >= ids.length map to a never-created ghost id
-const opArb: fc.Arbitrary<Op> = fc.oneof(
-  { weight: 3, arbitrary: fc.record({ t: fc.constant('create' as const), w: wArb, cap: fc.integer({ min: 1, max: 5 }), now: fc.nat(20), tag: textArb }) },
-  { weight: 2, arbitrary: fc.record({ t: fc.constant('touch' as const), w: wArb, now: fc.nat(30) }) },
-  { weight: 1, arbitrary: fc.record({ t: fc.constant('setKeyHash' as const), w: wArb, v: textArb }) },
-  { weight: 1, arbitrary: fc.record({ t: fc.constant('setDemo' as const), w: wArb, v: fc.boolean() }) },
-  { weight: 2, arbitrary: fc.record({ t: fc.constant('cfgSave' as const), w: wArb, c: configArb }) },
-  { weight: 2, arbitrary: fc.record({ t: fc.constant('lockWrite' as const), w: wArb, v: textArb }) },
-  { weight: 2, arbitrary: fc.record({ t: fc.constant('regPut' as const), w: wArb, r: rowArb }) },
-  { weight: 4, arbitrary: fc.record({ t: fc.constantFrom('uInc' as const, 'uRel' as const, 'uReset' as const, 'revoke' as const), w: wArb, k: keyArb }) },
-  { weight: 3, arbitrary: fc.record({ t: fc.constant('audit' as const), w: wArb, line: textArb }) },
-  { weight: 1, arbitrary: fc.record({ t: fc.constant('delete' as const), w: wArb }) },
-  { weight: 1, arbitrary: fc.record({ t: fc.constant('expire' as const), before: fc.nat(30) }) },
-);
+const mkOps = (t: fc.Arbitrary<string>, cfg: fc.Arbitrary<StoredConfig>, row: fc.Arbitrary<RegistryRow>, keys: fc.Arbitrary<string>): fc.Arbitrary<Op> =>
+  fc.oneof(
+    { weight: 3, arbitrary: fc.record({ t: fc.constant('create' as const), w: wArb, cap: fc.integer({ min: 1, max: 5 }), now: fc.nat(20), tag: t }) },
+    { weight: 2, arbitrary: fc.record({ t: fc.constant('touch' as const), w: wArb, now: fc.nat(30) }) },
+    { weight: 1, arbitrary: fc.record({ t: fc.constant('setKeyHash' as const), w: wArb, v: t }) },
+    { weight: 1, arbitrary: fc.record({ t: fc.constant('setDemo' as const), w: wArb, v: fc.boolean() }) },
+    { weight: 2, arbitrary: fc.record({ t: fc.constant('cfgSave' as const), w: wArb, c: cfg }) },
+    { weight: 2, arbitrary: fc.record({ t: fc.constant('lockWrite' as const), w: wArb, v: t }) },
+    { weight: 2, arbitrary: fc.record({ t: fc.constant('regPut' as const), w: wArb, r: row }) },
+    { weight: 4, arbitrary: fc.record({ t: fc.constantFrom('uInc' as const, 'uRel' as const, 'uReset' as const, 'revoke' as const), w: wArb, k: keys }) },
+    { weight: 3, arbitrary: fc.record({ t: fc.constant('audit' as const), w: wArb, line: t }) },
+    { weight: 1, arbitrary: fc.record({ t: fc.constant('delete' as const), w: wArb }) },
+    { weight: 1, arbitrary: fc.record({ t: fc.constant('expire' as const), before: fc.nat(30) }) },
+  );
+const opArb = mkOps(textArb, mkConfig(textArb), mkRow(textArb), mkKeys(textArb, false));
+const nulOpArb = mkOps(nulTextArb, mkConfig(nulTextArb), mkRow(nulTextArb), mkKeys(nulTextArb, true));
 
 /** Model of ONE workspace. Each workspace gets its own instance; an operation only ever reaches one. */
 interface Model {
@@ -154,8 +194,9 @@ function expected(models: Map<string, Model>, ids: string[], keys: Set<string>):
     const usage: Record<string, Result> = {};
     const revoked: Record<string, Result> = {};
     for (const k of keys) {
-      usage[k] = { ok: m.usage.get(k) ?? 0 };
-      revoked[k] = { ok: m.revoked.has(k) };
+      // A NUL key is rejected by every usage and revocation read, exactly like the writes.
+      usage[k] = k.includes('\u0000') ? gone : { ok: m.usage.get(k) ?? 0 };
+      revoked[k] = k.includes('\u0000') ? gone : { ok: m.revoked.has(k) };
     }
     out[id] = {
       rec: { ...m.rec, lastSeenMs: m.lastSeenMs, demoChanged: m.demoChanged },
@@ -192,11 +233,24 @@ async function runSequence(make: () => WorkspaceStore, idList: string[], ops: Op
       switch (op.t) {
         case 'create': {
           const rec = newRecord(id, op.now, op.tag);
+          // The store rejects an id outside the base64url workspace-id shape, and any record field
+          // holding a NUL (the tag reaches keyHash, sealedRootKey, rootPublic and session).
+          const valid = ID_OK.test(id) && !hasNul(op.tag);
           real = await attempt(() => store.create(rec, op.cap));
-          if (m !== undefined) want = gone;
+          if (!valid || m !== undefined) want = gone;
           else if (models.size >= op.cap) want = { ok: 'full' };
           else {
-            models.set(id, { rec, lastSeenMs: op.now, demoChanged: false, config: { servers: [], resources: {} }, lock: undefined, registry: new Map(), usage: new Map(), revoked: new Set(), audit: [] });
+            models.set(id, {
+              rec,
+              lastSeenMs: op.now,
+              demoChanged: false,
+              config: { servers: [], resources: {} },
+              lock: undefined,
+              registry: new Map(),
+              usage: new Map(),
+              revoked: new Set(),
+              audit: [],
+            });
             want = { ok: 'ok' };
           }
           break;
@@ -208,8 +262,8 @@ async function runSequence(make: () => WorkspaceStore, idList: string[], ops: Op
           break;
         case 'setKeyHash':
           real = await attempt(() => d.setKeyHash(op.v));
-          if (m) m.rec = { ...m.rec, keyHash: op.v };
-          want = m ? { ok: null } : gone;
+          if (m && !op.v.includes('\u0000')) m.rec = { ...m.rec, keyHash: op.v };
+          want = m && !op.v.includes('\u0000') ? { ok: null } : m ? gone : gone;
           break;
         case 'setDemo':
           real = await attempt(() => d.setDemoChanged(op.v));
@@ -218,37 +272,43 @@ async function runSequence(make: () => WorkspaceStore, idList: string[], ops: Op
           break;
         case 'cfgSave':
           real = await attempt(() => d.config.save(op.c));
-          if (m) m.config = structuredClone(op.c);
-          want = m ? { ok: null } : gone;
+          if (m && !hasNul(op.c)) m.config = structuredClone(op.c);
+          want = m && !hasNul(op.c) ? { ok: null } : m ? gone : gone;
           break;
         case 'lockWrite':
           real = await attempt(() => d.lock.write(op.v));
-          if (m) m.lock = op.v;
-          want = m ? { ok: null } : gone;
+          if (m && !op.v.includes('\u0000')) m.lock = op.v;
+          want = m && !op.v.includes('\u0000') ? { ok: null } : m ? gone : gone;
           break;
         case 'regPut':
           real = await attempt(() => d.registry.put(op.r));
-          if (m) m.registry.set(op.r.id, structuredClone(op.r));
-          want = m ? { ok: null } : gone;
+          if (m && !hasNul(op.r)) m.registry.set(op.r.id, structuredClone(op.r));
+          want = m && !hasNul(op.r) ? { ok: null } : m ? gone : gone;
           break;
-        case 'uInc':
+        case 'uInc': {
+          const ok = m !== undefined && !op.k.includes('\u0000');
           real = await attempt(() => d.usage.increment(op.k));
-          if (m) m.usage.set(op.k, (m.usage.get(op.k) ?? 0) + 1);
-          want = m ? { ok: m.usage.get(op.k) } : gone;
+          if (ok) {
+            m.usage.set(op.k, (m.usage.get(op.k) ?? 0) + 1);
+            want = { ok: m.usage.get(op.k) };
+          } else want = gone;
           break;
-        case 'uRel':
+        }
+        case 'uRel': {
+          const ok = m !== undefined && !op.k.includes('\u0000');
           real = await attempt(() => d.usage.release(op.k));
-          if (m) {
+          if (ok) {
             const n = (m.usage.get(op.k) ?? 0) - 1;
             if (n > 0) m.usage.set(op.k, n);
             else if ((m.usage.get(op.k) ?? 0) > 0) m.usage.delete(op.k);
-          }
-          want = m ? { ok: null } : gone;
+            want = { ok: null };
+          } else want = gone;
           break;
+        }
         case 'uReset':
           real = await attempt(() => d.usage.reset(op.k));
-          if (m) m.usage.delete(op.k);
-          want = m ? { ok: null } : gone;
+          if (m && !op.k.includes('\u0000')) m.usage.delete(op.k);
+          want = m && !op.k.includes('\u0000') ? { ok: null } : gone;
           break;
         case 'revoke':
           real = await attempt(() => d.revocations.revoke(op.k));
@@ -257,8 +317,8 @@ async function runSequence(make: () => WorkspaceStore, idList: string[], ops: Op
           break;
         case 'audit':
           real = await attempt(() => d.audit.append(op.line));
-          if (m) m.audit = [...m.audit, op.line].slice(-AUDIT_ROWS);
-          want = m ? { ok: null } : gone;
+          if (m && !op.line.includes('\u0000')) m.audit = [...m.audit, op.line].slice(-AUDIT_ROWS);
+          want = m && !op.line.includes('\u0000') ? { ok: null } : m ? gone : gone;
           break;
         case 'delete':
           real = await attempt(() => d.delete());
@@ -314,14 +374,15 @@ describe.each(factories)('workspace isolation, %s store', (_name, make) => {
     TIMEOUT_MS,
   );
 
-  // Known failing on sqlite: node:sqlite truncates TEXT binds at NUL, so id "a\u0000" aliases id "a" (ids only are exercised here; values such as keyHash, lock text and audit lines truncate the same way).
-  // Documented with it.fails so CI stays green while the counterexample is still asserted; remove .fails once the store rejects NUL.
-  const nulIt = _name.startsWith('sqlite') ? it.fails : it;
-  nulIt(
+  // Feature: hosted-mode, Property 1: Workspace isolation
+  // **Validates: Requirements 2.1, 2.2, 2.6**
+  it(
     'Property 1 (NUL bytes in ids and values): the same model equality holds',
     async () => {
       await fc.assert(
-        fc.asyncProperty(nulIdsArb, fc.array(opArb, { minLength: 1, maxLength: 40 }), (ids, ops) => runSequence(make, ids, ops)),
+        fc.asyncProperty(nulIdsArb, fc.array(nulOpArb, { minLength: 1, maxLength: 40 }), (ids, ops) =>
+          runSequence(make, ids, ops),
+        ),
       );
     },
     TIMEOUT_MS,

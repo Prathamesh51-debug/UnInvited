@@ -9,6 +9,7 @@ import {
   type WorkspaceRecord,
   type WorkspaceStore,
 } from './store.js';
+import { assertNoNul, assertWorkspaceId, isWorkspaceId } from './store-validation.js';
 
 export const DEFAULT_AUDIT_ROWS = 1000;
 
@@ -34,7 +35,7 @@ export function createMemoryWorkspaceStore(options: MemoryStoreOptions = {}): Wo
   let closed = false;
 
   const alive = (id: string): Bucket => {
-    const b = closed ? undefined : buckets.get(id);
+    const b = closed || !isWorkspaceId(id) ? undefined : buckets.get(id);
     if (b === undefined) throw new WorkspaceGoneError();
     return b;
   };
@@ -48,37 +49,59 @@ export function createMemoryWorkspaceStore(options: MemoryStoreOptions = {}): Wo
   };
 
   function scope(id: string): WorkspaceData {
+    const keyed = (k: string, what: string): Promise<Bucket> =>
+      act(id, (b) => {
+        assertNoNul(k, what);
+        return b;
+      });
     const usage: UsageStore = {
-      increment: (k) => act(id, (b) => b).then((b) => b.usage.increment(k)),
-      release: (k) => act(id, (b) => b).then((b) => b.usage.release(k)),
-      peek: (k) => act(id, (b) => b).then((b) => b.usage.peek(k)),
-      reset: (k) => act(id, (b) => b).then((b) => b.usage.reset(k)),
+      increment: (k) => keyed(k, 'usage key').then((b) => b.usage.increment(k)),
+      release: (k) => keyed(k, 'usage key').then((b) => b.usage.release(k)),
+      peek: (k) => keyed(k, 'usage key').then((b) => b.usage.peek(k)),
+      reset: (k) => keyed(k, 'usage key').then((b) => b.usage.reset(k)),
     };
     const revocations: RevocationStore = {
-      revoke: (k) => act(id, (b) => b).then((b) => b.revocations.revoke(k)),
-      isRevoked: (k) => act(id, (b) => b).then((b) => b.revocations.isRevoked(k)),
+      revoke: (k) => keyed(k, 'revocation id').then((b) => b.revocations.revoke(k)),
+      isRevoked: (k) => keyed(k, 'revocation id').then((b) => b.revocations.isRevoked(k)),
     };
     return {
       touch: (nowMs) => act(id, (b) => void (b.rec.lastSeenMs = nowMs)),
-      setKeyHash: (hash) => act(id, (b) => void (b.rec.keyHash = hash)),
+      setKeyHash: (hash) =>
+        act(id, (b) => {
+          assertNoNul(hash, 'key hash');
+          b.rec.keyHash = hash;
+        }),
       delete: () => act(id, () => void buckets.delete(id)),
       config: {
         load: () => act(id, (b) => structuredClone(b.config)),
-        save: (c) => act(id, (b) => void (b.config = structuredClone(c))),
+        save: (c) =>
+          act(id, (b) => {
+            assertNoNul(c, 'config');
+            b.config = structuredClone(c);
+          }),
       },
       lock: {
         read: () => act(id, (b) => b.lock),
-        write: (text) => act(id, (b) => void (b.lock = text)),
+        write: (text) =>
+          act(id, (b) => {
+            assertNoNul(text, 'lock text');
+            b.lock = text;
+          }),
       },
       registry: {
         list: () => act(id, (b) => [...b.registry.values()].map((r) => structuredClone(r))),
-        put: (r) => act(id, (b) => void b.registry.set(r.id, structuredClone(r))),
+        put: (r) =>
+          act(id, (b) => {
+            assertNoNul(r, 'registry row');
+            b.registry.set(r.id, structuredClone(r));
+          }),
       },
       usage,
       revocations,
       audit: {
         append: (line) =>
           act(id, (b) => {
+            assertNoNul(line, 'audit line');
             b.audit.push(line);
             if (b.audit.length > auditRows) b.audit.splice(0, b.audit.length - auditRows);
           }),
@@ -96,6 +119,12 @@ export function createMemoryWorkspaceStore(options: MemoryStoreOptions = {}): Wo
     create(rec: NewWorkspace, cap: number) {
       // Check and insert in one synchronous step: atomic within the event loop.
       if (closed) return Promise.reject(new WorkspaceGoneError());
+      try {
+        assertWorkspaceId(rec.id);
+        assertNoNul([rec.keyHash, rec.sealedRootKey, rec.rootPublic, rec.session], 'workspace record');
+      } catch (e) {
+        return Promise.reject(e);
+      }
       if (buckets.has(rec.id)) return Promise.reject(new Error('workspace id already exists'));
       if (buckets.size >= cap) return Promise.resolve('full' as const);
       buckets.set(rec.id, {
@@ -110,7 +139,7 @@ export function createMemoryWorkspaceStore(options: MemoryStoreOptions = {}): Wo
       return Promise.resolve('ok' as const);
     },
     find: (id) => {
-      const b = closed ? undefined : buckets.get(id);
+      const b = closed || !isWorkspaceId(id) ? undefined : buckets.get(id);
       return Promise.resolve(b === undefined ? undefined : { ...b.rec });
     },
     scope,

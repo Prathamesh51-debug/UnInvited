@@ -13,6 +13,7 @@ import {
   type WorkspaceRecord,
   type WorkspaceStore,
 } from './store.js';
+import { assertNoNul, assertWorkspaceId, isWorkspaceId } from './store-validation.js';
 
 export const SQLITE_SCHEMA_VERSION = 1;
 
@@ -116,7 +117,7 @@ export function createSqliteWorkspaceStore(dbPath: string, options: SqliteStoreO
   }
 
   const requireWorkspace = (id: string): void => {
-    if (closed || one('SELECT 1 AS x FROM workspaces WHERE id = ?', id) === undefined) throw new WorkspaceGoneError();
+    if (closed || !isWorkspaceId(id) || one('SELECT 1 AS x FROM workspaces WHERE id = ?', id) === undefined) throw new WorkspaceGoneError();
   };
   /** Runs `fn` in a transaction after checking the workspace still exists; failures become rejections. */
   const act = <T>(id: string, fn: () => T): Promise<T> => {
@@ -147,6 +148,7 @@ export function createSqliteWorkspaceStore(dbPath: string, options: SqliteStoreO
     const usage: UsageStore = {
       increment: (k) =>
         act(id, () => {
+          assertNoNul(k, 'usage key');
           run(
             'INSERT INTO usage (workspace_id, key, count) VALUES (?, ?, 1) ' +
               'ON CONFLICT (workspace_id, key) DO UPDATE SET count = MIN(count + 1, ?)',
@@ -158,35 +160,59 @@ export function createSqliteWorkspaceStore(dbPath: string, options: SqliteStoreO
         }),
       release: (k) =>
         act(id, () => {
+          assertNoNul(k, 'usage key');
           run('UPDATE usage SET count = count - 1 WHERE workspace_id = ? AND key = ? AND count > 0', id, k);
           run('DELETE FROM usage WHERE workspace_id = ? AND key = ? AND count <= 0', id, k);
         }),
       peek: (k) =>
-        act(id, () => Number(one('SELECT count FROM usage WHERE workspace_id = ? AND key = ?', id, k)?.['count'] ?? 0)),
-      reset: (k) => act(id, () => void run('DELETE FROM usage WHERE workspace_id = ? AND key = ?', id, k)),
+        act(id, () => {
+          assertNoNul(k, 'usage key');
+          return Number(one('SELECT count FROM usage WHERE workspace_id = ? AND key = ?', id, k)?.['count'] ?? 0);
+        }),
+      reset: (k) =>
+        act(id, () => {
+          assertNoNul(k, 'usage key');
+          run('DELETE FROM usage WHERE workspace_id = ? AND key = ?', id, k);
+        }),
     };
     const revocations: RevocationStore = {
       revoke: (k) =>
         act(id, () => {
+          assertNoNul(k, 'revocation id');
           if (!REVOCATION_ID.test(k)) throw new TypeError('invalid revocation id');
           run('INSERT OR IGNORE INTO revocations (workspace_id, key) VALUES (?, ?)', id, k);
         }),
       isRevoked: (k) =>
-        act(id, () => one('SELECT 1 AS x FROM revocations WHERE workspace_id = ? AND key = ?', id, k) !== undefined),
+        act(id, () => {
+          assertNoNul(k, 'revocation id');
+          return one('SELECT 1 AS x FROM revocations WHERE workspace_id = ? AND key = ?', id, k) !== undefined;
+        }),
     };
     return {
       touch: (nowMs) => act(id, () => void run('UPDATE workspaces SET last_seen_ms = ? WHERE id = ?', nowMs, id)),
-      setKeyHash: (hash) => act(id, () => void run('UPDATE workspaces SET key_hash = ? WHERE id = ?', hash, id)),
+      setKeyHash: (hash) =>
+        act(id, () => {
+          assertNoNul(hash, 'key hash');
+          run('UPDATE workspaces SET key_hash = ? WHERE id = ?', hash, id);
+        }),
       delete: () => act(id, () => void run('DELETE FROM workspaces WHERE id = ?', id)),
       config: {
         load: () =>
           act(id, () => JSON.parse(one('SELECT config_json FROM workspaces WHERE id = ?', id)?.['config_json'] as string) as StoredConfig),
-        save: (c) => act(id, () => void run('UPDATE workspaces SET config_json = ? WHERE id = ?', JSON.stringify(c), id)),
+        save: (c) =>
+          act(id, () => {
+            assertNoNul(c, 'config');
+            run('UPDATE workspaces SET config_json = ? WHERE id = ?', JSON.stringify(c), id);
+          }),
       },
       lock: {
         read: () =>
           act(id, () => (one('SELECT lock_text FROM workspaces WHERE id = ?', id)?.['lock_text'] as string | null | undefined) ?? undefined),
-        write: (text) => act(id, () => void run('UPDATE workspaces SET lock_text = ? WHERE id = ?', text, id)),
+        write: (text) =>
+          act(id, () => {
+            assertNoNul(text, 'lock text');
+            run('UPDATE workspaces SET lock_text = ? WHERE id = ?', text, id);
+          }),
       },
       registry: {
         list: () =>
@@ -196,23 +222,23 @@ export function createSqliteWorkspaceStore(dbPath: string, options: SqliteStoreO
             ),
           ),
         put: (r) =>
-          act(
-            id,
-            () =>
-              void run(
-                'INSERT INTO registry (workspace_id, id, row_json) VALUES (?, ?, ?) ' +
-                  'ON CONFLICT (workspace_id, id) DO UPDATE SET row_json = excluded.row_json',
-                id,
-                r.id,
-                JSON.stringify(r),
-              ),
-          ),
+          act(id, () => {
+            assertNoNul(r, 'registry row');
+            run(
+              'INSERT INTO registry (workspace_id, id, row_json) VALUES (?, ?, ?) ' +
+                'ON CONFLICT (workspace_id, id) DO UPDATE SET row_json = excluded.row_json',
+              id,
+              r.id,
+              JSON.stringify(r),
+            );
+          }),
       },
       usage,
       revocations,
       audit: {
         append: (line) =>
           act(id, () => {
+            assertNoNul(line, 'audit line');
             const seq = Number(one('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM audit WHERE workspace_id = ?', id)?.['n']);
             run('INSERT INTO audit (workspace_id, seq, line) VALUES (?, ?, ?)', id, seq, line);
             run('DELETE FROM audit WHERE workspace_id = ? AND seq <= ?', id, seq - auditRows);
@@ -242,6 +268,8 @@ export function createSqliteWorkspaceStore(dbPath: string, options: SqliteStoreO
     create: (rec: NewWorkspace, cap: number) =>
       guard(() => {
         if (closed) throw new WorkspaceGoneError();
+        assertWorkspaceId(rec.id);
+        assertNoNul([rec.keyHash, rec.sealedRootKey, rec.rootPublic, rec.session], 'workspace record');
         return tx(() => {
           if (one('SELECT 1 AS x FROM workspaces WHERE id = ?', rec.id) !== undefined) {
             throw new Error('workspace id already exists');
@@ -264,7 +292,7 @@ export function createSqliteWorkspaceStore(dbPath: string, options: SqliteStoreO
       }),
     find: (id) =>
       guard(() => {
-        if (closed) return undefined;
+        if (closed || !isWorkspaceId(id)) return undefined;
         const r = one('SELECT * FROM workspaces WHERE id = ?', id);
         return r === undefined ? undefined : toRecord(r);
       }),
