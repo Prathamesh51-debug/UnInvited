@@ -11,5 +11,5 @@
       "@uninvited/gateway/console-types": ["../../packages/gateway/src/console/types.ts"]
     }
   },
-  "include": ["src", "test", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src", "test", "vite.config.ts", "vite.console.config.ts", "vitest.config.ts"]
 }
