@@ -84,7 +84,7 @@ describe('console tools', () => {
   });
 
   it('unknown alias is refused', async () => {
-    expect(await code(mod.listTools('nope'))).toBe('policy_denied');
+    expect(await code(mod.listTools('nope'))).toBe('not_found');
   });
 
   it('identity approval needs the id the user saw', async () => {

@@ -129,19 +129,19 @@ export function createServers(deps: ServersDeps): ServersModule {
     try {
       text = await readFile(configPath, 'utf8');
     } catch {
-      throw new ConsoleError('policy_denied', 500);
+      throw new ConsoleError('config_invalid', 500);
     }
     let raw: unknown;
     try {
       raw = JSON.parse(text);
       if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('shape');
     } catch {
-      throw new ConsoleError('policy_denied', 500);
+      throw new ConsoleError('config_invalid', 500);
     }
     try {
       return { raw: raw as RawConfig, config: parseConfig(text, baseDir) };
     } catch (e) {
-      if (e instanceof ConfigError) throw new ConsoleError('policy_denied', 500);
+      if (e instanceof ConfigError) throw new ConsoleError('config_invalid', 500);
       throw e;
     }
   }
@@ -157,7 +157,7 @@ export function createServers(deps: ServersDeps): ServersModule {
     try {
       config = parseConfig(text, baseDir);
     } catch (e) {
-      if (e instanceof ConfigError) throw new ConsoleError('policy_denied', 400);
+      if (e instanceof ConfigError) throw new ConsoleError('invalid_input', 400);
       throw e;
     }
     await writeTextAtomic(configPath, text, deps.rename);
@@ -212,7 +212,7 @@ export function createServers(deps: ServersDeps): ServersModule {
     return withMutex(configPath, async () => {
       const { raw } = await readRaw();
       const servers = rawServers(raw);
-      if (servers.some((s) => s.alias === entry.alias)) throw new ConsoleError('policy_denied', 409);
+      if (servers.some((s) => s.alias === entry.alias)) throw new ConsoleError('conflict', 409);
       return commit({ ...raw, servers: [...servers, entry] });
     });
   }
@@ -226,7 +226,7 @@ export function createServers(deps: ServersDeps): ServersModule {
     async refreshServer(alias) {
       const config = await readConfig();
       const server = config.servers.find((s) => s.alias === alias);
-      if (server === undefined) throw new ConsoleError('policy_denied', 404);
+      if (server === undefined) throw new ConsoleError('not_found', 404);
       if (server.transport === 'stdio') {
         // A stdio upstream starts only with an approved identity (Requirement 5.8).
         const id = await resolveIdentity(server, config.baseDir, connector);
@@ -265,7 +265,7 @@ export function createServers(deps: ServersDeps): ServersModule {
       try {
         url = new URL(input.url);
       } catch {
-        throw new ConsoleError('policy_denied', 400);
+        throw new ConsoleError('invalid_input', 400);
       }
       try {
         policy.checkUrl(url);
@@ -277,7 +277,7 @@ export function createServers(deps: ServersDeps): ServersModule {
       if (headers !== undefined) entry.headers = headers;
       const config = await appendServer(entry);
       const added = config.servers.find((s) => s.alias === input.alias);
-      if (added === undefined) throw new ConsoleError('policy_denied', 500);
+      if (added === undefined) throw new ConsoleError('config_invalid', 500);
       return viewOf(config, added);
     },
 
@@ -285,7 +285,7 @@ export function createServers(deps: ServersDeps): ServersModule {
       await withMutex(configPath, async () => {
         const { raw } = await readRaw();
         const servers = rawServers(raw);
-        if (!servers.some((s) => s.alias === alias)) throw new ConsoleError('policy_denied', 404);
+        if (!servers.some((s) => s.alias === alias)) throw new ConsoleError('not_found', 404);
         const next: RawConfig = { ...raw, servers: servers.filter((s) => s.alias !== alias) };
         if (typeof raw.resources === 'object' && raw.resources !== null && !Array.isArray(raw.resources)) {
           const { [alias]: _dropped, ...rest } = raw.resources as Record<string, unknown>;
@@ -306,11 +306,11 @@ export function createServers(deps: ServersDeps): ServersModule {
       // Dry run of the exact validation the confirm step will do. Nothing is written or started.
       const { raw } = await readRaw();
       const servers = rawServers(raw);
-      if (servers.some((s) => s.alias === server.alias)) throw new ConsoleError('policy_denied', 409);
+      if (servers.some((s) => s.alias === server.alias)) throw new ConsoleError('conflict', 409);
       try {
         parseConfig(JSON.stringify({ ...raw, servers: [...servers, server] }), baseDir);
       } catch (e) {
-        if (e instanceof ConfigError) throw new ConsoleError('policy_denied', 400);
+        if (e instanceof ConfigError) throw new ConsoleError('invalid_input', 400);
         throw e;
       }
       const t = now().getTime();
@@ -330,13 +330,13 @@ export function createServers(deps: ServersDeps): ServersModule {
       const p = proposals.get(proposalId);
       if (p === undefined || now().getTime() - p.createdAt > PROPOSAL_TTL_MS) {
         proposals.delete(proposalId);
-        throw new ConsoleError('policy_denied', 400);
+        throw new ConsoleError('not_found', 404);
       }
-      if (commandLine !== p.commandLine) throw new ConsoleError('policy_denied', 400);
+      if (commandLine !== p.commandLine) throw new ConsoleError('invalid_input', 400);
       const config = await appendServer({ ...p.server });
       proposals.delete(proposalId);
       const added = config.servers.find((s) => s.alias === p.server.alias);
-      if (added === undefined) throw new ConsoleError('policy_denied', 500);
+      if (added === undefined) throw new ConsoleError('config_invalid', 500);
       return viewOf(config, added);
     },
   };

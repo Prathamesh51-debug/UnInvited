@@ -368,7 +368,7 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
       const at = now();
       const registry = await loadRegistry();
       const parent = registry.items.find((r) => r.id === input.parentId);
-      if (parent === undefined) throw new ConsoleError('token_invalid', 404);
+      if (parent === undefined) throw new ConsoleError('not_found', 404);
 
       let parentText = input.token;
       if (parentText === undefined) {
@@ -447,7 +447,7 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
     async revoke(id) {
       const registry = await loadRegistry();
       const record = registry.items.find((r) => r.id === id);
-      if (record === undefined) throw new ConsoleError('token_invalid', 404);
+      if (record === undefined) throw new ConsoleError('not_found', 404);
       const last = record.revocationIds[record.revocationIds.length - 1];
       if (last === undefined) throw new ConsoleError('token_invalid', 400);
       // A failed write throws a plain error (500), and the status stays as it was.

@@ -146,7 +146,8 @@ export function createLiveSource(deps: LiveDeps): LiveSource {
         parsed = new URL(url);
         deps.policy.checkUrl(parsed);
       } catch (e) {
-        if (e instanceof PolicyError || e instanceof TypeError) throw new ConsoleError('policy_denied', 400);
+        if (e instanceof PolicyError) throw new ConsoleError('policy_denied', 400);
+        if (e instanceof TypeError) throw new ConsoleError('invalid_input', 400);
         throw e;
       }
       if (session !== undefined && (session === '' || session.length > MAX_SESSION_LENGTH)) {

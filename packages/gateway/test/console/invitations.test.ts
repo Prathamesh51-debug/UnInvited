@@ -129,7 +129,7 @@ describe('invitation registry', () => {
     byId = new Map((await service.list()).map((v) => [v.id, v.status]));
     expect(byId.get(parent.view.id)).toBe('revoked');
     expect(byId.get(sibling.view.id)).toBe('revoked');
-    expect(await code(service.revoke('nope'))).toBe('token_invalid');
+    expect(await code(service.revoke('nope'))).toBe('not_found');
   });
 
   it('reads expired once the clock passes the expiry', async () => {

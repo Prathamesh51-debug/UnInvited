@@ -47,7 +47,7 @@ async function fetchTools(connector: UpstreamConnector, server: UpstreamServer, 
     await client.connect(await connector(server, baseDir));
     return await listAllTools(client);
   } catch {
-    throw new ConsoleError('policy_denied', 502);
+    throw new ConsoleError('upstream_unreachable', 502);
   } finally {
     await client.close().catch(() => undefined);
   }
@@ -78,10 +78,10 @@ export function createToolsModule(deps: ToolsDeps): ToolsModule {
   async function context(alias: string) {
     const config = await deps.loadConfig();
     const server = config.servers.find((s) => s.alias === alias);
-    if (server === undefined) throw new ConsoleError('policy_denied', 404);
+    if (server === undefined) throw new ConsoleError('not_found', 404);
     const lock = await readLock(config.lockfile);
     const idOut = await resolveIdentity(server, config.baseDir, deps.connector);
-    if (!idOut.ok) throw new ConsoleError('policy_denied', 502);
+    if (!idOut.ok) throw new ConsoleError('upstream_unreachable', 502);
     return { config, server, lock, idOut, entry: lock.servers[alias] };
   }
 

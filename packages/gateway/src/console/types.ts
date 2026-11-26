@@ -4,7 +4,16 @@
 
 export type ErrorCode =
   | 'header_not_env'
+  /** Only a real UpstreamPolicy refusal (scheme, userinfo, host rules). */
   | 'policy_denied'
+  | 'not_found'
+  /** For example a duplicate alias. */
+  | 'conflict'
+  /** Malformed input, such as an unparsable URL or a config the parser rejects. */
+  | 'invalid_input'
+  /** The gateway's own config file cannot be read or parsed. */
+  | 'config_invalid'
+  | 'upstream_unreachable'
   | 'changed_since_viewed'
   | 'identity_not_approved'
   | 'key_unavailable'

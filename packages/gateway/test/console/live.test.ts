@@ -161,7 +161,7 @@ describe('live source', () => {
     const src = make();
     await expect(src.configure('http://example.com/')).rejects.toMatchObject({ code: 'policy_denied' });
     await expect(src.configure('http://user:pw@127.0.0.1:1/')).rejects.toMatchObject({ code: 'policy_denied' });
-    await expect(src.configure('not a url')).rejects.toMatchObject({ code: 'policy_denied' });
+    await expect(src.configure('not a url')).rejects.toMatchObject({ code: 'invalid_input' });
     await expect(src.configure('http://127.0.0.1:1/', '')).rejects.toMatchObject({ code: 'session_invalid' });
     expect((await src.status()).status).toBe('idle');
   });

@@ -1,9 +1,15 @@
 import type {
   AddHttpServer,
+  ConnectEntries,
+  CreateInvitation,
+  CreatedInvitation,
+  InvitationView,
+  NarrowInvitation,
   ServerView,
   StdioInput,
   StdioProposal,
   ToolView,
+  UsageRow,
   WorkspaceInfo,
 } from '@uninvited/gateway/console-types';
 
@@ -34,16 +40,35 @@ export interface ConsoleApi {
   listTools(alias: string): Promise<ToolView[]>;
   approveIdentity(alias: string, expectedId: string): Promise<void>;
   approveTool(alias: string, tool: string, expectedFingerprint: string): Promise<ToolView>;
+  listInvitations(): Promise<InvitationView[]>;
+  /** The only calls whose result carries token text. The caller must not store it. */
+  createInvitation(input: CreateInvitation): Promise<CreatedInvitation>;
+  narrowInvitation(input: NarrowInvitation): Promise<CreatedInvitation>;
+  revokeInvitation(id: string): Promise<InvitationView>;
+  connectEntries(): Promise<ConnectEntries>;
+  usage(): Promise<UsageRow[]>;
 }
 
 const MESSAGES: Record<string, string> = {
   header_not_env: 'A header value must be env:NAME, the name of an environment variable.',
   policy_denied: 'The upstream policy refused this URL.',
+  not_found: 'That item no longer exists. Reload the page.',
+  conflict: 'An item with that name already exists.',
+  invalid_input: 'Check the values you entered.',
+  config_invalid: 'The gateway config file cannot be read or is not valid.',
+  upstream_unreachable: 'The upstream server could not be reached.',
   changed_since_viewed: 'The tool changed after you looked at it. Review the new version and approve again.',
   identity_not_approved: "This server's identity is not approved yet. Approve it with the CLI first.",
   key_unavailable: 'The authority key could not be loaded.',
   registry_unreadable: 'The invitation registry could not be read.',
   usage_unreadable: 'The usage store could not be read.',
+  tools_invalid: 'Check the tool names. Use alias/tool, one per line.',
+  prefix_invalid: 'Check the path prefixes. Each must be an absolute path.',
+  expiry_invalid: 'Check the expiry. Use a duration such as 1h or 30m.',
+  window_invalid: 'Check the time window. Use HH:MM-HH:MM in UTC.',
+  budget_invalid: 'Check the call limit. It must be a positive whole number.',
+  token_invalid: 'The parent invitation text is missing or not valid.',
+  spec_empty: 'Choose at least one tool or path prefix.',
 };
 
 /** Fixed, human text for a failed call. Never echoes server or user text. */
@@ -148,5 +173,11 @@ export function createConsoleApi(options: HttpApiOptions): ConsoleApi {
       call('POST', `/api/servers/${enc(alias)}/identity/approve`, { expectedId }),
     approveTool: (alias, tool, expectedFingerprint) =>
       call('POST', `/api/servers/${enc(alias)}/tools/${enc(tool)}/approve`, { expectedFingerprint }),
+    listInvitations: () => call('GET', '/api/invitations'),
+    createInvitation: (input) => call('POST', '/api/invitations', input),
+    narrowInvitation: (input) => call('POST', `/api/invitations/${enc(input.parentId)}/narrow`, input),
+    revokeInvitation: (id) => call('POST', `/api/invitations/${enc(id)}/revoke`, {}),
+    connectEntries: () => call('GET', '/api/connect'),
+    usage: () => call('GET', '/api/usage'),
   };
 }

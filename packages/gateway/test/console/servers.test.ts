@@ -75,9 +75,10 @@ describe('listServers', () => {
 describe('addHttpServer', () => {
   it('rejects a URL the policy refuses and leaves the file byte-identical', async () => {
     const before = await read();
-    for (const url of ['http://example.com/mcp', 'https://user:pw@example.com/', 'ftp://x/', 'not a url']) {
+    for (const url of ['http://example.com/mcp', 'https://user:pw@example.com/', 'ftp://x/']) {
       expect(await codeOf(make().addHttpServer({ alias: 'new', url }))).toBe('policy_denied');
     }
+    expect(await codeOf(make().addHttpServer({ alias: 'new', url: 'not a url' }))).toBe('invalid_input');
     expect(await read()).toBe(before);
   });
 
@@ -91,7 +92,7 @@ describe('addHttpServer', () => {
 
   it('rejects a duplicate alias', async () => {
     const before = await read();
-    expect(await codeOf(make().addHttpServer({ alias: 'web', url: 'https://example.com/mcp' }))).toBe('policy_denied');
+    expect(await codeOf(make().addHttpServer({ alias: 'web', url: 'https://example.com/mcp' }))).toBe('conflict');
     expect(await read()).toBe(before);
   });
 
@@ -146,10 +147,10 @@ describe('removeServer', () => {
   it('rejects an unknown alias and the last remaining server without writing', async () => {
     const s = make();
     const before = await read();
-    expect(await codeOf(s.removeServer('nope'))).toBe('policy_denied');
+    expect(await codeOf(s.removeServer('nope'))).toBe('not_found');
     await s.removeServer('files');
     const mid = await read();
-    expect(await codeOf(s.removeServer('web'))).toBe('policy_denied');
+    expect(await codeOf(s.removeServer('web'))).toBe('invalid_input');
     expect(await read()).toBe(mid);
     expect(before).not.toBe(mid);
   });
@@ -169,15 +170,15 @@ describe('stdio propose and confirm', () => {
   });
 
   it('propose rejects an invalid stdio entry (no npx, no working directory)', async () => {
-    expect(await codeOf(make().proposeStdioServer({ alias: 'x', command: 'node', args: ['s.js'] }))).toBe('policy_denied');
+    expect(await codeOf(make().proposeStdioServer({ alias: 'x', command: 'node', args: ['s.js'] }))).toBe('invalid_input');
   });
 
   it('a mismatched command line leaves the file byte-identical, and the exact text then succeeds once', async () => {
     const s = make();
     const before = await read();
     const p = await s.proposeStdioServer(input);
-    expect(await codeOf(s.confirmStdioServer(p.proposalId, 'npx -y other'))).toBe('policy_denied');
-    expect(await codeOf(s.confirmStdioServer('f'.repeat(32), p.commandLine))).toBe('policy_denied');
+    expect(await codeOf(s.confirmStdioServer(p.proposalId, 'npx -y other'))).toBe('invalid_input');
+    expect(await codeOf(s.confirmStdioServer('f'.repeat(32), p.commandLine))).toBe('not_found');
     expect(await read()).toBe(before);
 
     const view = await s.confirmStdioServer(p.proposalId, p.commandLine);
@@ -186,7 +187,7 @@ describe('stdio propose and confirm', () => {
     expect(JSON.parse(after).servers[2]).toEqual({ alias: 'extra', transport: 'stdio', command: 'npx', args: ['-y', 'some pkg@1.0.0'] });
     expect(calls).toBe(0);
 
-    expect(await codeOf(s.confirmStdioServer(p.proposalId, p.commandLine))).toBe('policy_denied');
+    expect(await codeOf(s.confirmStdioServer(p.proposalId, p.commandLine))).toBe('not_found');
     expect(await read()).toBe(after);
   });
 
@@ -196,7 +197,7 @@ describe('stdio propose and confirm', () => {
     const p = await s.proposeStdioServer(input);
     t += 11 * 60 * 1000;
     const before = await read();
-    expect(await codeOf(s.confirmStdioServer(p.proposalId, p.commandLine))).toBe('policy_denied');
+    expect(await codeOf(s.confirmStdioServer(p.proposalId, p.commandLine))).toBe('not_found');
     expect(await read()).toBe(before);
   });
 });
