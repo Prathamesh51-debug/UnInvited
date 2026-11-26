@@ -17,6 +17,15 @@ if (args[0] === 'serve') {
   }
   // Stdout is the JSON-RPC stream here: only diagnostics on stderr.
   process.exitCode = await runServe(args.slice(1), { stdout: (s) => process.stdout.write(s) });
+} else if (args[0] === 'ui') {
+  let runUi;
+  try {
+    ({ runUi } = await import('../dist/console/cli-ui.js'));
+  } catch (e) {
+    notBuilt(e);
+  }
+  // One stdout line (the one-time URL); diagnostics and the access log go to stderr.
+  process.exitCode = await runUi(args.slice(1), { stdout: (s) => process.stdout.write(s) });
 } else {
   let runCli;
   try {

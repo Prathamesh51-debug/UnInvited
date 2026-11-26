@@ -17,8 +17,14 @@
       "default": "./dist/console/types.js"
     }
   },
+  "files": [
+    "dist",
+    "bin",
+    "console-ui"
+  ],
   "scripts": {
     "build": "pnpm --filter @uninvited/core build && pnpm --filter @uninvited/authority build && tsc -p tsconfig.build.json",
+    "prepack": "pnpm --filter @uninvited/dashboard build:console",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
