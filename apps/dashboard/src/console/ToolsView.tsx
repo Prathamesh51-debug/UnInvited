@@ -15,6 +15,7 @@ export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias
   const [alias, setAlias] = useState(initialAlias ?? '');
   const [tools, setTools] = useState<ToolView[] | null>(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -49,6 +50,35 @@ export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias
     void load(alias);
   }, [alias, load]);
 
+  const current = (servers ?? []).find((s) => s.alias === alias);
+
+  const reloadServers = async () => {
+    try {
+      setServers(await api.listServers());
+    } catch (err) {
+      setError(describeError(err));
+    }
+  };
+
+  const approveIdentity = async (s: ServerView) => {
+    if (s.identityId === undefined) return;
+    setError('');
+    try {
+      // Send the identity id the user is looking at, so a change since then is refused.
+      await api.approveIdentity(s.alias, s.identityId);
+      setNotice('Identity approved.');
+      await reloadServers();
+      await load(s.alias);
+    } catch (err) {
+      setNotice('');
+      setError(describeError(err));
+      if (err instanceof ConsoleApiError && err.code === 'changed_since_viewed') {
+        await reloadServers();
+        await load(s.alias);
+      }
+    }
+  };
+
   const approve = async (tool: ToolView) => {
     setError('');
     try {
@@ -77,6 +107,28 @@ export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias
             ))}
           </select>
         </label>
+      )}
+      {current?.identityId !== undefined && (
+        <div className="item identity" aria-label={`Identity of ${current.alias}`}>
+          <p>
+            Identity id: <code>{current.identityId}</code>
+          </p>
+          {current.pinnedIdentityId !== undefined && (
+            <p>
+              Invited identity id: <code>{current.pinnedIdentityId}</code>
+            </p>
+          )}
+          <div className="form-actions">
+            <button type="button" className="plain-btn primary" onClick={() => void approveIdentity(current)}>
+              Approve identity of {current.alias}
+            </button>
+          </div>
+        </div>
+      )}
+      {notice !== '' && (
+        <p className="cap" role="status">
+          {notice}
+        </p>
       )}
       {error !== '' && (
         <p className="notice" role="alert">

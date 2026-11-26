@@ -168,36 +168,48 @@ export function createServers(deps: ServersDeps): ServersModule {
     return Array.isArray(raw.servers) ? (raw.servers as Array<Record<string, unknown>>) : [];
   }
 
-  async function statusOf(config: GatewayConfig, server: HttpServerConfig | StdioServerConfig): Promise<ServerStatus> {
+  interface StatusInfo {
+    status: ServerStatus;
+    identityId?: string;
+    pinnedIdentityId?: string;
+  }
+
+  async function statusOf(config: GatewayConfig, server: HttpServerConfig | StdioServerConfig): Promise<StatusInfo> {
     if (server.transport === 'http') {
       try {
         policy.checkUrl(new URL(server.url));
       } catch {
-        return 'policy_denied';
+        return { status: 'policy_denied' };
       }
     } else if (refreshFailed.has(server.alias)) {
-      return 'unreachable';
+      return { status: 'unreachable' };
     }
     // For stdio, resolveIdentity only hashes files or computes the npx identity; it starts nothing.
     const id = await resolveIdentity(server, config.baseDir, connector);
-    if (!id.ok) return 'unreachable';
+    if (!id.ok) return { status: 'unreachable' };
     let pin;
     try {
       pin = (await readLock(config.lockfile)).servers[server.alias]?.identity;
     } catch {
-      return 'identity_changed';
+      return { status: 'identity_changed', identityId: id.id };
     }
-    return evaluateIdentity(pin, id.id).state === 'quarantined' ? 'identity_changed' : 'connected';
+    const changed = evaluateIdentity(pin, id.id).state === 'quarantined';
+    const info: StatusInfo = { status: changed ? 'identity_changed' : 'connected', identityId: id.id };
+    if (pin?.id !== undefined && pin.id !== id.id) info.pinnedIdentityId = pin.id;
+    return info;
   }
 
   async function viewOf(config: GatewayConfig, server: HttpServerConfig | StdioServerConfig): Promise<ServerView> {
-    const status = await statusOf(config, server);
+    const { status, identityId, pinnedIdentityId } = await statusOf(config, server);
+    const ids = {
+      ...(identityId === undefined ? {} : { identityId }),
+      ...(pinnedIdentityId === undefined ? {} : { pinnedIdentityId }),
+    };
     if (server.transport === 'http') {
-      return { alias: server.alias, transport: 'http', target: displayUrl(server.url), headerNames: Object.keys(server.headers ?? {}), status };
+      return { alias: server.alias, transport: 'http', target: displayUrl(server.url), headerNames: Object.keys(server.headers ?? {}), status, ...ids };
     }
-    return { alias: server.alias, transport: 'stdio', target: commandLineOf(server.command, server.args), headerNames: [], status };
+    return { alias: server.alias, transport: 'stdio', target: commandLineOf(server.command, server.args), headerNames: [], status, ...ids };
   }
-
   function validateHeaders(headers: Record<string, string> | undefined): Record<string, string> | undefined {
     if (headers === undefined) return undefined;
     const entries = Object.entries(headers);

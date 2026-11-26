@@ -7,6 +7,8 @@ export interface FakeConsoleApi extends ConsoleApi {
   calls: string[];
   /** Fingerprints received by approveTool, in order. */
   approvals: string[];
+  /** Arguments received by approveIdentity, in order. */
+  identityApprovals: Array<{ alias: string; expectedId: string }>;
   /** Fingerprint the "server" currently holds; approveTool refuses anything else. */
   failNext: ConsoleApiError | null;
   invitations: InvitationView[];
@@ -21,7 +23,7 @@ const COMMAND_LINE = 'node server.js --flag';
 export function makeFakeConsoleApi(): FakeConsoleApi {
   const api: FakeConsoleApi = {
     servers: [
-      { alias: 'crypt', transport: 'http', target: 'http://127.0.0.1:9000/mcp', headerNames: ['Authorization'], status: 'connected' },
+      { alias: 'crypt', transport: 'http', target: 'http://127.0.0.1:9000/mcp', headerNames: ['Authorization'], status: 'connected', identityId: 'sha256:cur', pinnedIdentityId: 'sha256:old' },
     ],
     tools: {
       crypt: [
@@ -39,6 +41,7 @@ export function makeFakeConsoleApi(): FakeConsoleApi {
     },
     calls: [],
     approvals: [],
+    identityApprovals: [],
     invitations: [
       {
         id: 'inv1',
@@ -96,8 +99,9 @@ export function makeFakeConsoleApi(): FakeConsoleApi {
     async listTools(alias) {
       return (api.tools[alias] ?? []).map((t) => ({ ...t }));
     },
-    async approveIdentity() {
+    async approveIdentity(alias, expectedId) {
       api.calls.push('identity');
+      api.identityApprovals.push({ alias, expectedId });
     },
     async approveTool(alias, tool, expectedFingerprint) {
       api.approvals.push(expectedFingerprint);

@@ -103,6 +103,15 @@ describe('Tools view', () => {
     expect(api.approvals).toEqual(['fp-new']);
   });
 
+  it('shows the identity ids and approves the id the user saw', async () => {
+    const { api } = await openTools();
+    expect(screen.getByText('sha256:cur')).toBeTruthy();
+    expect(screen.getByText('sha256:old')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve identity of crypt' }));
+    await waitFor(() => expect(api.identityApprovals).toEqual([{ alias: 'crypt', expectedId: 'sha256:cur' }]));
+    expect((await screen.findByRole('status')).textContent).toContain('Identity approved');
+  });
+
   it('reloads and explains when the tool changed after it was viewed', async () => {
     const api = makeFakeConsoleApi();
     await openTools(api);

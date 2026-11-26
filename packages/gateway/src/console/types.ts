@@ -64,6 +64,10 @@ export interface ServerView {
   /** Header names only, never values. */
   headerNames: string[];
   status: ServerStatus;
+  /** Current identity id the console resolved. Absent when it could not be resolved. Send it back to approve. */
+  identityId?: string;
+  /** The approved or quarantined identity id in the lockfile, only when it differs from identityId. */
+  pinnedIdentityId?: string;
 }
 
 export interface AddHttpServer {

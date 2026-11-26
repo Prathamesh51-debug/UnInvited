@@ -64,6 +64,21 @@ describe('listServers', () => {
     expect(calls).toBe(1); // the http server only; the stdio server is never connected
   });
 
+  it('shows the current identity id, and the pinned one only when it differs', async () => {
+    const [first] = await make().listServers();
+    expect(first?.identityId).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(first?.pinnedIdentityId).toBeUndefined();
+
+    const other = `sha256:${'a'.repeat(64)}`;
+    await writeFile(
+      path.join(dir, 'uninvited.lock'),
+      JSON.stringify({ version: 1, servers: { files: { identity: { state: 'approved', id: other, approvedAt: '2026-01-01T00:00:00.000Z' }, tools: {} } } }),
+      'utf8',
+    );
+    const [changed] = await make().listServers();
+    expect(changed).toMatchObject({ status: 'identity_changed', identityId: first?.identityId, pinnedIdentityId: other });
+  });
+
   it('reports policy_denied for a configured URL the policy refuses', async () => {
     await write({ version: 1, servers: [{ alias: 'web', transport: 'http', url: 'http://example.com/mcp' }] });
     const [v] = await make().listServers();
