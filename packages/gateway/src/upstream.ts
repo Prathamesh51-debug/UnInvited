@@ -26,7 +26,7 @@ export interface HttpUpstreamDeps {
 const ENV_REF = /^env:([A-Za-z_][A-Za-z0-9_]*)$/;
 
 /** Resolves `env:NAME` values. The error names the variable, never a resolved value. */
-function resolveHeaders(headers: Record<string, string> | undefined, env: NodeJS.ProcessEnv): Record<string, string> {
+export function resolveHeaders(headers: Record<string, string> | undefined, env: NodeJS.ProcessEnv): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(headers ?? {})) {
     const m = ENV_REF.exec(value);
@@ -55,7 +55,7 @@ function capBody(body: ReadableStream<Uint8Array>, max: number): ReadableStream<
   );
 }
 
-function policedFetch(policy: UpstreamPolicy, base: typeof fetch): typeof fetch {
+export function policedFetch(policy: UpstreamPolicy, base: typeof fetch): typeof fetch {
   return async (input, init) => {
     const controller = new AbortController();
     const outer = init?.signal;
