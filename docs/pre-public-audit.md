@@ -49,7 +49,18 @@ No tracked file is over 1 MiB (checked every path from `git ls-files`). No image
 
 ## 5. Fresh-clone check
 
-Recorded by task 2.2 (pending).
+`node scripts/fresh-clone-check.mjs` (full run, default scenario, `FC_NUM_RUNS=100`) was run once on 2026-11-27 on Windows with Node 24. It clones committed files only into a temporary directory. It exited 0 after 1 min 41 s in total. The console secret was not printed.
+
+| Step | Result | Duration |
+|---|---|---|
+| install (`--frozen-lockfile`) | PASS | 7.7 s |
+| typecheck | PASS | 4.7 s |
+| build | PASS | 12.3 s |
+| test | PASS | 56.0 s |
+| scenario | PASS | 5.4 s |
+| ui (start, wait for the secret line, stop) | PASS | 4.7 s |
+
+No step failed or was skipped. After the run, no `uninvited ui` process was left and the temporary directory was gone. The node processes still running belonged to unrelated tools.
 
 ## 6. Author checklist (7.5)
 
