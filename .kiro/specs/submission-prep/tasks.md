@@ -60,7 +60,7 @@ Build the fresh-clone check, write the audit and drafts from repo evidence, rewr
     - README, write-up, social draft, and video-sum examples
     - _Requirements: 8.1, 8.2, 8.3_
 
-- [-] 6. Final checkpoint
+- [x] 6. Final checkpoint
   - Run `pnpm -r typecheck` and `pnpm --filter @uninvited/dashboard-server test`. Ensure all tests pass, ask the user if questions arise.
 
 ## Notes
