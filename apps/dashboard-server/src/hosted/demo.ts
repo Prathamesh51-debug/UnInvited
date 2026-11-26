@@ -2,13 +2,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/client';
 import type { Transport } from '@modelcontextprotocol/client';
 import { createCryptFilesServer } from '@uninvited/demo-servers';
 
-/**
- * Structurally identical to `DemoUpstream` in `packages/gateway/src/hosted/demo.ts` (the gateway
- * index does not export it yet, so it is not imported here).
- */
-export interface HostedDemoUpstream {
-  connect(changeling: boolean): Promise<Transport>;
-}
+import type { HostedDemo } from '../../../../packages/gateway/src/hosted/backend.js';
 
 /**
  * In-process demo upstream: a fresh crypt-files server per connection, linked to the gateway's
@@ -19,7 +13,7 @@ export interface HostedDemoUpstream {
  * first listing already carries the changed `read_file` description and therefore a different
  * fingerprint than the one pinned while the flag was false.
  */
-export function createDemoUpstream(): HostedDemoUpstream {
+export function createDemoUpstream(): HostedDemo {
   return {
     async connect(changeling: boolean): Promise<Transport> {
       const handle = await createCryptFilesServer();

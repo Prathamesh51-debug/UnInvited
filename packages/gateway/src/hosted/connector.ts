@@ -10,8 +10,6 @@ import type { HttpServerConfig } from '../config.js';
 import { PolicyError } from '../upstream-policy.js';
 import { policedFetch, resolveHeaders } from '../upstream.js';
 import type { UpstreamConnector, UpstreamServer } from '../upstream.js';
-import { DEMO_UPSTREAM_URL } from './demo.js';
-import type { DemoUpstream } from './demo.js';
 import { createHostedPolicy } from './policy.js';
 import type { HostedUpstreamPolicy } from './policy.js';
 import { classifyAddress } from './ssrf.js';
@@ -44,10 +42,6 @@ export interface HostedConnectorDeps {
   tlsOptions?: { ca?: RequestOptions['ca'] };
   /** Environment used to resolve `env:NAME` header values. Default is empty. */
   env?: NodeJS.ProcessEnv;
-  /** In-process demo upstream, used only for the exact URL `DEMO_UPSTREAM_URL`. */
-  demo?: DemoUpstream;
-  /** Current changeling flag of the workspace, read at each connect. Default false. */
-  demoChanged?: () => boolean | Promise<boolean>;
 }
 
 export const defaultResolver: HostedResolver = async (hostname) => {
@@ -136,9 +130,6 @@ export function createHostedConnector(deps: HostedConnectorDeps = {}): UpstreamC
   const extra = deps.tlsOptions ?? {};
   return async (server: UpstreamServer): Promise<Transport> => {
     if (server.transport !== 'http') throw new PolicyError('scheme_denied', 'hosted mode does not run stdio upstreams');
-    if (deps.demo !== undefined && (server as HttpServerConfig).url === DEMO_UPSTREAM_URL) {
-      return deps.demo.connect(deps.demoChanged === undefined ? false : await deps.demoChanged());
-    }
     const url = policy.parseUrl((server as HttpServerConfig).url);
     const hostname = url.hostname.startsWith('[') ? url.hostname.slice(1, -1) : url.hostname;
     const addrs = await resolver(hostname); // the only resolution for this connection

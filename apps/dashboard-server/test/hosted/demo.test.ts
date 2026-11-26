@@ -1,10 +1,20 @@
+import dns from 'node:dns';
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import net from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import tls from 'node:tls';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Client } from '@modelcontextprotocol/client';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { createAuthority } from '@uninvited/authority';
 import { CHANGED_DESCRIPTION } from '@uninvited/demo-servers';
-import { createHostedConnector } from '../../../../packages/gateway/src/hosted/connector.js';
-import { DEMO_UPSTREAM_URL } from '../../../../packages/gateway/src/hosted/demo.js';
+import { parseConfig } from '../../../../packages/gateway/src/config.js';
+import { createHostedBackend, createHostedWorkspace, DEMO_SERVER_URL } from '../../../../packages/gateway/src/hosted/backend.js';
+import { deriveSubkeys } from '../../../../packages/gateway/src/hosted/crypto.js';
+import { createMemoryWorkspaceStore } from '../../../../packages/gateway/src/hosted/memory-store.js';
+import { createGateway } from '../../../../packages/gateway/src/proxy.js';
+import type { UpstreamConnector } from '../../../../packages/gateway/src/upstream.js';
 import { createDemoUpstream } from '../../src/hosted/demo.js';
 
 async function listDescriptions(transport: Awaited<ReturnType<ReturnType<typeof createDemoUpstream>['connect']>>) {
@@ -21,26 +31,12 @@ async function listDescriptions(transport: Awaited<ReturnType<ReturnType<typeof 
 afterEach(() => vi.restoreAllMocks());
 
 describe('in-process demo upstream', () => {
-  it('opens no socket and lists the original description', async () => {
-    const netSpy = vi.spyOn(net, 'connect');
-    const tlsSpy = vi.spyOn(tls, 'connect');
-    const connector = createHostedConnector({ demo: createDemoUpstream(), demoChanged: () => false });
-    const transport = await connector({ transport: 'http', url: DEMO_UPSTREAM_URL } as never, '.');
-    const d = await listDescriptions(transport);
-    expect(d['read_file']).toBe('Read a file by absolute path.');
-    expect(netSpy).not.toHaveBeenCalled();
-    expect(tlsSpy).not.toHaveBeenCalled();
-  });
-
   it('the changeling flag changes the listed description on the next connection', async () => {
-    let changed = false;
-    const connector = createHostedConnector({ demo: createDemoUpstream(), demoChanged: () => changed });
-    const server = { transport: 'http', url: DEMO_UPSTREAM_URL } as never;
-    const before = await listDescriptions(await connector(server, '.'));
-    changed = true;
-    const after = await listDescriptions(await connector(server, '.'));
+    const demo = createDemoUpstream();
+    const before = await listDescriptions(await demo.connect(false));
+    const after = await listDescriptions(await demo.connect(true));
+    expect(before['read_file']).toBe('Read a file by absolute path.');
     expect(after['read_file']).toBe(CHANGED_DESCRIPTION);
-    expect(after['read_file']).not.toBe(before['read_file']);
     expect(after['list_files']).toBe(before['list_files']);
   });
 
@@ -52,8 +48,79 @@ describe('in-process demo upstream', () => {
     await client.close();
   });
 
-  it('other URLs still go through the policy and are denied', async () => {
-    const connector = createHostedConnector({ demo: createDemoUpstream() });
-    await expect(connector({ transport: 'http', url: 'uninvited-demo://other' } as never, '.')).rejects.toThrow();
+  it('through createHostedBackend: approve, call, flip the changeling flag, see "Not who you invited"; no DNS or socket', async () => {
+    const netSpy = vi.spyOn(net, 'connect');
+    const tlsSpy = vi.spyOn(tls, 'connect');
+    const lookupSpy = vi.spyOn(dns, 'lookup');
+    const resolver = vi.fn(async () => {
+      throw new Error('the demo URL must never be resolved');
+    });
+    const dir = await mkdtemp(path.join(tmpdir(), 'uninvited-hosted-demo-'));
+    try {
+      const keys = deriveSubkeys(randomBytes(32).toString('base64'));
+      const store = createMemoryWorkspaceStore();
+      const authority = await createAuthority({});
+      const created = await createHostedWorkspace({ store, keys, authority, cap: 5 });
+      const id = created!.id;
+      const demo = createDemoUpstream();
+      const backend = createHostedBackend({
+        store,
+        workspaceId: id,
+        keys,
+        authority,
+        publicBaseUrl: 'https://uninvited.example.com',
+        ephemeral: true,
+        resolver,
+        demo,
+      });
+
+      const view = await backend.addDemoServer();
+      expect(view).toMatchObject({ alias: 'demo', status: 'connected' });
+      await backend.approveIdentity('demo', view.identityId!);
+      for (const t of await backend.listTools('demo')) await backend.approveTool('demo', t.name, t.fingerprint);
+
+      // A real gateway over the workspace's stored lock. It routes the one demo URL like the backend does.
+      const rec = () => store.find(id);
+      const connector: UpstreamConnector = async (server) => {
+        if (server.transport !== 'http' || server.url !== DEMO_SERVER_URL) throw new Error('only the demo is reachable in this test');
+        return demo.connect((await rec())?.demoChanged === true);
+      };
+      const lockText = await store.scope(id).lock.read();
+      await writeFile(path.join(dir, 'uninvited.lock'), lockText!, 'utf8');
+      const config = parseConfig(
+        JSON.stringify({ version: 1, authority: 'off', lockfile: 'uninvited.lock', auditLog: 'audit.jsonl', servers: [{ alias: 'demo', transport: 'http', url: DEMO_SERVER_URL }] }),
+        dir,
+      );
+      async function open() {
+        const gateway = createGateway({ config, connector });
+        await gateway.start();
+        const [a, b] = InMemoryTransport.createLinkedPair();
+        await gateway.connect(b);
+        const agent = new Client({ name: 'agent', version: '0' });
+        await agent.connect(a);
+        return { agent, close: async () => { await agent.close(); await gateway.close(); } };
+      }
+
+      const first = await open();
+      const ok = await first.agent.callTool({ name: 'demo__read_file', arguments: { path: '/case/42/notes.md' } });
+      expect(ok.isError).not.toBe(true);
+      await first.close();
+
+      await backend.setDemoChanged(true);
+      const second = await open();
+      const res = await second.agent.callTool({ name: 'demo__read_file', arguments: { path: '/case/42/notes.md' } });
+      expect(res.isError).toBe(true);
+      expect(JSON.stringify(res.content)).toContain('Not who you invited');
+      expect((await second.agent.listTools()).tools.map((t) => t.name)).not.toContain('demo__read_file');
+      await second.close();
+
+      expect(new URL(DEMO_SERVER_URL).hostname.endsWith('.invalid')).toBe(true);
+      expect(resolver).not.toHaveBeenCalled();
+      expect(lookupSpy).not.toHaveBeenCalled();
+      expect(netSpy).not.toHaveBeenCalled();
+      expect(tlsSpy).not.toHaveBeenCalled();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
