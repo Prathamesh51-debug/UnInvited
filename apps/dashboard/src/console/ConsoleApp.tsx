@@ -5,19 +5,22 @@ import { ToolsView } from './ToolsView';
 import { InvitationsView } from './InvitationsView';
 import { ConnectView } from './ConnectView';
 import { UsageView } from './UsageView';
+import { LiveView } from './LiveView';
+import { createLiveApi, type LiveApi } from './liveApi';
 
 const VIEWS = [
   { id: 'servers', label: 'Servers' },
   { id: 'tools', label: 'Tools' },
   { id: 'invitations', label: 'Invitations' },
   { id: 'connect', label: 'Connect' },
+  { id: 'live', label: 'Live' },
   { id: 'usage', label: 'Usage' },
 ] as const;
 
 type ViewId = (typeof VIEWS)[number]['id'];
 
 /** The console shell: masthead, view switcher, and the active view. */
-export function ConsoleApp({ api }: { api: ConsoleApi }) {
+export function ConsoleApp({ api, live }: { api: ConsoleApi; live?: LiveApi | undefined }) {
   const [view, setView] = useState<ViewId>('servers');
   const [alias, setAlias] = useState<string | undefined>(undefined);
   return (
@@ -29,7 +32,7 @@ export function ConsoleApp({ api }: { api: ConsoleApi }) {
         </div>
       </header>
       <nav aria-label="Console views" className="views">
-        {VIEWS.map((v) => (
+        {VIEWS.filter((v) => v.id !== 'live' || live !== undefined).map((v) => (
           <button
             key={v.id}
             type="button"
@@ -54,6 +57,7 @@ export function ConsoleApp({ api }: { api: ConsoleApi }) {
         {view === 'tools' && <ToolsView api={api} initialAlias={alias} />}
         {view === 'invitations' && <InvitationsView api={api} />}
         {view === 'connect' && <ConnectView api={api} />}
+        {view === 'live' && live !== undefined && <LiveView live={live} />}
         {view === 'usage' && <UsageView api={api} />}
       </main>
     </div>
@@ -64,9 +68,11 @@ export function ConsoleApp({ api }: { api: ConsoleApi }) {
 export function ConsoleRoot({
   initialSession,
   makeApi,
+  makeLive,
 }: {
   initialSession: string | null;
   makeApi?: (session: string, onUnauthorized: () => void) => ConsoleApi;
+  makeLive?: (session: string, onUnauthorized: () => void) => LiveApi;
 }) {
   const [session, setSession] = useState<string | null>(initialSession);
   const api = useMemo(() => {
@@ -77,6 +83,16 @@ export function ConsoleRoot({
     };
     return makeApi ? makeApi(session, drop) : createConsoleApi({ session, onUnauthorized: drop });
   }, [session, makeApi]);
+
+  const live = useMemo(() => {
+    if (session === null) return undefined;
+    const drop = () => {
+      window.sessionStorage.removeItem(SESSION_KEY);
+      setSession(null);
+    };
+    if (makeLive) return makeLive(session, drop);
+    return makeApi ? undefined : createLiveApi({ session, onUnauthorized: drop });
+  }, [session, makeApi, makeLive]);
 
   if (api === null) {
     return (
@@ -92,5 +108,5 @@ export function ConsoleRoot({
       </div>
     );
   }
-  return <ConsoleApp api={api} />;
+  return <ConsoleApp api={api} live={live} />;
 }
