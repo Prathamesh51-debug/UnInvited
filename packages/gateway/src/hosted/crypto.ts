@@ -12,7 +12,15 @@ const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
 const KEY_PREFIX = 'uiw1';
 const BASE64_32 = /^[A-Za-z0-9+/]{43}=$/;
-const B64URL = /^[A-Za-z0-9_-]+$/;
+const B64URL = /^[A-Za-z0-9_-]*$/;
+
+/** Strict canonical base64url: alphabet only, no padding, exact byte length (when given), re-encodes to the input. */
+function decodeB64url(text: string, bytes?: number): Buffer | undefined {
+  if (!B64URL.test(text)) return undefined;
+  const buf = Buffer.from(text, 'base64url');
+  if (bytes !== undefined && buf.length !== bytes) return undefined;
+  return buf.toString('base64url') === text ? buf : undefined;
+}
 
 export type CryptoErrorCode = 'master_key' | 'bad_context' | 'open_failed';
 
@@ -44,7 +52,7 @@ export function deriveSubkeys(masterKeyBase64: string | undefined): Subkeys {
   };
   if (typeof masterKeyBase64 !== 'string' || !BASE64_32.test(masterKeyBase64)) return fail();
   const master = Buffer.from(masterKeyBase64, 'base64');
-  if (master.length !== 32) return fail();
+  if (master.length !== 32 || master.toString('base64') !== masterKeyBase64) return fail();
   const derive = (info: string): Buffer =>
     Buffer.from(hkdfSync('sha256', master, Buffer.alloc(0), `uninvited-hosted-v1|${info}`, 32));
   const keys = { enc: derive('enc'), mac: derive('mac') };
@@ -79,11 +87,10 @@ export function open(keys: Subkeys, ctx: SealContext, envelope: string): string 
   const parts = typeof envelope === 'string' ? envelope.split('.') : [];
   if (parts.length !== 4 || parts[0] !== VERSION) return closed();
   const [, n, c, t] = parts as [string, string, string, string];
-  if (![n, c, t].every((p) => p === '' || B64URL.test(p))) return closed();
-  const nonce = Buffer.from(n, 'base64url');
-  const ciphertext = Buffer.from(c, 'base64url');
-  const tag = Buffer.from(t, 'base64url');
-  if (nonce.length !== NONCE_BYTES || tag.length !== TAG_BYTES) return closed();
+  const nonce = decodeB64url(n, NONCE_BYTES);
+  const ciphertext = decodeB64url(c);
+  const tag = decodeB64url(t, TAG_BYTES);
+  if (!nonce || !ciphertext || !tag) return closed();
   try {
     const decipher = createDecipheriv('aes-256-gcm', keys.enc, nonce, { authTagLength: TAG_BYTES });
     decipher.setAAD(context);
@@ -127,6 +134,6 @@ export function parseWorkspaceKey(text: string): { id: string; secret: string } 
   const parts = text.split('.');
   if (parts.length !== 3 || parts[0] !== KEY_PREFIX) return undefined;
   const [, id, secret] = parts as [string, string, string];
-  if (!B64URL.test(id) || !B64URL.test(secret)) return undefined;
+  if (!decodeB64url(id, 12) || !decodeB64url(secret, 32)) return undefined;
   return { id, secret };
 }
