@@ -121,16 +121,15 @@ function pinnedFetch(ip: string, family: 4 | 6, policy: HostedUpstreamPolicy, im
     });
 }
 
-/** `http` servers only (stdio is refused). The URL is parsed from its raw text through `policy.parseUrl`. */
-export function createHostedConnector(deps: HostedConnectorDeps = {}): UpstreamConnector {
+/** Parses the URL through the policy, resolves once, vets every answer, and returns a fetch pinned to the first answer. */
+function createVetter(deps: HostedConnectorDeps): (rawUrl: string) => Promise<{ url: URL; fetch: typeof fetch }> {
   const policy = deps.policy ?? createHostedPolicy();
   const resolver = deps.resolver ?? defaultResolver;
   const classify = deps.classify ?? classifyAddress;
   const impl: HttpsRequestImpl = deps.requestImpl ?? ((o, cb) => httpsRequest(o, cb));
   const extra = deps.tlsOptions ?? {};
-  return async (server: UpstreamServer): Promise<Transport> => {
-    if (server.transport !== 'http') throw new PolicyError('scheme_denied', 'hosted mode does not run stdio upstreams');
-    const url = policy.parseUrl((server as HttpServerConfig).url);
+  return async (rawUrl) => {
+    const url = policy.parseUrl(rawUrl);
     const hostname = url.hostname.startsWith('[') ? url.hostname.slice(1, -1) : url.hostname;
     const addrs = await resolver(hostname); // the only resolution for this connection
     if (addrs.length === 0) throw new PolicyError('host_denied', 'upstream host did not resolve');
@@ -138,10 +137,31 @@ export function createHostedConnector(deps: HostedConnectorDeps = {}): UpstreamC
       if (!classify(a).allowed) throw new PolicyError('host_denied', 'upstream host resolves to a disallowed address');
     }
     const ip = addrs[0] as string;
+    return { url, fetch: policedFetch(policy, pinnedFetch(ip, ip.includes(':') ? 6 : 4, policy, impl, extra)) };
+  };
+}
+
+/** `http` servers only (stdio is refused). The URL is parsed from its raw text through `policy.parseUrl`. */
+export function createHostedConnector(deps: HostedConnectorDeps = {}): UpstreamConnector {
+  const vet = createVetter(deps);
+  return async (server: UpstreamServer): Promise<Transport> => {
+    if (server.transport !== 'http') throw new PolicyError('scheme_denied', 'hosted mode does not run stdio upstreams');
+    const { url, fetch: pinned } = await vet((server as HttpServerConfig).url);
     const headers = resolveHeaders(server.headers, deps.env ?? {});
-    return new StreamableHTTPClientTransport(url, {
-      requestInit: { headers },
-      fetch: policedFetch(policy, pinnedFetch(ip, ip.includes(':') ? 6 : 4, policy, impl, extra)),
-    });
+    return new StreamableHTTPClientTransport(url, { requestInit: { headers }, fetch: pinned });
+  };
+}
+
+/**
+ * Seam for outbound POSTs (webhook delivery) through the same vetting and pinning as the connector.
+ * Each call parses the URL through the policy, resolves once, vets every answer, and sends to the
+ * vetted address only. Redirects are returned, not followed. Rejects with PolicyError when denied.
+ */
+export function createHostedFetch(deps: HostedConnectorDeps = {}): typeof fetch {
+  const vet = createVetter(deps);
+  return async (input, init) => {
+    const raw = typeof input === 'string' || input instanceof URL ? String(input) : input.url;
+    const { fetch: pinned } = await vet(raw);
+    return pinned(input, init);
   };
 }
