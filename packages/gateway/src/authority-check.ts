@@ -67,30 +67,38 @@ function deny(reason: ReasonCode, blocks?: number): CheckResult {
  * while another call holds an increment it will give back, which can only deny extra calls, never
  * admit more than a declared budget. A crash between increments can leave a count spent.
  */
-async function spend(
+export async function spendBudgets(
   store: UsageStore,
   budgets: ReadonlyArray<{ revocationId: string; maxCalls: number }>,
-): Promise<ReasonCode | undefined> {
+): Promise<'ok' | 'exhausted' | 'error'> {
   const taken: string[] = [];
-  let outcome: ReasonCode | undefined;
+  let outcome: 'exhausted' | 'error' | undefined;
   for (const b of budgets) {
     try {
       const n = await store.increment(b.revocationId);
       taken.push(b.revocationId);
       if (n > b.maxCalls) {
-        outcome = 'authority_denied';
+        outcome = 'exhausted';
         break;
       }
     } catch {
       // The increment may or may not have been written; try to give it back too.
       taken.push(b.revocationId);
-      outcome = 'authority_denied';
+      outcome = 'error';
       break;
     }
   }
-  if (outcome === undefined) return undefined;
+  if (outcome === undefined) return 'ok';
   for (const id of taken) await store.release(id).catch(() => {});
   return outcome;
+}
+
+/** Gateway form of `spendBudgets`: any failure is `authority_denied`. */
+export async function spend(
+  store: UsageStore,
+  budgets: ReadonlyArray<{ revocationId: string; maxCalls: number }>,
+): Promise<ReasonCode | undefined> {
+  return (await spendBudgets(store, budgets)) === 'ok' ? undefined : 'authority_denied';
 }
 
 export function createAuthorityCheck(d: AuthorityDeps): AuthorityCheck {

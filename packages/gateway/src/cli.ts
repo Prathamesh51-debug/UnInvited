@@ -74,6 +74,9 @@ import {
 import type { ArgConstraint, Authority } from '@uninvited/authority';
 import { createFileRevocationStore } from './revocation-store.js';
 import type { RevocationStore } from './revocation-store.js';
+import { createFileUsageStore } from './usage-store.js';
+import type { UsageStore } from './usage-store.js';
+import { spendBudgets } from './authority-check.js';
 
 export interface CliIo {
   stdout: (s: string) => void;
@@ -406,7 +409,7 @@ const AUTHORITY_USAGE =
   'usage: uninvited invite --tools a__x,b__y --prefix /p/ [--prefix ...] --expires 1h [--session ID] [--fingerprint a__x=sha256:...]\n' +
   '       uninvited narrow <token> [--tools ...] [--prefix ...] [--expires 30m] [--session ID] [--fingerprint ...] [--delegated-to LABEL]\n' +
   '       invite and narrow also take [--arg name=value]... [--arg-suffix name=suffix]... [--window HH:MM-HH:MM] [--max-calls N | --once]\n' +
-  '       uninvited check <token> <tool> <path> [--session ID] [--fingerprint sha256:...] [--arg name=value]... [--config <path>]\n' +
+  '       uninvited check <token> <tool> <path> [--session ID] [--fingerprint sha256:...] [--arg name=value]... [--config <path>] [--spend]\n' +
   '       uninvited revoke <token|revocation-id> [--config <path>]   (all accept --key-dir <path>)';
 
 const REVOCATION_ID_RE = /^[0-9a-f]{128}$/;
@@ -428,11 +431,22 @@ const RULE_FLAGS = ['--arg', '--arg-suffix', '--window', '--max-calls', '--once'
 const FLAGS_BY_COMMAND: Record<string, readonly string[]> = {
   invite: ['--tools', '--prefix', '--expires', '--session', '--fingerprint', '--key-dir', ...RULE_FLAGS],
   narrow: ['--tools', '--prefix', '--expires', '--session', '--fingerprint', '--delegated-to', '--key-dir', ...RULE_FLAGS],
-  check: ['--session', '--fingerprint', '--key-dir', '--arg', '--config'],
+  check: ['--session', '--fingerprint', '--key-dir', '--arg', '--config', '--spend'],
   revoke: ['--key-dir', '--config'],
 };
 const REPEATABLE = new Set(['--prefix', '--fingerprint', '--arg', '--arg-suffix']);
-const BOOLEAN_FLAGS = new Set(['--once']);
+const BOOLEAN_FLAGS = new Set(['--once', '--spend']);
+
+/** Usage store over the config's `usageDir`. Fixed error text: never echoes config contents. */
+async function openUsageStore(configFlag: string, deps: CliDeps): Promise<UsageStore> {
+  const cwd = deps.cwd ?? process.cwd();
+  try {
+    const config = await loadConfig(path.resolve(cwd, configFlag));
+    return createFileUsageStore(config.usageDir ?? path.resolve(config.baseDir, '.uninvited/usage'));
+  } catch {
+    throw new BadInput('cannot load the gateway config (use --config <path>)');
+  }
+}
 
 /**
  * Revokes a bare 128-hex revocation id, or a token's LAST block id (that token and its descendants;
@@ -547,6 +561,8 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
   } else if (fpFlags !== undefined && fpFlags.length > 1) {
     throw new BadInput('--fingerprint given twice');
   }
+  const spendFlag = flags.has('--spend');
+  if (spendFlag && one('--config') === undefined) throw new BadInput('--spend needs --config <path> for the usage store');
 
   let authority: Authority;
   try {
@@ -618,6 +634,23 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
       ...(fingerprint === undefined ? {} : { fingerprint }),
       ...(session === undefined ? {} : { session }),
     });
+    if (result.verdict === 'ALLOW' && spendFlag) {
+      const usage = await openUsageStore(configFlag!, deps);
+      let budgets: Array<{ revocationId: string; maxCalls: number }>;
+      try {
+        budgets = authority
+          .blockBudgets(token)
+          .flatMap((b) => (b.maxCalls === undefined ? [] : [{ revocationId: b.revocationId, maxCalls: b.maxCalls }]));
+      } catch {
+        throw new KeyFailure('cannot read the token budgets');
+      }
+      const spent = budgets.length === 0 ? 'ok' : await spendBudgets(usage, budgets);
+      if (spent === 'error') throw new KeyFailure('cannot update the usage store');
+      if (spent === 'exhausted') {
+        io.stdout(`DENY budget blocks=${result.blocks}\n`);
+        return 1;
+      }
+    }
     io.stdout(
       result.verdict === 'ALLOW'
         ? `ALLOW blocks=${result.blocks}\n`

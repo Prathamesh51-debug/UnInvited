@@ -312,3 +312,75 @@ describe('CLI revoke', () => {
     await expect(readFile(path.join(cwd, 'rev', 'revoked.txt'), 'utf8')).rejects.toThrow();
   });
 });
+
+describe('CLI check --spend', () => {
+  async function setup() {
+    const cwd = await tempDir();
+    const config = path.join(cwd, 'uninvited.config.json');
+    await writeFile(
+      config,
+      JSON.stringify({
+        version: 1,
+        servers: [{ alias: 'crypt', transport: 'stdio', command: 'node', args: ['x.js'], identityDir: 'srv' }],
+        revocationDir: 'rev',
+        usageDir: 'use',
+      }),
+    );
+    const dir = await tempDir();
+    const go = async (args: string[]) => {
+      let out = '';
+      let err = '';
+      const code = await runCli(
+        args,
+        { stdout: (s) => (out += s), stderr: (s) => (err += s) },
+        { keyDir: dir, now: () => NOW, authority, cwd },
+      );
+      return { code, out, err };
+    };
+    const spendArgs = ['crypt__read_file', '/case/42/a.md', '--config', config, '--spend'];
+    return { dir, config, go, spendArgs };
+  }
+
+  it('a max-calls token allows N spends, then denies with DENY budget', async () => {
+    const { dir, go, spendArgs, config } = await setup();
+    const token = await mint(dir, ['--max-calls', '2']);
+    expect((await go(['check', token, ...spendArgs])).out).toBe('ALLOW blocks=1\n');
+    expect((await go(['check', token, ...spendArgs])).code).toBe(0);
+    const third = await go(['check', token, ...spendArgs]);
+    expect(third).toEqual({ code: 1, out: 'DENY budget blocks=1\n', err: '' });
+    expect(third.out).not.toContain(token);
+    // Without --spend nothing is consumed or enforced.
+    expect((await go(['check', token, 'crypt__read_file', '/case/42/a.md', '--config', config])).code).toBe(0);
+  });
+
+  it('a narrowed child cannot exceed the parent budget, and a denied call burns nothing', async () => {
+    const { dir, go, spendArgs } = await setup();
+    const parent = await mint(dir, ['--max-calls', '2']);
+    const child = (await go(['narrow', parent, '--max-calls', '10'])).out.trim();
+    expect((await go(['check', child, ...spendArgs])).code).toBe(0);
+    expect((await go(['check', child, ...spendArgs])).code).toBe(0);
+    expect((await go(['check', child, ...spendArgs])).out).toBe('DENY budget blocks=2\n');
+    // The parent's counter is shared and stays at 2 (the denied call released its counts).
+    expect((await go(['check', parent, ...spendArgs])).out).toBe('DENY budget blocks=1\n');
+  });
+
+  it('does not spend on DENY, and a revoked token is denied without spending', async () => {
+    const { dir, go, spendArgs, config } = await setup();
+    const token = await mint(dir, ['--max-calls', '1']);
+    const bad = await go(['check', token, 'crypt__read_file', '/hr/x', '--config', config, '--spend']);
+    expect(bad.out).toMatch(/^DENY logic /);
+    expect((await go(['revoke', token, '--config', config])).code).toBe(0);
+    expect((await go(['check', token, ...spendArgs])).out).toMatch(/^DENY revoked /);
+    const fresh = await mint(dir, ['--max-calls', '1']);
+    expect((await go(['check', fresh, ...spendArgs])).code).toBe(0);
+  });
+
+  it('--spend without --config exits 2', async () => {
+    const { dir, go } = await setup();
+    const token = await mint(dir, ['--max-calls', '1']);
+    const r = await go(['check', token, 'crypt__read_file', '/case/42/a.md', '--spend']);
+    expect(r.code).toBe(2);
+    expect(r.out).toBe('');
+    expect(r.err).not.toContain(token);
+  });
+});
