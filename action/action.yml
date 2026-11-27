@@ -1,0 +1,38 @@
+name: UnInvited change watch
+description: Fails the job when a configured MCP server's identity or tool definitions differ from uninvited.lock.
+
+inputs:
+  config-path:
+    description: Path to the gateway config, relative to working-directory.
+    required: false
+    default: uninvited.config.json
+  working-directory:
+    description: Directory that holds the UnInvited checkout (package.json, .nvmrc, pnpm-lock.yaml).
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # Checkout is the caller's job. pnpm/action-setup runs before setup-node and reads
+    # packageManager from package.json (no version input).
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        package_json_file: ${{ inputs.working-directory }}/package.json
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: ${{ inputs.working-directory }}/.nvmrc
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: pnpm install --frozen-lockfile
+    - name: Build the gateway
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: pnpm --filter @uninvited/gateway build
+    - name: Compare live servers with uninvited.lock
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        UNINVITED_CONFIG_PATH: ${{ inputs.config-path }}
+      run: node packages/gateway/bin/uninvited.mjs diff --ci --config "$UNINVITED_CONFIG_PATH"
