@@ -10,7 +10,7 @@ In folklore, a vampire can't enter your home unless you invite it, and it can on
 
 - **The live site is a replay.** It runs five scripted scenarios (legitimate delegation, escalation attempt, path traversal, changeling swap, stale token after swap) in a sandbox. The agents in those scenarios are scripted. The gateway, the Biscuit invitations, and the upstream demo servers they call are the real code, started per run.
 - **The product runs locally today.** Use the CLI (`approve`, `invite`, `narrow`, `check`, `revoke`), `serve` as a stdio MCP server for Kiro, `serve --http`, or the `uninvited ui` console, which binds to `127.0.0.1`.
-- **Hosted self-serve mode is not built.** The live site cannot connect to your servers or mint invitations for you.
+- **Hosted self-serve mode exists in the code, and is on only when the deployment sets `HOSTED_MODE=1` and `UNINVITED_MASTER_KEY`.** Without both, the server serves only the scripted scenarios. This README does not claim that https://uninvited.onrender.com currently runs hosted mode; check whether its root page offers "create workspace". See [Hosted mode](#hosted-mode).
 
 ## What it does
 
@@ -154,6 +154,26 @@ Limits:
 - The accessibility tests run axe at 375 px and 1280 px widths in a simulated DOM (happy-dom under Vitest), not a real browser. It has no layout engine or rendered colors, so contrast, overflow, and real-browser behavior are not checked.
 - It manages one local workspace only. It is not a hosted console and has no users or roles.
 
+## Hosted mode
+
+With `HOSTED_MODE=1`, the dashboard server serves a self-serve app at `/` and moves the scripted scenarios to `/watch`. A visitor gets an isolated workspace with no account. Each workspace has its own root key, lockfile, invitations, usage counters, revocations, audit rows, and gateway at `POST /mcp/<workspace id>`. Operator setup is in [docs/deploy.md](docs/deploy.md).
+
+How to use it:
+1. Create a workspace. The page shows the workspace key once. Save it now. The server keeps only a keyed hash and cannot show it again.
+2. Add the built-in demo server (it runs in-process and opens no socket, with a changeling toggle), or add a remote server by `https` URL.
+3. Approve the server's tools, which pins their fingerprints.
+4. Map resource paths, then create an invitation and narrow it. The token text appears once, in the response that creates it. The server keeps no token text, so narrowing needs the parent token pasted in again.
+5. Copy the gateway URL and the Kiro `mcp.json` entry. The entry is HTTP only and holds the literal placeholder `<invitation>`, which you replace with your token. The live view shows only your workspace's events.
+
+Limits:
+- **Data is temporary by default.** It is lost on restart or redeploy unless the operator mounts a persistent disk at `DATA_DIR` and sets `DATA_PERSISTENT=1`. The Render Free instance has no disk. The UI shows a banner while the workspace is ephemeral. Workspaces idle for 7 days are deleted.
+- **The key lives in browser `localStorage`.** Any script running on the site's origin can read it. There are no accounts and no recovery: a lost key means a lost workspace. Key rotation exists and invalidates the old key.
+- **Single instance.** The store is SQLite in one process, with no coordination between instances.
+- **Per-IP rate limits depend on `CLIENT_IP_HEADER`.** Behind a proxy, if it is unset, every client shares the proxy's address. If it is set to a header the proxy does not overwrite, clients can spoof it.
+- **Remote servers: `https` only, port 443 or 8443, no stdio.** Hosted mode starts no child process. Header values are literals, sealed at rest with AES-256-GCM under the master key, and not `env:NAME` references.
+- **SSRF filter scope.** Hostnames are resolved once, every answer is checked against loopback, private, link-local, carrier-grade NAT, multicast, reserved, documentation, and cloud-metadata ranges (IPv4 and IPv6, including IPv4-mapped, 6to4, and NAT64 forms), and the connection goes to the checked address. Redirects are not followed. It cannot stop a public server from misbehaving, and it does not protect against a master key leak or a malicious operator. The operator can read the decrypted data in memory.
+- Each workspace has quotas on servers, tools, invitations, and calls per minute (see deploy.md). The same two checks run on every call as in local use.
+
 ## Dashboard and scenarios
 Five scripted delegation scenarios run three scripted agents through real gateways. Watch them in the dashboard or print one in the terminal.
 - Scenario CLI (builds first, then prints one line per step; exit 0 ok, 1 error, 2 usage):
@@ -176,9 +196,9 @@ Five scripted delegation scenarios run three scripted agents through real gatewa
 - `shell` is not protected. The write hook guards Kiro's `write` tool only, and a shell command can write any file the hook would block.
 - The invitation token is visible in argv and in the environment to the local process owner.
 - Argument rules cover ASCII case only and top-level string arguments only (see Narrowing rules). Call budgets and revocation are local files with no cross-machine coordination. A crash between counter updates can leave a call counted that did not run. Events show what happened, not who the caller was.
-- Remote upstream URLs get a scheme, userinfo, and loopback-http check only, not a private-address blocklist.
+- In local mode, remote upstream URLs get a scheme, userinfo, and loopback-http check only, not a private-address blocklist. Hosted mode adds the stricter filter described in [Hosted mode](#hosted-mode).
 - The dashboard runs scripted agents in a sandbox, not real agents.
-- UnInvited is not a sandbox or container runtime, does not inspect prompts or model output for prompt injection, and proxies tool traffic only (no resources, prompts, sampling, or elicitation). It is local only and not an identity provider.
+- UnInvited is not a sandbox or container runtime, does not inspect prompts or model output for prompt injection, and proxies tool traffic only (no resources, prompts, sampling, or elicitation). It is not an identity provider: hosted workspaces are identified by a bearer key, with no accounts.
 
 ## Kiro
 

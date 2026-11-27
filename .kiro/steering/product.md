@@ -72,7 +72,7 @@ ToolHive is the only product in the table with a documented per-call policy on t
 - Does not protect Kiro's shell tool; the PreToolUse hook guards write only.
 - Does not inspect prompts or model output for prompt injection.
 - Proxies tool traffic only; no MCP resources, prompts, sampling, or elicitation.
-- No multi-user or hosted-console deployment; not an identity provider. The gateway can serve HTTP and connect to remote upstreams, with the limits in the README (no TLS, no private-address blocklist).
+- The local `uninvited ui` console is single-user. Hosted mode (`HOSTED_MODE=1`) gives each visitor an isolated workspace behind a bearer key, with https-only remote upstreams, no stdio, and no accounts, recovery, or multi-instance deployment. Its data is lost on restart unless the operator mounts a disk. Not an identity provider. The gateway can serve HTTP and connect to remote upstreams, with the limits in the README (no TLS, no private-address blocklist).
 
 ## Hackathon context
 
