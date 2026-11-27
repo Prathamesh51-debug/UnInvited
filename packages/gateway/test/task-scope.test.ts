@@ -140,3 +140,157 @@ describe('deriveTaskScope', () => {
     expect(PROTECTED_PREFIXES).toEqual(['/.kiro/settings/', '/.git/', '/.uninvited/']);
   });
 });
+
+// Excerpts copied from .kiro/specs/gateway-pinning/tasks.md (tasks 1.1, 2.1, 2.2), so the deriver is
+// exercised on the text style Kiro actually runs against.
+const REAL_TASKS = [
+  '## Tasks',
+  '- [x] 1. Scaffolding',
+  '  - [x] 1.1 Create the shared test setup package and wire the configs (no install)',
+  '    - `packages/test-setup`: `package.json` (`@uninvited/test-setup`, private, `type: module`, catalog devDeps `fast-check`, `typescript`, `vitest`, `@types/node`; `test` and `typecheck` scripts), `tsconfig.json`, `vitest.config.ts` (`passWithNoTests: true`). Move `packages/core/test/setup/fast-check.ts` to `src/fast-check.ts` and `packages/core/test/num-runs.test.ts` to `test/num-runs.test.ts` (fix its import).',
+  '    - Point `setupFiles` in `packages/core/vitest.config.ts` at `../test-setup/src/fast-check.ts` and in `spikes/vitest.config.ts` at `../packages/test-setup/src/fast-check.ts`. Delete both old copies (`packages/core/test/setup/`, `spikes/test/setup/`). Rewrite the "Shared setup" and "fast-check" setup-file lines in `.kiro/steering/testing.md`.',
+  '    - _Requirements: 10.8_',
+  '- [x] 2. Pure gateway modules',
+  '  - [x] 2.1 Config loader and name mapping',
+  '    - `packages/gateway/src/config.ts` (zod schema, `parseConfig`, `loadConfig`, `ConfigError`, path resolution against the config directory, defaults) and `src/names.ts` (`prefixName`, `splitName`).',
+  '    - `test/config.test.ts`: a valid config; each rejection (unknown key, duplicate alias). Defaults and path resolution.',
+  '    - `test/names.property.test.ts`: `Property 4` (aliases from the alias regex, tool names that may contain `__`).',
+  '    - Proof: `pnpm --filter @uninvited/gateway exec vitest run test/config.test.ts test/names.property.test.ts`',
+  '    - **Property 4: Prefixed names split back**',
+  '  - [x] 2.2 Lockfile read, write, and stable serialization',
+  '    - `src/lockfile.ts`: types, zod `parseLock`, `serializeLock`, `readLock`, `LockError`.',
+  '    - Proof: `pnpm --filter @uninvited/gateway exec vitest run test/lockfile.test.ts test/lockfile.property.test.ts`',
+].join('\n');
+
+describe('deriveTaskScope on real tasks.md text', () => {
+  it('derives a scope from a block with commands, scoped packages, and root files', () => {
+    const s = deriveTaskScope(REAL_TASKS, '2.1');
+    expect(s.source).toBe('task');
+    expect(s.prefixes).toEqual([J, '/packages/gateway/src/', '/src/', '/test/']);
+    // The Proof command is a candidate (it contains a slash) but is not a path.
+    expect(s.rejected.map((r) => r.reason)).toEqual(['not_a_path']);
+  });
+
+  it('does not read a neighbouring task block', () => {
+    const s = deriveTaskScope(REAL_TASKS, '2.2');
+    expect(s.prefixes).toEqual([J, '/src/']);
+    expect(s.prefixes).not.toContain('/packages/gateway/src/');
+  });
+
+  it('keeps allowed paths and reports root files, parent traversal, and package names by reason', () => {
+    const s = deriveTaskScope(REAL_TASKS, '1.1');
+    expect(s.prefixes).toEqual([
+      '/.kiro/steering/',
+      J,
+      '/packages/core/',
+      '/packages/test-setup/',
+      '/spikes/',
+      '/src/',
+      '/test/',
+    ]);
+    const reasonOf = (text: string) => s.rejected.find((r) => r.text === text)?.reason;
+    expect(reasonOf('package.json')).toBe('root_file');
+    expect(reasonOf('tsconfig.json')).toBe('root_file');
+    expect(reasonOf('../test-setup/src/fast-check.ts')).toBe('invalid_path');
+    expect(reasonOf('@uninvited/test-setup')).toBe('not_a_path');
+    expect(s.truncated).toBe(false);
+  });
+});
+
+describe('_Packages:_ fallback', () => {
+  it('takes several comma-separated and backticked package paths when the block names none', () => {
+    const text = [
+      '_Packages:_ packages/core, `packages/gateway`, apps/dashboard',
+      '',
+      '- [ ] 1.1 Run `pnpm test` and check results',
+    ].join('\n');
+    const s = deriveTaskScope(text, '1.1');
+    expect(s.source).toBe('packages');
+    expect(s.prefixes).toEqual(['/apps/dashboard/', J, '/packages/core/', '/packages/gateway/']);
+  });
+
+  it('falls back when every path in the block is rejected, and keeps those rejections', () => {
+    const text = ['_Packages:_ packages/core', '- [ ] 1.1 Edit `package.json` and `../x/y.ts`'].join('\n');
+    const s = deriveTaskScope(text, '1.1');
+    expect(s.source).toBe('packages');
+    expect(s.prefixes).toEqual([J, '/packages/core/']);
+    expect(s.rejected.map((r) => r.reason).sort()).toEqual(['invalid_path', 'root_file']);
+  });
+
+  it('does not use the fallback when the block yields a prefix', () => {
+    const text = ['_Packages:_ packages/core', '- [ ] 1.1 Edit `lib/a.ts`'].join('\n');
+    const s = deriveTaskScope(text, '1.1');
+    expect(s.source).toBe('task');
+    expect(s.prefixes).toEqual(['/lib/', J].sort());
+  });
+
+  it('ignores _Packages:_ lines that sit inside another task block', () => {
+    const text = ['- [ ] 1.1 Other', '  _Packages:_ packages/core', '- [ ] 1.2 Words only'].join('\n');
+    expect(deriveTaskScope(text, '1.2')).toMatchObject({ prefixes: [], source: 'none' });
+  });
+});
+
+describe('protected path rejection reasons', () => {
+  it.each([
+    ['.kiro/settings/mcp.json', 'protected'],
+    ['.kiro/settings/', 'protected'],
+    ['.git/hooks/pre-commit.sample', 'protected'],
+    ['.uninvited/task-token', 'protected'],
+    ['.UNINVITED/usage/', 'protected'],
+    ['.kiro/', 'covers_protected'],
+  ])('reports %j as %s', (cand, reason) => {
+    const s = deriveTaskScope(`- [ ] 1.1 Work\n  _Files:_ ${cand}`, '1.1');
+    expect(s.rejected).toEqual([{ text: cand, reason }]);
+    expect(s.prefixes).toEqual([]);
+  });
+
+  it('keeps allowed paths next to a protected one and still adds the baseline', () => {
+    const s = deriveTaskScope('- [ ] 1.1 `.git/config` `src/a.ts`', '1.1');
+    expect(s.prefixes).toEqual([J, '/src/']);
+    expect(s.rejected).toEqual([{ text: '.git/config', reason: 'protected' }]);
+  });
+});
+
+describe('scope cap', () => {
+  const files = (n: number) =>
+    Array.from({ length: n }, (_, i) => `d${String(i).padStart(2, '0')}/f.ts`).join(', ');
+
+  it('keeps 32 prefixes without truncation, baseline included', () => {
+    const s = deriveTaskScope(`- [ ] 1.1 Work\n  _Files:_ ${files(31)}`, '1.1');
+    expect(s.prefixes).toHaveLength(32);
+    expect(s.truncated).toBe(false);
+  });
+
+  it('drops the last sorted prefix first when one over the cap', () => {
+    const s = deriveTaskScope(`- [ ] 1.1 Work\n  _Files:_ ${files(32)}`, '1.1');
+    expect(s.prefixes).toHaveLength(32);
+    expect(s.truncated).toBe(true);
+    expect(s.prefixes).toContain(J);
+    expect(s.prefixes).not.toContain('/d31/');
+    expect(s.prefixes).toContain('/d30/');
+  });
+});
+
+describe('empty scope fails closed', () => {
+  it('returns no prefixes and no baseline when only protected paths are named', () => {
+    const s = deriveTaskScope('- [ ] 1.1 Edit `.git/config` and `.uninvited/task-state.json`', '1.1');
+    expect(s.prefixes).toEqual([]);
+    expect(s.source).toBe('none');
+    expect(s.truncated).toBe(false);
+    expect(s.rejected.map((r) => r.reason)).toEqual(['protected', 'protected']);
+  });
+
+  it('returns an empty scope when the _Packages:_ fallback is also all rejected', () => {
+    const text = ['_Packages:_ .kiro/settings, .git', '- [ ] 1.1 Edit `package.json`'].join('\n');
+    const s = deriveTaskScope(text, '1.1');
+    expect(s.prefixes).toEqual([]);
+    expect(s.source).toBe('none');
+    expect(s.rejected.map((r) => r.reason)).toContain('root_file');
+    expect(s.rejected.map((r) => r.reason)).toContain('protected');
+  });
+
+  it('returns an empty scope for a blank task id or an empty text', () => {
+    expect(deriveTaskScope('- [ ] 1.1 `a/b.ts`', '  ').prefixes).toEqual([]);
+    expect(deriveTaskScope('', '1.1')).toEqual({ prefixes: [], source: 'none', rejected: [], truncated: false });
+  });
+});
