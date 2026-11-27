@@ -78,7 +78,7 @@ interface Sample {
 const sample: fc.Arbitrary<Sample> = fc
   .record({
     kind: fc.constantFrom(...KINDS),
-    ts: fc.date({ min: new Date(0), max: new Date('2100-01-01') }).map((d) => d.toISOString()),
+    ts: fc.date({ min: new Date(0), max: new Date('2100-01-01'), noInvalidDate: true }).map((d) => d.toISOString()),
     alias: fc.option(hostile, { nil: undefined }),
     tool: fc.option(hostile, { nil: undefined }),
     reason: fc.option(hostile, { nil: undefined }),
