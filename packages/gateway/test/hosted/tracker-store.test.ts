@@ -95,7 +95,8 @@ describe.each(factories)('tracker history store (%s)', (_name, make) => {
         },
       ),
     );
-  });
+    // Each run opens a fresh SQLite file, so the cost grows with FC_NUM_RUNS; the default 5 s limit is too small at 200 or 1000 runs.
+  }, 300_000);
 });
 
 describe('sqlite tracker specifics', () => {

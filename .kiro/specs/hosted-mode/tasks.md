@@ -157,8 +157,8 @@ Add a hosted `ConsoleBackend` (`createHostedBackend`) over a `node:sqlite`-backe
     - Proof: `git diff --stat README.md .kiro/steering/product.md .kiro/steering/security-invariants.md`
     - _Requirements: all_
 
-- [ ] 10. Final checkpoint
-  - [-] 10.1 Checkpoint: verify and commit
+- [x] 10. Final checkpoint
+  - [x] 10.1 Checkpoint: verify and commit
     - Ensure all tests pass, ask the user if questions arise: run `pnpm -r typecheck` and `pnpm test`, then `pnpm --filter @uninvited/dashboard build:console` (unaffected by this spec) and `pnpm test` again to confirm no regression.
     - Run `git status --short`; stage by explicit path with Conventional Commit subjects; never push unless asked.
     - _Requirements: all_

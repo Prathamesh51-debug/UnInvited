@@ -88,7 +88,7 @@ Build the pure scope deriver, the `task-scope`, `task-start`, and `task-end` com
     - Keep token text out of the checklist and the journal entries
     - _Requirements: 9.2, 9.4_
 
-- [-] 6. Final checkpoint - Ensure all tests pass
+- [x] 6. Final checkpoint - Ensure all tests pass
   - Run `pnpm -r typecheck` and `pnpm test`, and ask the user if questions arise.
 
 ## Notes
