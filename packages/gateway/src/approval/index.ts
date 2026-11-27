@@ -16,4 +16,6 @@ export type {
   PendingRecord,
   RulesSource,
 } from './types.js';
+export { createApprovalGate } from './gate.js';
+export type { ApprovalAuditState, ApprovalGateDeps } from './gate.js';
 export { createEmptyApprovalsPort, defaultApprovalSettings } from './empty-port.js';
