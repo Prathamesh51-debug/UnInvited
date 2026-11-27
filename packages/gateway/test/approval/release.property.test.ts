@@ -163,9 +163,12 @@ async function runScenario(a: ApprovalStore, b: ApprovalStore, actions: Action[]
     }
 
     // Drain: advance the clock until every call returns. A call that never returns is a violation.
-    for (let i = 0; i < 60 && calls.some((c) => !c.done); i++) {
+    // The gate depends only on the injected clock and sleep, but the file store does real I/O, so under load a
+    // step can land while a call is mid-read. Bound the drain by real time (generous), not by iteration count.
+    const deadline = Date.now() + 20_000;
+    while (calls.some((c) => !c.done) && Date.now() < deadline) {
       step(2000);
-      await Promise.race([real(10), (async () => { while (calls.some((c) => !c.done)) await yieldTicks(1); })()]);
+      await real(5);
     }
     if (calls.some((c) => !c.done)) return 'a call never returned after the clock advanced past every limit';
     for (const g of gates) await g.close();

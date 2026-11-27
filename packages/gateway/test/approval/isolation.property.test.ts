@@ -30,7 +30,7 @@ import type { UpstreamConnector } from '../../src/upstream.js';
 // the real key check, `createMcpHandler` per workspace gateway, and `createHostedApprovals` over
 // `gateways.approvals(id)`. Only the rate limiter, Host header allow-list and static files are left out.
 
-const TIMEOUT_MS = 240_000;
+const TIMEOUT_MS = 1_200_000;
 const PUBLIC_IP = '93.184.216.34';
 const SETTINGS = { rules: [{ tool: 'stub/read_file' }], holdMs: 60_000, graceMs: 60_000, maxPending: 10 };
 

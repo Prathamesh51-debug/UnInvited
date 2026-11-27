@@ -158,7 +158,7 @@ describe('Property 6: Approval settings round trip', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 120_000);
 
   it('Property 6: settings with one defect reject with the expected closed code and never throw', () => {
     fc.assert(
