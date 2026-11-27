@@ -25,6 +25,17 @@ export interface GatewayOptions {
   audit?: AuditSink;
   events?: GatewayEvents;
   now?: () => Date;
+  /**
+   * Lock persistence. Default: the file functions over `config.lockfile`. A hosted gateway
+   * passes a store-backed implementation so it can be built without a lockfile path.
+   */
+  lockStore?: LockStore;
+}
+
+/** Reads and writes the pin lock. Mirrors `readLock`/`writeLockAtomic`; a read error fails closed. */
+export interface LockStore {
+  read(): Promise<LockFile>;
+  write(lock: LockFile): Promise<void>;
 }
 
 export interface Gateway {
@@ -80,6 +91,10 @@ export function createGateway(opts: GatewayOptions): Gateway {
   // Invariant 1: with authority required and no check supplied, deny every call.
   const authorityCheck: AuthorityCheck | undefined =
     opts.authority ?? (config.authority === 'off' ? undefined : denyAllAuthority('authority_unavailable'));
+  const lockStore: LockStore = opts.lockStore ?? {
+    read: () => readLock(config.lockfile),
+    write: (l) => writeLockAtomic(config.lockfile, l),
+  };
   const digest = createArgsDigester();
   const upstreams = new Map<string, Upstream>();
   let agent: Server | undefined;
@@ -128,7 +143,7 @@ export function createGateway(opts: GatewayOptions): Gateway {
   /** Reads the lock fresh. Returns undefined when it is unreadable (fail closed). */
   async function freshLock(): Promise<LockFile | undefined> {
     try {
-      return await readLock(config.lockfile);
+      return await lockStore.read();
     } catch (e) {
       if (!(e instanceof LockError)) process.stderr.write('uninvited: cannot read lock\n');
       return undefined;
@@ -138,7 +153,7 @@ export function createGateway(opts: GatewayOptions): Gateway {
   async function persist(before: LockFile, after: LockFile): Promise<void> {
     if (serializeLock(before) === serializeLock(after)) return;
     try {
-      await writeLockAtomic(config.lockfile, after);
+      await lockStore.write(after);
     } catch {
       process.stderr.write('uninvited: cannot write lock\n');
     }
