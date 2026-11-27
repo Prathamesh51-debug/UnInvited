@@ -132,8 +132,8 @@ Add `uninvited ui`: a loopback-only console server, a `ConsoleBackend` interface
     - Proof: `git diff --stat README.md .kiro/steering`
     - _Requirements: 14.1, 14.2, 14.3_
 
-- [ ] 6. Final checkpoint
-  - [-] 6.1 Checkpoint: verify and commit
+- [x] 6. Final checkpoint
+  - [x] 6.1 Checkpoint: verify and commit
     - Ensure all tests pass, ask the user if questions arise: run `pnpm -r typecheck` and `pnpm test`, then `pnpm --filter @uninvited/dashboard build:console` and `pnpm test` again.
     - Run `git status --short`; stage by explicit path with Conventional Commit subjects, one commit per piece. Never push unless asked.
     - _Requirements: all_
