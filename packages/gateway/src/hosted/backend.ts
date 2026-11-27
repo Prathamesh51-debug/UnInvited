@@ -224,6 +224,7 @@ export function createHostedBackend(o: HostedBackendOptions): HostedBackend {
             return { alias: s.alias, url: s.url, headers };
           }),
         resources: (raw.resources ?? {}) as StoredConfig['resources'],
+        ...(prev.approvals === undefined ? {} : { approvals: prev.approvals }),
       };
       await data.config.save(next);
     },
@@ -438,7 +439,7 @@ export function createHostedBackend(o: HostedBackendOptions): HostedBackend {
       const current = await stored();
       if (current.servers.length === 1 && current.servers[0]!.alias === alias) {
         // parseConfig refuses a config with no server, so the last removal is made on the store directly.
-        await configPort.exclusive(() => data.config.save({ servers: [], resources: {} }));
+        await configPort.exclusive(() => data.config.save({ ...current, servers: [], resources: {} }));
       } else {
         await servers.removeServer(alias);
       }

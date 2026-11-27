@@ -1,4 +1,4 @@
-import type { InvitationRuleSummary } from '../console/types.js';
+import type { ApprovalSettings, InvitationRuleSummary } from '../console/types.js';
 import type { RevocationStore } from '../revocation-store.js';
 import type { UsageStore } from '../usage-store.js';
 import { StoreValueError, assertNoNul, assertWorkspaceId } from './store-validation.js';
@@ -50,6 +50,8 @@ export interface StoredConfig {
   servers: StoredServer[];
   /** alias/tool key to `{ arg }`, grouped by server alias. */
   resources: Record<string, Record<string, { arg: string }>>;
+  /** Human-approval settings. Absent in old rows: no rules, default limits. */
+  approvals?: ApprovalSettings;
 }
 
 /** Secret-free invitation registry row: no token text. */
