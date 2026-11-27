@@ -10,6 +10,7 @@ import type { Authority } from '@uninvited/authority';
 import {
   BodyError,
   ConsoleError,
+  createHostedApprovals,
   createHostedBackend,
   createHostedConsoleRoutes,
   createHostedWorkspace,
@@ -228,6 +229,7 @@ export function createHostedRoutes(o: HostedRoutesOptions): HostedRoutes {
         quotas: { servers: hosted.maxServers, tools: hosted.maxTools, invitations: hosted.maxInvitations },
         ...(runtime.demo === undefined ? {} : { demo: runtime.demo }),
         events: gateways.events(id),
+        approvals: createHostedApprovals({ workspaceId: id, data, store: gateways.approvals(id), now: () => new Date(now()) }).port,
         onChange: (wid) => gateways.invalidate(wid),
         now: () => new Date(now()),
       });

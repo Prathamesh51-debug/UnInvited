@@ -9,6 +9,10 @@
 //
 // A store error during an authority check denies the call (invariant 14, in createAuthorityCheck).
 import type { Authority } from '@uninvited/authority';
+import { createApprovalGate } from '../approval/gate.js';
+import { createMemoryApprovalStore } from '../approval/memory-store.js';
+import type { ApprovalStore } from '../approval/types.js';
+import type { AuditSink } from '../audit.js';
 import { createAuthorityCheck } from '../authority-check.js';
 import type { GatewayConfig } from '../config.js';
 import { createGatewayEvents } from '../events.js';
@@ -22,6 +26,7 @@ import { PolicyError } from '../upstream-policy.js';
 import type { UpstreamConnector } from '../upstream.js';
 import { DEMO_SERVER_URL } from './backend.js';
 import type { HostedDemo } from './backend.js';
+import { createHostedApprovals } from './approvals.js';
 import { createHostedConnector } from './connector.js';
 import { open } from './crypto.js';
 import type { Subkeys } from './crypto.js';
@@ -53,6 +58,11 @@ export interface WorkspaceGateways {
   get(id: string): Promise<Gateway | undefined>;
   /** Event bus of a workspace; survives rebuilds, bounded in count. */
   events(id: string): GatewayEvents;
+  /**
+   * The workspace's pending-approval store, shared by its gateway's gate and its console backend.
+   * Cleared and replaced whenever the gateway closes, so holds never outlive it.
+   */
+  approvals(id: string): ApprovalStore;
   /** Config, lock, mapping or demo flag changed: the next `get` builds a fresh gateway. Use as `onChange`. */
   invalidate(id: string): void;
   /** Closes and forgets one workspace's gateway and event bus (expiry, deletion). */
@@ -65,6 +75,8 @@ export interface WorkspaceGateways {
 }
 
 interface Entry {
+  id: string;
+  store: ApprovalStore;
   gateway: Promise<Gateway | undefined>;
   lastUsedMs: number;
 }
@@ -78,7 +90,24 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
   // Map order is recency order: first key is the least recently used.
   const live = new Map<string, Entry>();
   const buses = new Map<string, GatewayEvents>();
+  const stores = new Map<string, ApprovalStore>();
   let closed = false;
+
+  function storeFor(id: string): ApprovalStore {
+    let s = stores.get(id);
+    if (s === undefined) {
+      s = createMemoryApprovalStore(id, { now: () => clock() });
+      stores.set(id, s);
+      if (stores.size > maxBuses) {
+        // Only stores without a live gateway are dropped; they hold no gate.
+        for (const k of [...stores.keys()]) {
+          if (stores.size <= maxBuses) break;
+          if (k !== id && !live.has(k)) stores.delete(k);
+        }
+      }
+    }
+    return s;
+  }
 
   function eventsFor(id: string): GatewayEvents {
     let bus = buses.get(id);
@@ -114,7 +143,7 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
     };
   }
 
-  async function build(id: string): Promise<Gateway | undefined> {
+  async function build(id: string, approvalStore: ApprovalStore): Promise<Gateway | undefined> {
     const rec = await o.store.find(id);
     if (rec === undefined) return undefined;
     const data = o.store.scope(id);
@@ -138,20 +167,31 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
       },
       write: (lock) => data.lock.write(serializeLock(lock)),
     };
+    const audit: AuditSink = {
+      async write(e) {
+        try {
+          await data.audit.append(JSON.stringify(e));
+        } catch {
+          process.stderr.write('uninvited: audit write failed\n');
+        }
+      },
+    };
+    const events = eventsFor(id);
+    const approvalGate = createApprovalGate({
+      store: approvalStore,
+      rules: createHostedApprovals({ workspaceId: id, data, store: approvalStore, now }).rules,
+      resources: stored.resources,
+      events,
+      audit,
+      now: () => clock(),
+    });
     const gateway = createGateway({
       config,
       connector: connectorFor(id),
       lockStore,
-      audit: {
-        async write(e) {
-          try {
-            await data.audit.append(JSON.stringify(e));
-          } catch {
-            process.stderr.write('uninvited: audit write failed\n');
-          }
-        },
-      },
-      events: eventsFor(id),
+      audit,
+      events,
+      approvalGate,
       now,
       authority: createAuthorityCheck({
         authority: o.authority,
@@ -174,8 +214,10 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
   }
 
   async function closeEntry(e: Entry): Promise<void> {
+    if (stores.get(e.id) === e.store) stores.delete(e.id);
     const g = await e.gateway.catch(() => undefined);
     await g?.close().catch(() => undefined);
+    await e.store.clear().catch(() => undefined);
   }
 
   async function trim(): Promise<void> {
@@ -194,8 +236,9 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
       if (e !== undefined) {
         live.delete(id);
       } else {
-        const gateway = build(id);
-        e = { gateway, lastUsedMs: clock() };
+        const store = storeFor(id);
+        const gateway = build(id, store);
+        e = { id, store, gateway, lastUsedMs: clock() };
         // A failed build is not cached: the next call retries.
         const fresh = e;
         gateway.then(
@@ -213,6 +256,7 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
       return e.gateway;
     },
     events: eventsFor,
+    approvals: storeFor,
     invalidate(id) {
       const e = live.get(id);
       if (e === undefined) return;
@@ -223,7 +267,10 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
       const e = live.get(id);
       live.delete(id);
       buses.delete(id);
+      const idle = stores.get(id);
+      stores.delete(id);
       if (e !== undefined) await closeEntry(e);
+      else await idle?.clear().catch(() => undefined);
     },
     async sweep() {
       if (o.idleMs === undefined) return 0;
@@ -246,7 +293,9 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
       const all = [...live.values()];
       live.clear();
       buses.clear();
-      await Promise.all(all.map(closeEntry));
+      const rest = [...stores.values()];
+      stores.clear();
+      await Promise.all([...all.map(closeEntry), ...rest.map((s) => s.clear().catch(() => undefined))]);
     },
   };
 }

@@ -10,6 +10,7 @@ import type { Authority } from '@uninvited/authority';
 import * as z from 'zod/v4';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createHostedBackend, createHostedWorkspace } from '../../src/hosted/backend.js';
+import { createHostedApprovals } from '../../src/hosted/approvals.js';
 import { deriveSubkeys, open } from '../../src/hosted/crypto.js';
 import type { Subkeys } from '../../src/hosted/crypto.js';
 import { createMemoryWorkspaceStore } from '../../src/hosted/memory-store.js';
@@ -235,6 +236,61 @@ describe('createWorkspaceGateways', () => {
     expect(gateways.size).toBe(0);
     await new Promise((r) => setTimeout(r, 50));
     expect(upstreams.filter((u) => u.open)).toHaveLength(0);
+  });
+
+  describe('approval gate wiring', () => {
+    const settings = { rules: [{ tool: 'stub/read_file' }], holdMs: 5000, graceMs: 60000, maxPending: 10 };
+    const portFor = (id: string) =>
+      createHostedApprovals({ workspaceId: id, data: store.scope(id), store: gateways.approvals(id) }).port;
+    async function waitPending(id: string): Promise<string> {
+      for (let i = 0; i < 100; i++) {
+        const l = await portFor(id).list();
+        if (l.pending[0] !== undefined) return l.pending[0].id;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      throw new Error('no pending request');
+    }
+
+    it('holds a matching call and releases it on allow; another workspace cannot decide it', async () => {
+      const a = await workspace();
+      const b = await workspace();
+      await portFor(a.id).setSettings(settings);
+      expect(gateways.approvals(a.id)).toBe(gateways.approvals(a.id));
+      expect(gateways.approvals(a.id)).not.toBe(gateways.approvals(b.id));
+      const c = await connectTo(a.id, a.token);
+      const call = c.callTool(readCall);
+      const reqId = await waitPending(a.id);
+
+      await expect(portFor(b.id).decide(reqId, 'allow')).rejects.toMatchObject({ code: 'not_found' });
+      expect((await portFor(a.id).list()).pending).toHaveLength(1);
+
+      await portFor(a.id).decide(reqId, 'allow');
+      const res = await call;
+      expect(res.isError).not.toBe(true);
+    });
+
+    it('denies pending holds when the gateway is invalidated', async () => {
+      const a = await workspace();
+      await portFor(a.id).setSettings(settings);
+      const c = await connectTo(a.id, a.token);
+      const call = c.callTool(readCall);
+      await waitPending(a.id);
+      const before = gateways.approvals(a.id);
+      gateways.invalidate(a.id);
+      // The gateway closing also tears down the in-flight HTTP exchange, so the client may never see the
+      // deny text; the audit line is the proof that the hold was denied and nothing was forwarded.
+      call.catch(() => undefined);
+      let lines: string[] = [];
+      for (let i = 0; i < 100 && !lines.some((l) => l.includes('"kind":"call"')); i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        lines = await store.scope(a.id).audit.recent(20);
+      }
+      const callLine = lines.find((l) => l.includes('"kind":"call"'))!;
+      expect(callLine).toContain('"verdict":"DENY"');
+      expect(callLine).toContain('approval_unavailable');
+      expect((await before.list(Date.now()))).toHaveLength(0);
+      expect(gateways.approvals(a.id)).not.toBe(before);
+    });
   });
 
   it('denies the call when the usage store fails', async () => {

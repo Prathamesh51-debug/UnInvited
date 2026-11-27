@@ -31,6 +31,8 @@ export {
   verifyWorkspaceKey,
 } from './crypto.js';
 export type { Subkeys } from './crypto.js';
+export { createHostedApprovals } from './approvals.js';
+export type { HostedApprovals, HostedApprovalsOptions } from './approvals.js';
 export { createWorkspaceGateways } from './workspace-gateways.js';
 export type { WorkspaceGateways, WorkspaceGatewaysOptions } from './workspace-gateways.js';
 export type { WorkspaceData, WorkspaceRecord, WorkspaceStore } from './store.js';
