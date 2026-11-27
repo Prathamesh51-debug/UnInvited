@@ -6,11 +6,15 @@
       "@uninvited/authority": ["../../packages/authority/src/index.ts"],
       "@uninvited/core": ["../../packages/core/src/index.ts"],
       "@uninvited/demo-servers": ["../../packages/demo-servers/src/index.ts"],
+      "@uninvited/gateway/console-types": ["../../packages/gateway/src/console/types.ts"],
       "@uninvited/gateway/hosted": ["../../packages/gateway/src/hosted/index.ts"],
       "@uninvited/gateway": ["../../packages/gateway/src/index.ts"],
       "@uninvited/scenarios/trace": ["../../packages/scenarios/src/trace.ts"],
       "@uninvited/scenarios": ["../../packages/scenarios/src/index.ts"]
     }
   },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["src", "test", "vitest.config.ts"],
+  // approvals.test.ts imports the dashboard's browser-style (extensionless) client modules, which this
+  // NodeNext project cannot typecheck. Vitest still runs it; the dashboard package typechecks those modules.
+  "exclude": ["test/hosted/approvals.test.ts"]
 }
