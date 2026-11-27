@@ -6,6 +6,19 @@ export { createHostedConsoleRoutes } from './console-routes.js';
 export type { HostedConsoleRoutesOptions } from './console-routes.js';
 export { createHostedPolicy } from './policy.js';
 export type { HostedUpstreamPolicy } from './policy.js';
+export { createHostedConnector } from './connector.js';
+export type { HostedConnectorDeps } from './connector.js';
+export { createMemoryTrackerStore, createSqliteTrackerStore, MAX_HISTORY_ROWS_PER_SERVER } from './tracker-store.js';
+export type {
+  NewTrackerHistoryRow,
+  TrackerChangedTool,
+  TrackerHistoryRow,
+  TrackerHistoryStore,
+  TrackerSnapshotEntry,
+} from './tracker-store.js';
+// Re-exported so dashboard-server's tracker needs no direct @uninvited/core dependency.
+export { diffTools, fingerprintTool } from '@uninvited/core';
+export type { FieldChange, ToolDefinition } from '@uninvited/core';
 export { createMemoryWorkspaceStore } from './memory-store.js';
 export { createSqliteWorkspaceStore } from './sqlite-store.js';
 export {
