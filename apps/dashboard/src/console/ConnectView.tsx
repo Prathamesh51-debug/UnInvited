@@ -58,7 +58,7 @@ function EntryBlock({ entry, kind, token }: { entry: McpEntry; kind: string; tok
 export function ConnectEntriesPanel({ entries, token }: { entries: ConnectEntries; token?: string }) {
   return (
     <>
-      <EntryBlock entry={entries.stdio} kind="stdio" {...(token === undefined ? {} : { token })} />
+      {entries.stdio !== undefined && <EntryBlock entry={entries.stdio} kind="stdio" {...(token === undefined ? {} : { token })} />}
       <EntryBlock entry={entries.http} kind="http" {...(token === undefined ? {} : { token })} />
     </>
   );

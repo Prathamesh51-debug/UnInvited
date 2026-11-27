@@ -63,6 +63,23 @@ h1.plain {
 .item h3 {
   margin: 0 0 8px;
 }
+.plain-list {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.status-line {
+  min-height: 1.4em;
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+#approvals-h:focus {
+  outline: 3px solid var(--color-border);
+  outline-offset: 2px;
+}
+.plain-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
 .tag {
   font: 700 0.8rem/1 var(--font-body);
   text-transform: uppercase;
@@ -287,4 +304,9 @@ progress {
     display: block;
     overflow-x: auto;
   }
+}
+.field-error {
+  margin: 4px 0 12px;
+  color: var(--color-deny);
+  font-weight: 700;
 }

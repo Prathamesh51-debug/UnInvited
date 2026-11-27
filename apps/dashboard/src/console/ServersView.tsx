@@ -15,7 +15,7 @@ interface HeaderRow {
   envName: string;
 }
 
-function AddHttpForm({ api, onAdded }: { api: ConsoleApi; onAdded: () => void }) {
+function AddHttpForm({ api, onAdded, hosted }: { api: ConsoleApi; onAdded: () => void; hosted: boolean }) {
   const [alias, setAlias] = useState('');
   const [url, setUrl] = useState('');
   const [rows, setRows] = useState<HeaderRow[]>([]);
@@ -29,7 +29,7 @@ function AddHttpForm({ api, onAdded }: { api: ConsoleApi; onAdded: () => void })
     setBusy(true);
     try {
       const headers: Record<string, string> = {};
-      for (const r of rows) if (r.name.trim() !== '') headers[r.name.trim()] = `env:${r.envName.trim()}`;
+      for (const r of rows) if (r.name.trim() !== '') headers[r.name.trim()] = hosted ? r.envName : `env:${r.envName.trim()}`;
       await api.addHttpServer({ alias: alias.trim(), url: url.trim(), headers });
       setAlias('');
       setUrl('');
@@ -65,8 +65,9 @@ function AddHttpForm({ api, onAdded }: { api: ConsoleApi; onAdded: () => void })
             />
           </label>
           <label>
-            Environment variable
+            {hosted ? 'Header value' : 'Environment variable'}
             <input
+              type={hosted ? 'password' : 'text'}
               value={r.envName}
               onChange={(e) => setRows(rows.map((x) => (x.key === r.key ? { ...x, envName: e.target.value } : x)))}
               autoComplete="off"
@@ -77,7 +78,11 @@ function AddHttpForm({ api, onAdded }: { api: ConsoleApi; onAdded: () => void })
           </button>
         </fieldset>
       ))}
-      <p className="cap">Header values are read from an environment variable when the gateway connects. They are never stored here.</p>
+      <p className="cap">
+        {hosted
+          ? 'Header values are stored encrypted and never shown again.'
+          : 'Header values are read from an environment variable when the gateway connects. They are never stored here.'}
+      </p>
       <div className="form-actions">
         <button
           type="button"
@@ -220,7 +225,16 @@ function AddStdioForm({ api, onAdded }: { api: ConsoleApi; onAdded: () => void }
   );
 }
 
-export function ServersView({ api, onOpenTools }: { api: ConsoleApi; onOpenTools: (alias: string) => void }) {
+export function ServersView({
+  api,
+  onOpenTools,
+  hosted = false,
+}: {
+  api: ConsoleApi;
+  onOpenTools: (alias: string) => void;
+  /** Hosted workspace: no stdio form, and header values are literals. */
+  hosted?: boolean;
+}) {
   const [servers, setServers] = useState<ServerView[] | null>(null);
   const [error, setError] = useState('');
   const [removing, setRemoving] = useState<string | null>(null);
@@ -308,12 +322,12 @@ export function ServersView({ api, onOpenTools }: { api: ConsoleApi; onOpenTools
             ))}
           </ul>
         )}
-        <p className="cap">A running gateway applies config changes after it restarts.</p>
+        {!hosted && <p className="cap">A running gateway applies config changes after it restarts.</p>}
       </section>
       <section className="card servers" aria-labelledby="add-h">
         <h2 id="add-h">Add a server</h2>
-        <AddHttpForm api={api} onAdded={() => void load()} />
-        <AddStdioForm api={api} onAdded={() => void load()} />
+        <AddHttpForm api={api} onAdded={() => void load()} hosted={hosted} />
+        {!hosted && <AddStdioForm api={api} onAdded={() => void load()} />}
       </section>
     </>
   );

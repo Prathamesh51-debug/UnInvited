@@ -114,7 +114,7 @@ function FilterSelect({
 }
 
 /** Audit history plus the live relay, drawn as notes on a corkboard with a text table beside it. */
-export function LiveView({ live }: { live: LiveApi }) {
+export function LiveView({ live, hosted = false }: { live: LiveApi; hosted?: boolean }) {
   const [notes, setNotes] = useState<Note[]>([]);
   const [stream, setStream] = useState<StreamStatus>('idle');
   const [source, setSource] = useState<LiveSourceStatus['status'] | null>(null);
@@ -240,6 +240,7 @@ export function LiveView({ live }: { live: LiveApi }) {
         )}
       </div>
 
+      {!hosted && (
       <form className="console-form" onSubmit={connectGateway} aria-labelledby="gw-h">
         <h3 id="gw-h">Gateway to watch</h3>
         <label>
@@ -271,6 +272,7 @@ export function LiveView({ live }: { live: LiveApi }) {
           </button>
         </div>
       </form>
+      )}
 
       <div className="live-filters" role="group" aria-label="Filter events">
         <FilterSelect label="Kind" value={filters.kind} options={distinct(notes, (n) => n.kind)} onChange={setFilter('kind')} />
