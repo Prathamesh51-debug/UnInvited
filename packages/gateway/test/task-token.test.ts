@@ -127,7 +127,8 @@ describe('task-start and task-end', () => {
   });
 });
 
-describe('task commands: additional examples (task 3.3)', () => {
+// Each start runs whoami and icacls on Windows; under a full parallel run 5 s is too short.
+describe('task commands: additional examples (task 3.3)', { timeout: 60_000 }, () => {
   const cfgArgs = (root: string) => ['--config', path.join(root, 'uninvited.config.json'), '--key-dir', path.join(root, 'keys')];
 
   it('task-scope --json has the full shape, lists rejections, and a bad option exits 2', async () => {

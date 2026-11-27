@@ -62,7 +62,8 @@ function lowerProtected(resource: string): boolean {
   const n = normalizeResource(resource);
   if (!n.ok) return false;
   const lower = n.path.toLowerCase();
-  return PROTECTED_PREFIXES.some((p) => lower.startsWith(p));
+  // design.md: a prefix test plus the exact directory name (`/.uninvited` itself is protected).
+  return PROTECTED_PREFIXES.some((p) => lower.startsWith(p) || lower === p.slice(0, -1));
 }
 
 describe('task token guard properties', () => {

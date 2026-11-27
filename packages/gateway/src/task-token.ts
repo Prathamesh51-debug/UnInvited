@@ -146,7 +146,17 @@ async function writeState(dir: string, state: TaskState): Promise<void> {
   try {
     await mkdir(dir, { recursive: true });
     await writeFile(tmp, `${JSON.stringify(state)}\n`);
-    await rename(tmp, file);
+    // Windows can briefly lock a freshly written file (indexer, antivirus); retry the rename.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await rename(tmp, file);
+        break;
+      } catch (e) {
+        const code = (e as NodeJS.ErrnoException).code;
+        if (attempt >= 3 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) throw e;
+        await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
+      }
+    }
   } catch {
     await rm(tmp, { force: true }).catch(() => undefined);
     throw new TaskFailure('cannot write the task state file');

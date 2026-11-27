@@ -115,7 +115,8 @@ describe('hook files', () => {
   });
 });
 
-describe('launchers on a temp workspace', () => {
+// Each launcher spawns a Node child that loads Biscuit; under a full parallel run 5 s is too short.
+describe('launchers on a temp workspace', { timeout: 60_000 }, () => {
   it('task-start mints for a located task, exits 0, and prints no token', async () => {
     const { ws, home } = await workspace();
     const r = launch(startLauncher, { hook_event_name: 'PreTaskExec', cwd: ws }, home);
