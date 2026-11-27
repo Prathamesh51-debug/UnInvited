@@ -22,7 +22,13 @@ export type ReasonCode =
   | 'resource_invalid'
   | 'authority_denied'
   | 'authority_error'
-  | 'authority_unavailable';
+  | 'authority_unavailable'
+  | 'approval_denied'
+  | 'approval_timeout'
+  | 'approval_queue_full'
+  | 'approval_unavailable'
+  | 'approval_aborted'
+  | 'approval_stale';
 
 /** `args` reach checks but are never logged. */
 export interface CallContext {

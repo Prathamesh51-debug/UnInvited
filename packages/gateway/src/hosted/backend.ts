@@ -20,9 +20,11 @@ import type { ConfigPort, KeyPort, LockPort, RegistryPort } from '../console/loc
 import { createServers } from '../console/local/servers.js';
 import { createToolsModule } from '../console/local/tools.js';
 import { createUsageReader } from '../console/local/usage.js';
+import { createEmptyApprovalsPort } from '../approval/index.js';
 import type { ConsoleBackend } from '../console/backend.js';
 import { ConsoleError } from '../console/types.js';
 import type {
+  ApprovalsPort,
   AddHttpServer,
   AuditQuery,
   AuditRow,
@@ -113,6 +115,8 @@ export interface HostedBackendOptions {
   events?: { subscribe(fn: (e: GatewayEvent) => void): () => void };
   /** Called after any change to config, pins, mappings or the demo flag, so cached gateways rebuild. */
   onChange?: (workspaceId: string) => void;
+  /** The workspace's approvals port. Default: an empty stub (no requests, no rules). */
+  approvals?: ApprovalsPort;
   now?: () => Date;
 }
 
@@ -522,6 +526,7 @@ export function createHostedBackend(o: HostedBackendOptions): HostedBackend {
     },
     live,
     usage: (): Promise<UsageRow[]> => readUsage(),
+    approvals: o.approvals ?? createEmptyApprovalsPort(),
 
     addDemoServer(alias = DEMO_DEFAULT_ALIAS) {
       if (demo === undefined) return Promise.reject(new ConsoleError('policy_denied', 403));

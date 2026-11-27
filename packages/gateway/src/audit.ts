@@ -14,7 +14,7 @@ export interface AuditDiffEntry {
 export interface AuditEvent {
   v: 1;
   ts: string;
-  kind: 'list' | 'call' | 'method' | 'identity' | 'refresh';
+  kind: 'list' | 'call' | 'method' | 'identity' | 'refresh' | 'approval';
   alias?: string;
   tool?: string;
   verdict?: Verdict;
@@ -26,6 +26,10 @@ export interface AuditEvent {
   hidden?: number;
   /** Authority check detail. Never holds token text. */
   authority?: { verdict: Verdict; reason: ReasonCode; blocks?: number };
+  /** Approval request id (128-bit hex). On `approval` lines and on the `call` line of a released call. */
+  approvalId?: string;
+  /** Set on `approval` lines only. */
+  approvalState?: 'requested' | 'allowed' | 'denied' | 'released' | 'lapsed' | 'aborted';
 }
 
 export interface AuditSink {

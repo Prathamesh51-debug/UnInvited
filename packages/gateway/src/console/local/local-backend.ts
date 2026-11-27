@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createAuthority, defaultKeyDir, loadOrCreateRootKey } from '@uninvited/authority';
 import type { Authority } from '@uninvited/authority';
+import { createEmptyApprovalsPort } from '../../approval/index.js';
 import { loadConfig } from '../../config.js';
 import { createFileRevocationStore } from '../../revocation-store.js';
 import { createDefaultConnector } from '../../upstream.js';
@@ -133,5 +134,6 @@ export async function createLocalBackend(o: LocalBackendOptions): Promise<Consol
     auditHistory: (q) => auditHistory(config.auditLog, q),
     live,
     usage: () => readUsage(),
+    approvals: createEmptyApprovalsPort(),
   };
 }
