@@ -1,0 +1,4 @@
+## 2026-12-03: human-approval task 6.5 Property 5: no leakage
+- Kiro features: spec (design Property 5 and requirements 3, 10, 12 defined what to scan); property-based testing (fast-check over an in-process gateway, file approval store, and a real console server); steering (security invariants 13 and 17 chose the scanned outputs).
+- PBT catches: none on the real code. A temporary mutation that returned credential-looking preview values in full failed the property (counterexample: one allowed call with preview on, path argument previewed in full); the mutation was reverted.
+- Notes: the scan covers events, audit lines, MCP results, console responses (list resource and preview checked separately), access log, stdout and stderr. A planted-value control test and non-vacuity counters back it. `pnpm --filter @uninvited/gateway typecheck` currently fails only in another task's file (isolation.property.test.ts line 201, erasableSyntaxOnly).
