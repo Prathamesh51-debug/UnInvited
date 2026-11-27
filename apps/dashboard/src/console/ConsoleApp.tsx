@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { createConsoleApi, SESSION_KEY, type ConsoleApi } from './consoleApi';
 import { ServersView } from './ServersView';
 import { ToolsView } from './ToolsView';
@@ -20,7 +20,22 @@ const VIEWS = [
 type ViewId = (typeof VIEWS)[number]['id'];
 
 /** The console shell: masthead, view switcher, and the active view. */
-export function ConsoleApp({ api, live }: { api: ConsoleApi; live?: LiveApi | undefined }) {
+export function ConsoleApp({
+  api,
+  live,
+  hosted = false,
+  actions,
+  banner,
+}: {
+  api: ConsoleApi;
+  live?: LiveApi | undefined;
+  /** Hosted workspace: stdio controls are hidden. */
+  hosted?: boolean;
+  /** Extra header controls (the hosted shell puts its key controls here). */
+  actions?: ReactNode;
+  /** Shown at the top of the main area (the hosted shell shows the one-time key here). */
+  banner?: ReactNode;
+}) {
   const [view, setView] = useState<ViewId>('servers');
   const [alias, setAlias] = useState<string | undefined>(undefined);
   return (
@@ -30,6 +45,7 @@ export function ConsoleApp({ api, live }: { api: ConsoleApi; live?: LiveApi | un
           <h1>UnInvited</h1>
           <p className="sub tagline">Console · Review the servers and tools you invited.</p>
         </div>
+        {actions}
       </header>
       <nav aria-label="Console views" className="views">
         {VIEWS.filter((v) => v.id !== 'live' || live !== undefined).map((v) => (
@@ -45,9 +61,11 @@ export function ConsoleApp({ api, live }: { api: ConsoleApi; live?: LiveApi | un
         ))}
       </nav>
       <main className="console-main">
+        {banner}
         {view === 'servers' && (
           <ServersView
             api={api}
+            hosted={hosted}
             onOpenTools={(a) => {
               setAlias(a);
               setView('tools');

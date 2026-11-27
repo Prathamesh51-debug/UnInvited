@@ -72,6 +72,7 @@ const MESSAGES: Record<string, string> = {
   window_invalid: 'Check the time window. Use HH:MM-HH:MM in UTC.',
   budget_invalid: 'Check the call limit. It must be a positive whole number.',
   token_invalid: 'The parent invitation text is missing or not valid.',
+  too_many: 'This workspace reached a limit. Remove an item and try again.',
   spec_empty: 'Choose at least one tool or path prefix.',
 };
 
@@ -133,6 +134,8 @@ export async function bootstrapSession(env: SessionEnv): Promise<SessionResult> 
 export interface HttpApiOptions {
   session: string;
   fetch?: typeof fetch;
+  /** Route prefix replacing `/api`. The hosted app passes `/api/ws`. */
+  base?: string;
   /** Called when the server answers 401, so the shell can drop the dead session. */
   onUnauthorized?: () => void;
 }
@@ -141,7 +144,9 @@ export function createConsoleApi(options: HttpApiOptions): ConsoleApi {
   const doFetch = options.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const enc = encodeURIComponent;
 
-  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const base = options.base ?? '/api';
+  async function call<T>(method: string, apiPath: string, body?: unknown): Promise<T> {
+    const path = base + apiPath.slice('/api'.length);
     const headers: Record<string, string> = { Authorization: `Bearer ${options.session}` };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const init: RequestInit = { method, headers, credentials: 'omit' };

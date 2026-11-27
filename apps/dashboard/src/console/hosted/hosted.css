@@ -1,0 +1,10 @@
+/*
+ * Hosted shell additions. Tokens from theme.css only: no colour literals, no url(), no inline styles.
+ */
+.key-controls {
+  max-width: 28rem;
+}
+a.plain-btn {
+  display: inline-block;
+  text-decoration: none;
+}
