@@ -1,7 +1,8 @@
 // RulesSource over the gateway config file, and the writer the console uses. Default deny:
 // an unreadable or invalid file makes load() reject, and the gate then denies.
-import { readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { writeTextAtomic } from '../console/local/ports.js';
 import { parseApprovalSettings, settingsObject } from './rules.js';
 import type { ApprovalSettings, RulesSource } from './types.js';
 
@@ -79,8 +80,6 @@ export async function writeApprovalSettings(configPath: string, settings: Approv
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new ApprovalConfigError('config_unreadable');
   const next = { ...(raw as Record<string, unknown>), approvals: settingsObject(parsed.settings) };
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmp, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
-  await rename(tmp, file);
+  await writeTextAtomic(file, `${JSON.stringify(next, null, 2)}\n`);
   return parsed.settings;
 }

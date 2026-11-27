@@ -85,8 +85,8 @@ export async function writeTextAtomic(file: string, text: string, doRename: (a: 
         return;
       } catch (e) {
         const code = (e as NodeJS.ErrnoException).code;
-        if (attempt < 3 && (code === 'EPERM' || code === 'EBUSY')) {
-          await sleep(50);
+        if (attempt < 3 && (code === 'EPERM' || code === 'EBUSY' || code === 'EACCES')) {
+          await sleep(50 * (attempt + 1));
           continue;
         }
         throw e;
