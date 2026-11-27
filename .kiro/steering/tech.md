@@ -101,7 +101,11 @@ Dockerfile, .dockerignore  dashboard image (two node:24-slim stages, non-root, H
 docs/deploy.md             build/run commands, env variables, Fly.io and Render notes
 scripts/hooks/             Node built-ins only: run-core-tests.mjs (test-core-on-save hook), check-mcp-routing.mjs
                            (SessionStart hook .kiro/hooks/check-mcp-routing.json); guard-write.mjs, guard-write-lib.mjs (+ .d.mts)
-                           (PreToolUse write guard, .kiro/hooks/uninvited-write-guard.json, ships enabled: false)
+                           (PreToolUse write guard, .kiro/hooks/uninvited-write-guard.json, ships enabled: false);
+                           task-start.mjs, task-end.mjs, task-hook-lib.mjs (+ .d.mts) (PreTaskExec/PostTaskExec launchers,
+                           .kiro/hooks/uninvited-task-start.json and -end.json, ship enabled: false)
+packages/gateway/src/      task-scope.ts (pure scope derivation from tasks.md), task-token.ts (task-scope, task-start,
+                           task-end commands); state in .uninvited/task-token and .uninvited/task-state.json (git-ignored)
 scripts/                   Node built-ins only: scan-secrets.mjs, secret-scan-lib.mjs (+ .d.mts), secret-scan-allow.json
                            (history-wide secret scan); smoke.mjs, smoke-lib.mjs (+ .d.mts) (smoke test of a deployment URL)
 docs/freeze.md             feature freeze, dependency audit result, action pinning outcome
@@ -128,6 +132,10 @@ pnpm spike                                    # Biscuit spike CLI: an ALLOW line
 pnpm --filter @uninvited/spikes spike:vite    # Vite load check for Biscuit
 $env:FC_NUM_RUNS = '1000'; pnpm --filter @uninvited/core test; Remove-Item Env:FC_NUM_RUNS
 node scripts/hooks/run-core-tests.mjs; $LASTEXITCODE   # what the test-core-on-save hook runs
+node packages/gateway/bin/uninvited.mjs task-scope <tasks.md> <taskId> [--json]   # prints the derived write scope; no key, no file; exit 0 non-empty, 1 empty, 2 bad input
+node packages/gateway/bin/uninvited.mjs task-start <tasks.md> <taskId> [--workspace-wide] [--expires 30m] [--max-calls 100] [--dir <path>] [--config <path>] [--key-dir <path>]   # mints a kiro__write invitation; expiry max 4h, max-calls max 1000; exit 0 minted, 1 empty scope, 2 bad input, 3 key/file error; --unlocated is internal (hook only)
+node packages/gateway/bin/uninvited.mjs task-end [--dir <path>] [--config <path>] [--key-dir <path>]   # revokes the task invitation, deletes .uninvited/task-token; "no active task" exits 0
+node packages/gateway/bin/uninvited.mjs check <token> <alias__tool> <path> --config <path> --spend   # --spend charges call budgets after ALLOW; DENY budget exits 1, store error exits 3
 node scripts/scan-secrets.mjs [--repo <dir>]   # scans all git history; prints rule, commit, path, line (never the match); exit 0 clean, 1 findings or git failure, 2 usage
 node scripts/smoke.mjs https://uninvited.onrender.com   # four checks, PASS/FAIL lines; exit 0 all pass, 1 a failure, 2 bad URL
 node packages/gateway/bin/uninvited.mjs serve|approve|diff|status --config uninvited.config.json

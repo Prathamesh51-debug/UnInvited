@@ -77,6 +77,45 @@ The optional hook `.kiro/hooks/uninvited-write-guard.json` checks Kiro's `write`
    The hook also reads the token from `UNINVITED_WRITE_TOKEN`.
 2. Change `"enabled": false` to `true` in `.kiro/hooks/uninvited-write-guard.json` (or enable it in the Kiro hooks panel).
 3. A write outside the prefix, a path with `..`, or a path outside the workspace is blocked, and Kiro shows the reason.
+
+### Per-task invitations
+Two more hooks run a Kiro spec task under its own write invitation. `PreTaskExec` mints an invitation for `kiro__write` narrowed to the paths the task text names. The write guard then allows writes only inside those paths. `PostTaskExec` revokes the invitation. Both hooks and the guard ship with `"enabled": false`.
+
+**Limits.**
+- Shell is not guarded (security invariant 9). The guard covers Kiro's `write` tool only, not shell: a shell command can write any file the guard blocks.
+- The fields Kiro passes to `PreTaskExec` and `PostTaskExec` (task id, task text) are unverified. When the hook cannot identify the task, it writes the state `unlocated` and the guard blocks every write. Checklist steps are in [docs/kiro-demo.md](docs/kiro-demo.md).
+- Only one task is active at a time. A new start revokes the previous task's invitation.
+- The task text sets the scope. A file named in a task widens to its parent directory. Review the scope before the task runs.
+
+**1. Review the scope.** This reads no key, writes no file, and mints nothing. Exit 0 means a non-empty scope, 1 an empty scope, 2 bad input (unreadable file or unknown task id):
+```powershell
+node packages/gateway/bin/uninvited.mjs task-scope .kiro/specs/<spec>/tasks.md <taskId> [--json]
+```
+The scope comes from backticked relative paths and `_Files:_` items in the task. If the task names none, it falls back to the spec's `_Packages:_` lines. A non-empty scope always includes `/docs/kiro-journal/`. Paths under `/.kiro/settings/`, `/.git/`, and `/.uninvited/`, and any path that contains one of them, are rejected and listed with a reason.
+
+**2. Enable the hooks.** Change `"enabled": false` to `true` in each file, or enable them in the Kiro hooks panel:
+- `.kiro/hooks/uninvited-write-guard.json` (`PreToolUse`, runs `scripts/hooks/guard-write.mjs`)
+- `.kiro/hooks/uninvited-task-start.json` (`PreTaskExec`, runs `scripts/hooks/task-start.mjs`)
+- `.kiro/hooks/uninvited-task-end.json` (`PostTaskExec`, runs `scripts/hooks/task-end.mjs`)
+
+The start hook finds the task from the event fields, then from `UNINVITED_TASK` (`<tasks.md path>#<taskId>`), then from the single `- [-]` task under `.kiro/specs/*/tasks.md`. It always exits 0 and prints the scope, never the token.
+
+**3. Or run the commands by hand.** `task-start` saves the invitation in `.uninvited/task-token` (owner-only) and the status in `.uninvited/task-state.json` (no token text). Defaults: expiry `30m` (at most `4h`) and `--max-calls 100` (at most 1000). Larger values exit 2. Exit codes: 0 minted, 1 empty scope (no invitation), 2 bad input, 3 key store, Biscuit, or file error.
+```powershell
+node packages/gateway/bin/uninvited.mjs task-start .kiro/specs/<spec>/tasks.md <taskId> --expires 1h --max-calls 200
+node packages/gateway/bin/uninvited.mjs task-end
+```
+`task-end` revokes the invitation, deletes the token file, and sets the state to `ended`. It prints `no active task` and exits 0 when none exists. If `PostTaskExec` never fires, the invitation expires on its own and the next `task-start` revokes it.
+
+**Widening the scope.** An empty scope blocks every write. Do one of these:
+- Name the path in the task text, as an item under `_Files:_` or in backticks, and restart the task.
+- Allow the whole workspace for one task. The guard still blocks the protected paths, and the expiry and call budget still apply:
+  ```powershell
+  node packages/gateway/bin/uninvited.mjs task-start .kiro/specs/<spec>/tasks.md <taskId> --workspace-wide
+  ```
+
+The guard checks each write with `check <token> kiro__write <path> --config uninvited.config.json --spend`. `--spend` charges the call budget after an ALLOW, prints `DENY budget` and exits 1 when it is used up, and exits 3 on a usage store error. Without `--spend`, `check` is unchanged.
+
 ### Invitations (authority check)
 Every call must also be covered by an invitation (Biscuit token). With no token the gateway denies the call (`token_missing`).
 - Mint a token. The first run creates the root key in `~/.uninvited/`; the token is printed on stdout:
