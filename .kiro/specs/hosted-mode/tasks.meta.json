@@ -1,0 +1,545 @@
+{
+  "pbtResults": {
+    "2.5 Property test: encryption round-trip and tamper rejection": {
+      "status": "failed",
+      "failingExample": "Non-canonical base64url: envelope \"v1.Mzyowz05bnpjsiF8.GQ.lXtT0ggLGiv_LaujKr001A\" (ciphertext \"GQ\"); replacing the last character with another that decodes to the same byte (e.g. \"GQ\" -> \"GR\") is accepted by open(). Same for the tag's last char. Other 14 properties pass.",
+      "lastRunTimestamp": 1795725188843
+    },
+    "2.4 Property test: SSRF classifier and connector pinning": {
+      "status": "passed",
+      "lastRunTimestamp": 1795725190909
+    },
+    "2.3 Property test: workspace isolation": {
+      "status": "passed",
+      "lastRunTimestamp": 1795727000410
+    },
+    "6.3 Property test: hosted gateway denies whatever authority denies": {
+      "status": "passed",
+      "lastRunTimestamp": 1795750766578
+    },
+    "6.5 Property test: no secret in any hosted response or log": {
+      "status": "passed",
+      "lastRunTimestamp": 1795750576068
+    }
+  },
+  "executionHistory": {
+    "1.1 Root-key helpers and hosted crypto": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333097
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724345331
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724516866
+      }
+    ],
+    "1.2 SSRF classifier and hosted upstream policy": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333162
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724345400
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724517160
+      }
+    ],
+    "2.1 Store interfaces and in-memory implementation": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333207
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724522735
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724776903
+      }
+    ],
+    "2.2 SQLite implementation and shared contract tests": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333252
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724791148
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795725053468
+      }
+    ],
+    "2.3 Property test: workspace isolation": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333304
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795725062196
+      },
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795726106413
+      },
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795726106670
+      },
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795727013173
+      }
+    ],
+    "2.4 Property test: SSRF classifier and connector pinning": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333354
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795725061865
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795725529268
+      }
+    ],
+    "2.5 Property test: encryption round-trip and tamper rejection": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333411
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795725060865
+      },
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795726106252
+      }
+    ],
+    "3.1 Hosted connector with DNS pinning": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333458
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724790936
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795725052887
+      }
+    ],
+    "3.2 In-process demo upstream": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333494
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795725060375
+      },
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795726106461
+      },
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795727012939
+      }
+    ],
+    "4.1 Extract ports from local console modules": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333547
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724522989
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724777072
+      }
+    ],
+    "4.2 `createHostedBackend`": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333594
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795725059396
+      },
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795725529362
+      }
+    ],
+    "4.3 Property test: hosted invitations equal local and only narrow": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333633
+      },
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795727322667
+      },
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795748036024
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795749064870
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795749277628
+      }
+    ],
+    "5.1 Checkpoint: backend and store": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333688
+      },
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795727336781
+      },
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795743564490
+      }
+    ],
+    "6.1 Extract `createMcpHandler` from `startHttpServe`": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333728
+      },
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795727322756
+      },
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795748036216
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795749070422
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795749277544
+      }
+    ],
+    "6.2 `WorkspaceGateways` cache": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333774
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795749314271
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795749695238
+      }
+    ],
+    "6.3 Property test: hosted gateway denies whatever authority denies": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333814
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795749700993
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750254493
+      }
+    ],
+    "6.4 Dashboard-server hosted routes": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333849
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795749701984
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750253864
+      }
+    ],
+    "6.5 Property test: no secret in any hosted response or log": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333893
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750261508
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750638979
+      }
+    ],
+    "7.1 Checkpoint: hosted gateway and server": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333936
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750647161
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795751198127
+      }
+    ],
+    "8.1 Landing, key handling, and shell": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333970
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795749314600
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795749695473
+      }
+    ],
+    "8.2 Gateway panel, ephemeral banner, and demo toggle": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724333996
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795749702293
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750254826
+      }
+    ],
+    "9.1 Dockerfile and deploy docs": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724334032
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750262500
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750639510
+      }
+    ],
+    "9.2 Smoke script and workflow": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724334084
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750262681
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750639764
+      }
+    ],
+    "9.3 README, product.md, and security-invariants.md": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724334117
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750647456
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795751198225
+      }
+    ],
+    "10.1 Checkpoint: verify and commit": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724334152
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795751205518
+      }
+    ],
+    "1. Shared groundwork": [
+      {
+        "executionId": "5729ad12-cf0f-4d10-9a4d-f1ab407f0c5e",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795724517194
+      }
+    ],
+    "3. SSRF-safe connector and demo upstream": [
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795727012990
+      }
+    ],
+    "2. Workspace store": [
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795727013224
+      }
+    ],
+    "5. Checkpoint: backend and store": [
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795743564528
+      }
+    ],
+    "4. Hosted backend": [
+      {
+        "executionId": "fab0542a-4a02-4e1a-9379-3599d121c2d8",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795748036090
+      }
+    ],
+    "8. Hosted UI": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750254857
+      }
+    ],
+    "6. Hosted gateway and HTTP wiring": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795750639026
+      }
+    ],
+    "7. Checkpoint: hosted gateway and server": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795751198184
+      }
+    ],
+    "9. Deployment and documentation": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795751198271
+      }
+    ]
+  }
+}
