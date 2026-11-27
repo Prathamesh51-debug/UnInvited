@@ -1,0 +1,324 @@
+{
+  "pbtResults": {
+    "1.2 Write property test for derived scope bounds": {
+      "status": "passed",
+      "lastRunTimestamp": 1795753434208
+    },
+    "4.4 Write property test for guard containment": {
+      "status": "passed",
+      "lastRunTimestamp": 1795753660716
+    },
+    "4.5 Write property test for guard and authority agreement": {
+      "status": "passed",
+      "lastRunTimestamp": 1795755869758
+    },
+    "3.2 Write property test for revocation": {
+      "status": "passed",
+      "lastRunTimestamp": 1795755870224
+    }
+  },
+  "executionHistory": {
+    "1.1 Implement `packages/gateway/src/task-scope.ts`": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752564721
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752576319
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752780431
+      }
+    ],
+    "1.2 Write property test for derived scope bounds": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752564751
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753354242
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753567341
+      }
+    ],
+    "1.3 Write property test for deterministic derivation": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752564775
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753575135
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753691970
+      }
+    ],
+    "1.4 Write unit tests for scope derivation": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752564799
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753705427
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753905134
+      }
+    ],
+    "2.1 Add `check --spend`": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752564820
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752980507
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753141267
+      }
+    ],
+    "3.1 Implement `packages/gateway/src/task-token.ts` and wire it in `cli.ts`": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752564842
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753353238
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753567564
+      }
+    ],
+    "3.2 Write property test for revocation": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752564874
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795754829672
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795755139715
+      }
+    ],
+    "3.3 Write example tests for the task commands": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752564914
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795754830180
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795755140129
+      }
+    ],
+    "4.1 Update `scripts/hooks/guard-write-lib.mjs` and `guard-write.mjs`": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752564935
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753152848
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753343097
+      }
+    ],
+    "4.2 Implement `scripts/hooks/task-hook-lib.mjs` with `.d.mts`": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752564964
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752804159
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752962096
+      }
+    ],
+    "4.3 Add the launchers and hook files": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752564989
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753920170
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795754816240
+      }
+    ],
+    "4.4 Write property test for guard containment": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752565012
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753576047
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753692865
+      }
+    ],
+    "4.5 Write property test for guard and authority agreement": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752565036
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753577030
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753693870
+      }
+    ],
+    "5.1 Update `README.md` and `.kiro/steering/tech.md`": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752565084
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795755158894
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795755310157
+      }
+    ],
+    "5.2 Add the manual IDE verification checklist to `docs/kiro-demo.md`": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752565107
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795755159197
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795755310381
+      }
+    ],
+    "6. Final checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795752565135
+      },
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795755319953
+      }
+    ],
+    "2. Budget spending in `check`": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753141312
+      }
+    ],
+    "1. Scope derivation": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795753905210
+      }
+    ],
+    "4. Guard and hooks": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795754816296
+      }
+    ],
+    "3. Task commands": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795755140171
+      }
+    ],
+    "5. Documentation and manual verification": [
+      {
+        "executionId": "54fab630-13dc-4966-a797-13850f266c82",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1795755310492
+      }
+    ]
+  }
+}

@@ -2,7 +2,15 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { decide, extractPath, toResource } from '../../../scripts/hooks/guard-write-lib.mjs';
+import {
+  PROTECTED,
+  blockMessage,
+  decide,
+  extractPath,
+  isProtected,
+  toResource,
+} from '../../../scripts/hooks/guard-write-lib.mjs';
+import { PROTECTED_PREFIXES } from '../src/task-scope.js';
 
 const hooksDir = fileURLToPath(new URL('../../../scripts/hooks/', import.meta.url));
 const launcherPath = hooksDir + 'guard-write.mjs';
@@ -107,6 +115,59 @@ describe('decide', () => {
   it('never puts the token in the block reason', () => {
     const d = decide(ev('/ws/a'), 'SECRET-TOKEN-VALUE', () => ({ code: 1, stdout: 'DENY' }), 'posix');
     expect(JSON.stringify(d)).not.toContain('SECRET-TOKEN-VALUE');
+  });
+});
+
+describe('protected paths and task state', () => {
+  it('has the same protected list as task-scope.ts', () => {
+    expect([...PROTECTED]).toEqual([...PROTECTED_PREFIXES]);
+  });
+
+  it('detects protected resources, including disguised forms and letter case', () => {
+    for (const r of ['/.git', '/.git/config', '/.KIRO/settings/mcp.json', '/.uninvited/task-token', '/src/../.git/x', '/a\\..\\.git\\x', '/%2egit/x', '/.uninvited%2Ftask-token'])
+      expect(isProtected(r), r).toBe(true);
+    for (const r of ['/.kiro/specs/a/tasks.md', '/.github/ci.yml', '/src/.git-notes', '/docs/a.md'])
+      expect(isProtected(r), r).toBe(false);
+  });
+
+  it('blocks a protected path before running the check, whatever the token or state', () => {
+    let ran = false;
+    const run = () => ((ran = true), allowCheck());
+    expect(decide(ev('/ws/.git/config'), 'tok', run, 'posix')).toEqual({ allow: false, reason: 'protected_path' });
+    expect(decide(ev('/ws/.uninvited/task-token'), 'tok', run, 'posix', { status: 'active' })).toEqual({
+      allow: false,
+      reason: 'protected_path',
+    });
+    expect(ran).toBe(false);
+  });
+
+  it('blocks every write when state is empty, unlocated, error, or malformed', () => {
+    for (const status of ['empty', 'unlocated', 'error', undefined, 7]) {
+      expect(decide(ev('/ws/src/a.ts'), 'tok', allowCheck, 'posix', { status })).toEqual({
+        allow: false,
+        reason: 'task_scope_empty',
+      });
+    }
+  });
+
+  it('lets active and ended states reach the token check', () => {
+    expect(decide(ev('/ws/src/a.ts'), 'tok', allowCheck, 'posix', { status: 'active' })).toEqual({ allow: true });
+    expect(decide(ev('/ws/src/a.ts'), 'tok', allowCheck, 'posix', { status: 'ended' })).toEqual({ allow: true });
+    expect(decide(ev('/ws/src/a.ts'), undefined, allowCheck, 'posix', { status: 'active' })).toEqual({
+      allow: false,
+      reason: 'no_token',
+    });
+  });
+
+  it('puts the widen options and the shell statement in the message, and no token', () => {
+    const m = blockMessage('task_scope_empty');
+    expect(m).toContain('task-scope');
+    expect(m).toContain('_Files:_');
+    expect(m).toContain('--workspace-wide');
+    expect(m.endsWith('This hook guards the write tool only, not shell.')).toBe(true);
+    expect(blockMessage('denied', true)).toContain('--workspace-wide');
+    expect(blockMessage('denied', false)).not.toContain('--workspace-wide');
+    expect(blockMessage('protected_path').endsWith('not shell.')).toBe(true);
   });
 });
 

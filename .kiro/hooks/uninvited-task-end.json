@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "uninvited-task-end",
+      "description": "Revoke the task's write invitation when the spec task ends. Does not guard shell.",
+      "trigger": "PostTaskExec",
+      "action": { "type": "command", "command": "node scripts/hooks/task-end.mjs" },
+      "timeout": 60,
+      "enabled": false
+    }
+  ]
+}

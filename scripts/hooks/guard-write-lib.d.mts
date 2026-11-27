@@ -18,9 +18,14 @@ export function toResource(
 
 export function extractPath(input: unknown): string | undefined;
 
+export const PROTECTED: string[];
+export function isProtected(resource: string): boolean;
+export function blockMessage(reason: string, taskToken?: boolean): string;
+
 export function decide(
   event: HookEvent,
   token: string | undefined,
   runCheck: (resource: string) => CheckOutcome,
   platform?: Platform,
+  state?: { status?: unknown },
 ): Decision;

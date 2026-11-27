@@ -38,11 +38,12 @@
  * Upstreams start only when needed (`diff` and `status` never start a server whose identity is not
  * approved and equal) and are closed before returning.
  */
-import { readFile, stat } from 'node:fs/promises';
+import { appendFile, readFile, stat } from 'node:fs/promises';
 import { Client } from '@modelcontextprotocol/client';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInit } from './init.js';
+import { runTask } from './task-token.js';
 import {
   SpecInputError as BadInput,
   buildInvitation,
@@ -58,6 +59,7 @@ import type { ToolDefinition } from '@uninvited/core';
 import { loadConfig } from './config.js';
 import type { GatewayConfig } from './config.js';
 import { readLock, writeLockAtomic } from './lockfile.js';
+import type { LockFile } from './lockfile.js';
 import { approveServer, evaluateIdentity, evaluateTool } from './pins.js';
 import { defaultConnector, listAllTools, resolveIdentity } from './upstream.js';
 import type { UpstreamConnector, UpstreamServer } from './upstream.js';
@@ -73,6 +75,9 @@ import {
 import type { ArgConstraint, Authority } from '@uninvited/authority';
 import { createFileRevocationStore } from './revocation-store.js';
 import type { RevocationStore } from './revocation-store.js';
+import { createFileUsageStore } from './usage-store.js';
+import type { UsageStore } from './usage-store.js';
+import { spendBudgets } from './authority-check.js';
 
 export interface CliIo {
   stdout: (s: string) => void;
@@ -165,6 +170,8 @@ export interface CliDeps {
   keyDir?: string;
   /** Authority instance for invite, narrow, check. Default `createAuthority({ now })`. */
   authority?: Authority;
+  /** Environment for `diff --ci` (GITHUB_STEP_SUMMARY). Default `process.env`. */
+  env?: NodeJS.ProcessEnv;
 }
 
 class UpstreamFailure extends Error {}
@@ -191,16 +198,124 @@ function changeLines(before: ToolDefinition, after: ToolDefinition): string[] {
   return diffTools(before, after).map((c) => `~ ${c.field}: ${show(c.before)} -> ${show(c.after)}`);
 }
 
+const mdCell = (s: string): string => s.replace(/[\r\n]+/g, ' ').replace(/\|/g, '\\|').replace(/`/g, "'");
+const mdCode = (s: string): string => `\`${mdCell(s)}\``;
+
+/**
+ * `diff --ci`: compares every configured server with the lock. Exit 1 iff a tool is added (or still
+ * unapproved), removed, changed, an identity is not approved, or a server cannot be reached. Never
+ * writes the lock. Unavailable sections carry the reason code only, never error text.
+ */
+export async function runDiffCi(
+  config: GatewayConfig,
+  lock: LockFile,
+  connector: UpstreamConnector,
+): Promise<{ exitCode: 0 | 1; markdown: string }> {
+  const sections: string[] = [];
+  let anyChange = false;
+  for (const server of config.servers) {
+    const entry = lock.servers[server.alias];
+    const head = `### ${mdCode(server.alias)}\n`;
+    let idOut: Awaited<ReturnType<typeof resolveIdentity>>;
+    try {
+      idOut = await resolveIdentity(server, config.baseDir, connector);
+    } catch {
+      idOut = { ok: false, reason: 'upstream_unavailable', detail: '' } as typeof idOut;
+    }
+    if (!idOut.ok) {
+      anyChange = true;
+      sections.push(`${head}Could not verify this server (${mdCode(idOut.reason)}). Treated as changed.\n`);
+      continue;
+    }
+    const idEval = evaluateIdentity(entry?.identity, idOut.id);
+    if (idEval.state !== 'approved') {
+      anyChange = true;
+      sections.push(`${head}Server identity is **${idEval.state}** (${mdCode(idEval.reasons.join(', '))}). Not who you invited.\n`);
+      continue;
+    }
+    let tools: ToolDefinition[];
+    try {
+      tools = await fetchTools(connector, server, config.baseDir);
+    } catch {
+      anyChange = true;
+      sections.push(`${head}Could not list tools (${mdCode('upstream_unavailable')}). Treated as changed.\n`);
+      continue;
+    }
+    const added: ToolDefinition[] = [];
+    const changed: { tool: ToolDefinition; diff: { field: string; before: unknown; after: unknown }[] }[] = [];
+    for (const t of tools) {
+      const pin = entry?.tools[t.name];
+      const ev = evaluateTool(true, pin, t);
+      if (ev.state === 'approved') continue;
+      if (pin === undefined || pin.state === 'pending') added.push(t);
+      else changed.push({ tool: t, diff: ev.diff ?? [] });
+    }
+    const live = new Set(tools.map((t) => t.name));
+    const removed = Object.entries(entry?.tools ?? {})
+      .filter(([name, pin]) => !live.has(name) && pin.state !== 'pending')
+      .map(([name]) => name);
+    if (added.length + changed.length + removed.length === 0) {
+      sections.push(`${head}No differences (${tools.length} tools).\n`);
+      continue;
+    }
+    anyChange = true;
+    const out = [head];
+    if (added.length > 0) {
+      out.push('**Added (unapproved)**\n', '| Tool | Fingerprint |', '|---|---|');
+      for (const t of added) out.push(`| ${mdCode(t.name)} | ${mdCode(fingerprintTool(t))} |`);
+      out.push('');
+    }
+    if (changed.length > 0) {
+      out.push('**Changed**\n', '| Tool | Field | Before | After |', '|---|---|---|---|');
+      for (const { tool: t, diff } of changed) {
+        if (diff.length === 0) out.push(`| ${mdCode(t.name)} | (fingerprint) | | |`);
+        for (const c of diff) out.push(`| ${mdCode(t.name)} | ${mdCode(c.field)} | ${mdCode(show(c.before))} | ${mdCode(show(c.after))} |`);
+      }
+      out.push('');
+    }
+    if (removed.length > 0) {
+      out.push('**Removed**\n', '| Tool |', '|---|');
+      for (const n of removed) out.push(`| ${mdCode(n)} |`);
+      out.push('');
+    }
+    sections.push(out.join('\n'));
+  }
+  const title = anyChange ? 'UnInvited change watch: changes found' : 'UnInvited change watch: no changes';
+  return { exitCode: anyChange ? 1 : 0, markdown: `## ${title}\n\n${sections.join('\n')}\n` };
+}
+
 async function runPinning(argv: readonly string[], io: CliIo, deps: CliDeps): Promise<0 | 1 | 2 | 3> {
   const args: string[] = [];
   let configArg = 'uninvited.config.json';
+  let ci = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === '--config') {
       const v = argv[++i];
       if (v === undefined) throw new BadInput('--config needs a path');
       configArg = v;
-    } else args.push(a);
+    } else if (a === '--ci') {
+      if (ci) throw new BadInput('--ci given twice');
+      ci = true;
+    } else if (a.startsWith('--')) throw new BadInput(`unknown option: ${a}`);
+    else args.push(a);
+  }
+  if (ci) {
+    if (args.length !== 1 || args[0] !== 'diff') throw new BadInput('usage: uninvited diff --ci [--config <path>]');
+    const cwd = deps.cwd ?? process.cwd();
+    const config = await loadConfig(path.resolve(cwd, configArg));
+    const lock = await readLock(config.lockfile);
+    const result = await runDiffCi(config, lock, deps.connector ?? defaultConnector);
+    io.stdout(result.markdown);
+    const summary = (deps.env ?? process.env)['GITHUB_STEP_SUMMARY'];
+    if (summary !== undefined && summary !== '') {
+      try {
+        await appendFile(summary, result.markdown);
+      } catch {
+        io.stderr('cannot write GITHUB_STEP_SUMMARY\n');
+      }
+    }
+    return result.exitCode;
   }
   const [command, alias, tool, ...extra] = args;
   const max = command === 'status' ? 1 : 3;
@@ -295,7 +410,7 @@ const AUTHORITY_USAGE =
   'usage: uninvited invite --tools a__x,b__y --prefix /p/ [--prefix ...] --expires 1h [--session ID] [--fingerprint a__x=sha256:...]\n' +
   '       uninvited narrow <token> [--tools ...] [--prefix ...] [--expires 30m] [--session ID] [--fingerprint ...] [--delegated-to LABEL]\n' +
   '       invite and narrow also take [--arg name=value]... [--arg-suffix name=suffix]... [--window HH:MM-HH:MM] [--max-calls N | --once]\n' +
-  '       uninvited check <token> <tool> <path> [--session ID] [--fingerprint sha256:...] [--arg name=value]... [--config <path>]\n' +
+  '       uninvited check <token> <tool> <path> [--session ID] [--fingerprint sha256:...] [--arg name=value]... [--config <path>] [--spend]\n' +
   '       uninvited revoke <token|revocation-id> [--config <path>]   (all accept --key-dir <path>)';
 
 const REVOCATION_ID_RE = /^[0-9a-f]{128}$/;
@@ -317,11 +432,22 @@ const RULE_FLAGS = ['--arg', '--arg-suffix', '--window', '--max-calls', '--once'
 const FLAGS_BY_COMMAND: Record<string, readonly string[]> = {
   invite: ['--tools', '--prefix', '--expires', '--session', '--fingerprint', '--key-dir', ...RULE_FLAGS],
   narrow: ['--tools', '--prefix', '--expires', '--session', '--fingerprint', '--delegated-to', '--key-dir', ...RULE_FLAGS],
-  check: ['--session', '--fingerprint', '--key-dir', '--arg', '--config'],
+  check: ['--session', '--fingerprint', '--key-dir', '--arg', '--config', '--spend'],
   revoke: ['--key-dir', '--config'],
 };
 const REPEATABLE = new Set(['--prefix', '--fingerprint', '--arg', '--arg-suffix']);
-const BOOLEAN_FLAGS = new Set(['--once']);
+const BOOLEAN_FLAGS = new Set(['--once', '--spend']);
+
+/** Usage store over the config's `usageDir`. Fixed error text: never echoes config contents. */
+async function openUsageStore(configFlag: string, deps: CliDeps): Promise<UsageStore> {
+  const cwd = deps.cwd ?? process.cwd();
+  try {
+    const config = await loadConfig(path.resolve(cwd, configFlag));
+    return createFileUsageStore(config.usageDir ?? path.resolve(config.baseDir, '.uninvited/usage'));
+  } catch {
+    throw new BadInput('cannot load the gateway config (use --config <path>)');
+  }
+}
 
 /**
  * Revokes a bare 128-hex revocation id, or a token's LAST block id (that token and its descendants;
@@ -436,6 +562,8 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
   } else if (fpFlags !== undefined && fpFlags.length > 1) {
     throw new BadInput('--fingerprint given twice');
   }
+  const spendFlag = flags.has('--spend');
+  if (spendFlag && one('--config') === undefined) throw new BadInput('--spend needs --config <path> for the usage store');
 
   let authority: Authority;
   try {
@@ -507,6 +635,23 @@ async function runAuthority(argv: readonly string[], io: CliIo, deps: CliDeps): 
       ...(fingerprint === undefined ? {} : { fingerprint }),
       ...(session === undefined ? {} : { session }),
     });
+    if (result.verdict === 'ALLOW' && spendFlag) {
+      const usage = await openUsageStore(configFlag!, deps);
+      let budgets: Array<{ revocationId: string; maxCalls: number }>;
+      try {
+        budgets = authority
+          .blockBudgets(token)
+          .flatMap((b) => (b.maxCalls === undefined ? [] : [{ revocationId: b.revocationId, maxCalls: b.maxCalls }]));
+      } catch {
+        throw new KeyFailure('cannot read the token budgets');
+      }
+      const spent = budgets.length === 0 ? 'ok' : await spendBudgets(usage, budgets);
+      if (spent === 'error') throw new KeyFailure('cannot update the usage store');
+      if (spent === 'exhausted') {
+        io.stdout(`DENY budget blocks=${result.blocks}\n`);
+        return 1;
+      }
+    }
     io.stdout(
       result.verdict === 'ALLOW'
         ? `ALLOW blocks=${result.blocks}\n`
@@ -530,6 +675,9 @@ export async function runCli(argv: readonly string[], io: CliIo, deps: CliDeps =
       io.stderr(`${e instanceof BadInput || e instanceof KeyFailure ? e.message : 'internal error'}\n`);
       return e instanceof KeyFailure ? 3 : 2;
     }
+  }
+  if (command === 'task-scope' || command === 'task-start' || command === 'task-end') {
+    return runTask(argv, io, deps);
   }
   if (command === 'init') {
     return runInit(

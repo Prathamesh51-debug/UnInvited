@@ -4,16 +4,36 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decide } from './guard-write-lib.mjs';
+import { blockMessage, decide } from './guard-write-lib.mjs';
 
 const STDIN_LIMIT_MS = 5000;
 const TOKEN_FILE_MAX = 16 * 1024;
 const bin = fileURLToPath(new URL('../../packages/gateway/bin/uninvited.mjs', import.meta.url));
 
-/** @param {string} reason */
-function block(reason) {
-  process.stderr.write(`UnInvited blocked write: ${reason}. This hook guards the write tool only, not shell.\n`);
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const configPath = join(root, 'uninvited.config.json');
+
+/** @param {string} reason @param {boolean} [taskToken] */
+function block(reason, taskToken = false) {
+  process.stderr.write(blockMessage(reason, taskToken) + '\n');
   process.exit(2);
+}
+
+/**
+ * undefined: no state file. Unreadable or malformed state counts as status `error`.
+ * @param {string} cwd @returns {{ status: string } | undefined}
+ */
+function loadState(cwd) {
+  const file = join(cwd, '.uninvited', 'task-state.json');
+  try {
+    if (statSync(file).size > TOKEN_FILE_MAX) return { status: 'error' };
+    const parsed = JSON.parse(readFileSync(file, 'utf8'));
+    const status = parsed?.status;
+    return typeof status === 'string' ? { status } : { status: 'error' };
+  } catch (e) {
+    if (/** @type {any} */ (e)?.code === 'ENOENT') return undefined;
+    return { status: 'error' };
+  }
 }
 
 /** @returns {Promise<string | undefined>} undefined on timeout */
@@ -34,12 +54,14 @@ function readStdin() {
   });
 }
 
-/** @param {string} cwd */
-function loadToken(cwd) {
-  const fromEnv = process.env.UNINVITED_WRITE_TOKEN;
-  if (typeof fromEnv === 'string' && fromEnv.trim() !== '') return fromEnv.trim();
+/** @param {string} cwd @param {boolean} task use the task token file only */
+function loadToken(cwd, task) {
+  if (!task) {
+    const fromEnv = process.env.UNINVITED_WRITE_TOKEN;
+    if (typeof fromEnv === 'string' && fromEnv.trim() !== '') return fromEnv.trim();
+  }
   try {
-    const file = join(cwd, '.uninvited', 'write-token');
+    const file = join(cwd, '.uninvited', task ? 'task-token' : 'write-token');
     if (statSync(file).size > TOKEN_FILE_MAX) return undefined;
     const text = readFileSync(file, 'utf8').trim();
     return text === '' ? undefined : text;
@@ -62,9 +84,12 @@ async function main() {
   if (typeof event.tool_name === 'string' && event.tool_name.startsWith('mcp_')) process.exit(0);
 
   const cwd = typeof event.cwd === 'string' ? event.cwd : '';
-  const token = loadToken(cwd);
+  const state = cwd === '' ? undefined : loadState(cwd);
+  const useTask = state?.status === 'active';
+  const token = loadToken(cwd, useTask);
+  const checkArgs = useTask ? ['--spend', '--config', configPath] : [];
   const runCheck = (/** @type {string} */ resource) => {
-    const r = spawnSync(process.execPath, [bin, 'check', /** @type {string} */ (token), 'kiro__write', resource], {
+    const r = spawnSync(process.execPath, [bin, 'check', /** @type {string} */ (token), 'kiro__write', resource, ...checkArgs], {
       stdio: ['ignore', 'pipe', 'pipe'],
       shell: false,
       windowsHide: true,
@@ -74,9 +99,9 @@ async function main() {
     if (r.error || r.signal || r.status === null) return { code: 3, stdout: '' };
     return { code: r.status, stdout: r.stdout ?? '' };
   };
-  const decision = decide(event, token, runCheck);
+  const decision = decide(event, token, runCheck, undefined, state);
   if (decision.allow) process.exit(0);
-  return block(decision.reason);
+  return block(decision.reason, useTask);
 }
 
 main().catch(() => block('internal error'));

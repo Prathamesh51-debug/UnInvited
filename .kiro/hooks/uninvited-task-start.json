@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "uninvited-task-start",
+      "description": "Mint a write invitation narrowed to the paths the spec task names. Works with the write guard, which covers the write tool only. Does not guard shell.",
+      "trigger": "PreTaskExec",
+      "action": { "type": "command", "command": "node scripts/hooks/task-start.mjs" },
+      "timeout": 60,
+      "enabled": false
+    }
+  ]
+}
