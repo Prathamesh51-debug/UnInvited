@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createAuthority, defaultKeyDir, loadOrCreateRootKey } from '@uninvited/authority';
 import type { Authority } from '@uninvited/authority';
-import { createEmptyApprovalsPort } from '../../approval/index.js';
 import { loadConfig } from '../../config.js';
 import { createFileRevocationStore } from '../../revocation-store.js';
 import { createDefaultConnector } from '../../upstream.js';
@@ -15,6 +14,7 @@ import { createFileUsageStore } from '../../usage-store.js';
 import type { ConsoleBackend } from '../backend.js';
 import { ConsoleError } from '../types.js';
 import type { LiveSource } from '../types.js';
+import { createLocalApprovalsPort } from './approvals.js';
 import { auditHistory } from './audit.js';
 import { connectEntries } from './connect.js';
 import { createInvitationService } from './invitations.js';
@@ -134,6 +134,11 @@ export async function createLocalBackend(o: LocalBackendOptions): Promise<Consol
     auditHistory: (q) => auditHistory(config.auditLog, q),
     live,
     usage: () => readUsage(),
-    approvals: createEmptyApprovalsPort(),
+    approvals: createLocalApprovalsPort({
+      configPath,
+      approvalDir: config.approvalDir ?? path.resolve('.uninvited/approvals'),
+      auditLog: config.auditLog,
+      now: () => now().getTime(),
+    }),
   };
 }

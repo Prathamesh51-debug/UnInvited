@@ -7,7 +7,7 @@ export const AUDIT_READ_LIMIT = 1024 * 1024;
 export const AUDIT_DEFAULT_LIMIT = 200;
 export const AUDIT_MAX_LIMIT = 1000;
 
-const KINDS: ReadonlySet<string> = new Set(['list', 'call', 'method', 'identity', 'refresh']);
+const KINDS: ReadonlySet<string> = new Set(['list', 'call', 'method', 'identity', 'refresh', 'approval']);
 
 export interface AuditPage {
   rows: AuditRow[];
