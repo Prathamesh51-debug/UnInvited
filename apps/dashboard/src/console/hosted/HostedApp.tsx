@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ConsoleApp } from '../ConsoleApp';
 import { createConsoleApi, type ConsoleApi } from '../consoleApi';
 import { createLiveApi, type LiveApi } from '../liveApi';
+import { createApprovalsApi, type ApprovalsApi } from '../approvalsApi';
 import {
   createDemoApi,
   createHostedApi,
@@ -30,6 +31,7 @@ export function HostedApp({
   makeConsoleApi,
   makeLive,
   makeDemo,
+  makeApprovals,
 }: {
   storage: KeyStorage;
   api?: HostedApi;
@@ -39,6 +41,8 @@ export function HostedApp({
   makeLive?: (key: string, onUnauthorized: () => void) => LiveApi;
   /** Test seam for the demo-server calls. */
   makeDemo?: (key: string, onUnauthorized: () => void) => DemoApi;
+  /** Test seam. The default reads and writes under /api/ws. Without makeConsoleApi only. */
+  makeApprovals?: (key: string, onUnauthorized: () => void) => ApprovalsApi;
 }) {
   const api = useMemo(() => hostedApi ?? createHostedApi(), [hostedApi]);
   const [key, setKey] = useState<string | null>(() => storage.getItem(KEY_STORAGE_KEY));
@@ -76,6 +80,13 @@ export function HostedApp({
     return makeDemo ? makeDemo(key, drop) : createDemoApi({ key, onUnauthorized: drop });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, makeDemo]);
+
+  const approvals = useMemo(() => {
+    if (key === null) return undefined;
+    if (makeApprovals) return makeApprovals(key, drop);
+    return makeConsoleApi ? undefined : createApprovalsApi({ session: key, base: HOSTED_ROUTES.consoleBase, onUnauthorized: drop });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, makeConsoleApi, makeApprovals]);
 
   // Ephemeral storage: the workspace's own report wins; the public status is the fallback.
   const [statusEphemeral, setStatusEphemeral] = useState(false);
@@ -123,6 +134,7 @@ export function HostedApp({
       api={consoleApi}
       live={live}
       demo={demo}
+      approvals={approvals}
       hosted
       banner={
         <>

@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConsoleApp, ConsoleRoot } from '../src/console/ConsoleApp';
 import { bootstrapSession, createConsoleApi, SESSION_KEY, type SessionEnv } from '../src/console/consoleApi';
 import { axeViolations, setWidth } from './console-axe';
 import { makeFakeConsoleApi } from './console-fake-api';
+import { makeFakeApprovalsApi } from './console-approvals-fake';
+import type { LiveApi } from '../src/console/liveApi';
+import { createApprovalsApi } from '../src/console/approvalsApi';
 
 afterEach(() => {
   cleanup();
@@ -143,6 +146,67 @@ describe('shell', () => {
     expect(await axeViolations(container)).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
     await screen.findByText('Approve search');
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});
+
+describe('Approvals tab', () => {
+  const pending = {
+    id: 'a'.repeat(32),
+    alias: 'crypt',
+    tool: 'read_file',
+    argNames: ['path'],
+    state: 'held' as const,
+    expiresInMs: 15000,
+  };
+
+  it('is hidden without an approvals api and shown with one', async () => {
+    const { unmount } = render(<ConsoleApp api={makeFakeConsoleApi()} />);
+    expect(screen.queryByRole('button', { name: 'Approvals' })).toBeNull();
+    unmount();
+    render(<ConsoleApp api={makeFakeConsoleApi()} approvals={makeFakeApprovalsApi([pending])} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Approvals' }));
+    await screen.findByRole('heading', { name: 'crypt/read_file' });
+  });
+
+  it('refetches when an approval_ event arrives on the live stream', async () => {
+    let emit: (kind: string) => void = () => undefined;
+    const live = {
+      stream: (onEvent: (e: { kind: string; ts: string }) => void) => {
+        emit = (kind) => onEvent({ kind, ts: '2026-01-01T00:00:00Z' });
+        return new Promise<void>(() => undefined);
+      },
+    } as unknown as LiveApi;
+    const approvals = makeFakeApprovalsApi();
+    render(<ConsoleApp api={makeFakeConsoleApi()} live={live} approvals={approvals} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Approvals' }));
+    await screen.findByText('Nothing is waiting for approval.');
+    approvals.pending = [pending];
+    act(() => emit('call_allowed'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('heading', { name: 'crypt/read_file' })).toBeNull();
+    act(() => emit('approval_requested'));
+    await screen.findByRole('heading', { name: 'crypt/read_file' });
+  });
+
+  it('builds the local client under /api and the hosted base under /api/ws', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ pending: [] }));
+    await createApprovalsApi({ session: 's', fetch: fetchFn as unknown as typeof fetch }).list();
+    await createApprovalsApi({ session: 's', base: '/api/ws', fetch: fetchFn as unknown as typeof fetch }).list();
+    expect((fetchFn.mock.calls as unknown as string[][]).map((c) => c[0])).toEqual([
+      '/api/approvals',
+      '/api/ws/approvals',
+    ]);
+  });
+
+  it.each([375, 1280])('has zero axe violations at %i px', async (width) => {
+    setWidth(width);
+    const { container } = render(
+      <ConsoleApp api={makeFakeConsoleApi()} approvals={makeFakeApprovalsApi([pending])} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Approvals' }));
+    await screen.findByRole('heading', { name: 'crypt/read_file' });
+    await screen.findByRole('heading', { name: /rules/i });
     expect(await axeViolations(container)).toEqual([]);
   });
 });

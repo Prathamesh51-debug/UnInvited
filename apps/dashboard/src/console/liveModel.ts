@@ -28,8 +28,8 @@ export interface Filters {
 
 export const NO_FILTERS: Filters = { kind: '', tool: '', server: '' };
 
-const DENY_KINDS = new Set(['call_denied', 'tool_quarantined', 'upstream_failed']);
-const ALLOW_KINDS = new Set(['call_allowed', 'upstream_connected', 'invitation_used']);
+const DENY_KINDS = new Set(['call_denied', 'tool_quarantined', 'upstream_failed', 'approval_denied']);
+const ALLOW_KINDS = new Set(['call_allowed', 'upstream_connected', 'invitation_used', 'approval_allowed']);
 
 export function toneOf(kind: string): Tone {
   if (DENY_KINDS.has(kind)) return 'deny';

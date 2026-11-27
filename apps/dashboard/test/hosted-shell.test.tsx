@@ -6,6 +6,7 @@ import { HOSTED_ROUTES, KEY_STORAGE_KEY } from '../src/console/hosted/hostedApi'
 import { HostedApp } from '../src/console/hosted/HostedApp';
 import { axeViolations, setWidth } from './console-axe';
 import { makeFakeConsoleApi } from './console-fake-api';
+import { makeFakeApprovalsApi } from './console-approvals-fake';
 import { fakeHostedApi, KEY, memoryStorage } from './hosted-fake';
 
 afterEach(cleanup);
@@ -30,6 +31,16 @@ describe('hosted shell', () => {
     signedIn();
     fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
     await screen.findByText('Approve search');
+  });
+
+  it('shows the Approvals tab when an approvals api is given', async () => {
+    const storage = memoryStorage();
+    storage.setItem(KEY_STORAGE_KEY, KEY);
+    render(
+      <HostedApp storage={storage} api={fakeHostedApi()} makeConsoleApi={() => makeFakeConsoleApi()} makeApprovals={() => makeFakeApprovalsApi()} />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Approvals' }));
+    await screen.findByText('Nothing is waiting for approval.');
   });
 
   it('forgets the key only after a second click', async () => {
