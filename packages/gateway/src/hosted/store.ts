@@ -1,6 +1,7 @@
 import type { ApprovalSettings, InvitationRuleSummary } from '../console/types.js';
 import type { RevocationStore } from '../revocation-store.js';
 import type { UsageStore } from '../usage-store.js';
+import type { WebhookDefinition } from '../webhooks/types.js';
 import { StoreValueError, assertNoNul, assertWorkspaceId } from './store-validation.js';
 
 export { StoreValueError };
@@ -69,6 +70,32 @@ export interface RegistryRow {
   budgets?: Array<{ revocationId: string; maxCalls: number }>;
 }
 
+/** Default per-workspace webhook cap (`WS_MAX_WEBHOOKS`). Stores enforce it; the backend checks first to report `too_many`. */
+export const DEFAULT_MAX_WEBHOOKS = 10;
+
+/** Thrown by `webhooks.put` when adding a new webhook would exceed the store's cap. Replacing an existing id is allowed. */
+export class WebhookQuotaError extends Error {
+  readonly limit: number;
+  constructor(limit: number) {
+    super(`workspace already has ${limit} webhooks`);
+    this.name = 'WebhookQuotaError';
+    this.limit = limit;
+  }
+}
+
+/** Per-workspace webhook storage. `secretSealed` is already sealed by the caller (`purpose: 'webhook'`). */
+export interface WebhookData {
+  list(): Promise<WebhookDefinition[]>;
+  /** Inserts or replaces by id; rejects with `WebhookQuotaError` when a new id would exceed `limit`. */
+  put(def: WebhookDefinition): Promise<void>;
+  /** Removing an unknown id is a no-op. */
+  remove(id: string): Promise<void>;
+  /** Number of webhooks stored for this workspace. */
+  count(): Promise<number>;
+  /** The cap `put` enforces, for the backend's `too_many` check. */
+  readonly limit: number;
+}
+
 export interface WorkspaceData {
   touch(nowMs: number): Promise<void>;
   setKeyHash(hash: string): Promise<void>;
@@ -81,6 +108,7 @@ export interface WorkspaceData {
   revocations: RevocationStore;
   /** Bounded: keeps the newest rows only. `recent` returns up to `limit` newest lines, oldest first. */
   audit: { append(line: string): Promise<void>; recent(limit: number): Promise<string[]> };
+  webhooks: WebhookData;
   setDemoChanged(v: boolean): Promise<void>;
 }
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryWorkspaceStore } from '../../src/hosted/memory-store.js';
 import { createSqliteWorkspaceStore } from '../../src/hosted/sqlite-store.js';
 import type { NewWorkspace, RegistryRow, StoredConfig, WorkspaceStore } from '../../src/hosted/store.js';
+import type { WebhookDefinition } from '../../src/webhooks/types.js';
 
 const AUDIT_ROWS = 3;
 // Mirrors the store's shared rule: the id part of a `uiw1.<id>.<secret>` workspace key (base64url).
@@ -107,9 +108,21 @@ type Op =
   | { t: 'regPut'; w: number; r: RegistryRow }
   | { t: 'uInc' | 'uRel' | 'uReset' | 'revoke'; w: number; k: string }
   | { t: 'audit'; w: number; line: string }
+  | { t: 'whPut'; w: number; d: WebhookDefinition }
+  | { t: 'whRemove'; w: number; id: string }
   | { t: 'delete'; w: number }
   | { t: 'expire'; before: number };
 
+const whIdArb = fc.constantFrom('wa', 'wb', 'wc', '', 'w\u0000');
+const whDefArb = (t: fc.Arbitrary<string>): fc.Arbitrary<WebhookDefinition> =>
+  fc.record({
+    id: whIdArb,
+    url: t,
+    format: fc.constantFrom('generic' as const, 'slack' as const, 'discord' as const),
+    subscribedTypes: fc.subarray(['tool_changed', 'call_denied'] as const),
+    secretSealed: t,
+    createdAtMs: fc.nat(100),
+  });
 const wArb = fc.nat(4); // index into ids; values >= ids.length map to a never-created ghost id
 const mkOps = (t: fc.Arbitrary<string>, cfg: fc.Arbitrary<StoredConfig>, row: fc.Arbitrary<RegistryRow>, keys: fc.Arbitrary<string>): fc.Arbitrary<Op> =>
   fc.oneof(
@@ -122,6 +135,8 @@ const mkOps = (t: fc.Arbitrary<string>, cfg: fc.Arbitrary<StoredConfig>, row: fc
     { weight: 2, arbitrary: fc.record({ t: fc.constant('regPut' as const), w: wArb, r: row }) },
     { weight: 4, arbitrary: fc.record({ t: fc.constantFrom('uInc' as const, 'uRel' as const, 'uReset' as const, 'revoke' as const), w: wArb, k: keys }) },
     { weight: 3, arbitrary: fc.record({ t: fc.constant('audit' as const), w: wArb, line: t }) },
+    { weight: 3, arbitrary: fc.record({ t: fc.constant('whPut' as const), w: wArb, d: whDefArb(t) }) },
+    { weight: 1, arbitrary: fc.record({ t: fc.constant('whRemove' as const), w: wArb, id: whIdArb }) },
     { weight: 1, arbitrary: fc.record({ t: fc.constant('delete' as const), w: wArb }) },
     { weight: 1, arbitrary: fc.record({ t: fc.constant('expire' as const), before: fc.nat(30) }) },
   );
@@ -139,6 +154,7 @@ interface Model {
   usage: Map<string, number>;
   revoked: Set<string>;
   audit: string[];
+  webhooks: Map<string, WebhookDefinition>;
 }
 
 type Result = { ok: unknown } | { err: true };
@@ -174,6 +190,7 @@ async function observe(store: WorkspaceStore, ids: string[], keys: Set<string>):
       lock: await attempt(() => d.lock.read()),
       registry: await attempt(() => d.registry.list()),
       audit: await attempt(() => d.audit.recent(1000)),
+      webhooks: await attempt(() => d.webhooks.list()),
       usage,
       revoked,
     };
@@ -188,7 +205,7 @@ function expected(models: Map<string, Model>, ids: string[], keys: Set<string>):
     if (m === undefined) {
       const usage: Record<string, Result> = {};
       for (const k of keys) usage[k] = gone;
-      out[id] = { rec: null, config: gone, lock: gone, registry: gone, audit: gone, usage, revoked: { ...usage } };
+      out[id] = { rec: null, config: gone, lock: gone, registry: gone, audit: gone, webhooks: gone, usage, revoked: { ...usage } };
       continue;
     }
     const usage: Record<string, Result> = {};
@@ -204,6 +221,7 @@ function expected(models: Map<string, Model>, ids: string[], keys: Set<string>):
       lock: { ok: m.lock ?? null },
       registry: { ok: [...m.registry.values()] },
       audit: { ok: m.audit.slice(-1000) },
+      webhooks: { ok: [...m.webhooks.values()] },
       usage,
       revoked,
     };
@@ -250,6 +268,7 @@ async function runSequence(make: () => WorkspaceStore, idList: string[], ops: Op
               usage: new Map(),
               revoked: new Set(),
               audit: [],
+              webhooks: new Map(),
             });
             want = { ok: 'ok' };
           }
@@ -320,6 +339,21 @@ async function runSequence(make: () => WorkspaceStore, idList: string[], ops: Op
           if (m && !op.line.includes('\u0000')) m.audit = [...m.audit, op.line].slice(-AUDIT_ROWS);
           want = m && !op.line.includes('\u0000') ? { ok: null } : m ? gone : gone;
           break;
+        case 'whPut': {
+          // Replacing an id keeps its position (Map.set does too); the cap (10) is never reached by 3 ids.
+          const ok = m !== undefined && op.d.id !== '' && !hasNul(op.d);
+          real = await attempt(() => d.webhooks.put(op.d));
+          if (ok) m.webhooks.set(op.d.id, structuredClone(op.d));
+          want = ok ? { ok: null } : gone;
+          break;
+        }
+        case 'whRemove': {
+          const ok = m !== undefined && !op.id.includes('\u0000');
+          real = await attempt(() => d.webhooks.remove(op.id));
+          if (ok) m.webhooks.delete(op.id);
+          want = ok ? { ok: null } : gone;
+          break;
+        }
         case 'delete':
           real = await attempt(() => d.delete());
           models.delete(id);

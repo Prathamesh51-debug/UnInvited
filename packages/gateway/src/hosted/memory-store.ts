@@ -1,6 +1,10 @@
 import { createMemoryRevocationStore, type RevocationStore } from '../revocation-store.js';
 import { createMemoryUsageStore, type UsageStore } from '../usage-store.js';
+import type { WebhookDefinition } from '../webhooks/types.js';
 import {
+  DEFAULT_MAX_WEBHOOKS,
+  StoreValueError,
+  WebhookQuotaError,
   WorkspaceGoneError,
   type NewWorkspace,
   type RegistryRow,
@@ -16,6 +20,8 @@ export const DEFAULT_AUDIT_ROWS = 1000;
 export interface MemoryStoreOptions {
   /** Newest audit lines kept per workspace (`WS_AUDIT_ROWS`). */
   auditRows?: number;
+  /** Webhooks kept per workspace (`WS_MAX_WEBHOOKS`). Default 10. */
+  maxWebhooks?: number;
 }
 
 interface Bucket {
@@ -26,11 +32,14 @@ interface Bucket {
   usage: UsageStore;
   revocations: RevocationStore;
   audit: string[];
+  webhooks: Map<string, WebhookDefinition>;
 }
 
 export function createMemoryWorkspaceStore(options: MemoryStoreOptions = {}): WorkspaceStore {
   const auditRows = options.auditRows ?? DEFAULT_AUDIT_ROWS;
   if (!Number.isSafeInteger(auditRows) || auditRows < 1) throw new RangeError('auditRows must be a positive integer');
+  const maxWebhooks = options.maxWebhooks ?? DEFAULT_MAX_WEBHOOKS;
+  if (!Number.isSafeInteger(maxWebhooks) || maxWebhooks < 1) throw new RangeError('maxWebhooks must be a positive integer');
   const buckets = new Map<string, Bucket>();
   let closed = false;
 
@@ -111,6 +120,23 @@ export function createMemoryWorkspaceStore(options: MemoryStoreOptions = {}): Wo
             return n === 0 ? [] : b.audit.slice(-n);
           }),
       },
+      webhooks: {
+        limit: maxWebhooks,
+        list: () => act(id, (b) => [...b.webhooks.values()].map((w) => structuredClone(w))),
+        put: (def) =>
+          act(id, (b) => {
+            assertNoNul(def, 'webhook');
+            if (def.id === '') throw new StoreValueError('webhook id', 'must not be empty');
+            if (!b.webhooks.has(def.id) && b.webhooks.size >= maxWebhooks) throw new WebhookQuotaError(maxWebhooks);
+            b.webhooks.set(def.id, structuredClone(def));
+          }),
+        remove: (wid) =>
+          act(id, (b) => {
+            assertNoNul(wid, 'webhook id');
+            b.webhooks.delete(wid);
+          }),
+        count: () => act(id, (b) => b.webhooks.size),
+      },
       setDemoChanged: (v) => act(id, (b) => void (b.rec.demoChanged = v)),
     };
   }
@@ -135,6 +161,7 @@ export function createMemoryWorkspaceStore(options: MemoryStoreOptions = {}): Wo
         usage: createMemoryUsageStore(),
         revocations: createMemoryRevocationStore(),
         audit: [],
+        webhooks: new Map(),
       });
       return Promise.resolve('ok' as const);
     },

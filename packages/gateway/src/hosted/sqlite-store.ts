@@ -4,9 +4,13 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { UsageStore } from '../usage-store.js';
 import type { RevocationStore } from '../revocation-store.js';
 import { DEFAULT_AUDIT_ROWS } from './memory-store.js';
+import type { WebhookDefinition } from '../webhooks/types.js';
 import {
+  StoreValueError,
+  WebhookQuotaError,
   WorkspaceGoneError,
   type NewWorkspace,
+  DEFAULT_MAX_WEBHOOKS,
   type RegistryRow,
   type StoredConfig,
   type WorkspaceData,
@@ -16,7 +20,21 @@ import {
 import { assertNoNul, assertWorkspaceId, isWorkspaceId } from './store-validation.js';
 
 /** v1: workspace tables. v2 adds the operator-level tracker tables (no workspace_id, no foreign key to workspaces). */
-export const SQLITE_SCHEMA_VERSION = 2;
+export const SQLITE_SCHEMA_VERSION = 3;
+
+const WEBHOOKS_DDL = `
+CREATE TABLE webhooks (
+  workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  url TEXT NOT NULL,
+  format TEXT NOT NULL,
+  subscribed_types TEXT NOT NULL,
+  secret_sealed TEXT NOT NULL,
+  created_at_ms INTEGER NOT NULL,
+  disabled_at_ms INTEGER,
+  PRIMARY KEY (workspace_id, id)
+);
+`;
 
 const TRACKER_DDL = `
 CREATE TABLE tracker_history (
@@ -55,6 +73,11 @@ export function migrateSchema(db: DatabaseSync): void {
       db.prepare('UPDATE schema_version SET version = ?').run(2);
       v = 2;
     }
+    if (v === 2) {
+      db.exec(WEBHOOKS_DDL);
+      db.prepare('UPDATE schema_version SET version = ?').run(3);
+      v = 3;
+    }
     if (v !== SQLITE_SCHEMA_VERSION) throw new Error(`unsupported schema version ${String(v)}`);
     db.exec('COMMIT');
   } catch (e) {
@@ -70,6 +93,8 @@ export function migrateSchema(db: DatabaseSync): void {
 export interface SqliteStoreOptions {
   /** Newest audit lines kept per workspace (`WS_AUDIT_ROWS`). */
   auditRows?: number;
+  /** Webhooks kept per workspace (`WS_MAX_WEBHOOKS`). Default 10. */
+  maxWebhooks?: number;
 }
 
 // Constant DDL only; no value is ever spliced into SQL text. Every child table leads with workspace_id.
@@ -121,6 +146,8 @@ type Row = Record<string, unknown>;
 export function createSqliteWorkspaceStore(dbPath: string, options: SqliteStoreOptions = {}): WorkspaceStore {
   const auditRows = options.auditRows ?? DEFAULT_AUDIT_ROWS;
   if (!Number.isSafeInteger(auditRows) || auditRows < 1) throw new RangeError('auditRows must be a positive integer');
+  const maxWebhooks = options.maxWebhooks ?? DEFAULT_MAX_WEBHOOKS;
+  if (!Number.isSafeInteger(maxWebhooks) || maxWebhooks < 1) throw new RangeError('maxWebhooks must be a positive integer');
 
   if (dbPath !== ':memory:') mkdirSync(dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
@@ -184,6 +211,19 @@ export function createSqliteWorkspaceStore(dbPath: string, options: SqliteStoreO
     lastSeenMs: Number(r['last_seen_ms']),
     demoChanged: Number(r['demo_changed']) === 1,
   });
+
+  const toWebhook = (r: Row): WebhookDefinition => {
+    const def: WebhookDefinition = {
+      id: r['id'] as string,
+      url: r['url'] as string,
+      format: r['format'] as WebhookDefinition['format'],
+      subscribedTypes: JSON.parse(r['subscribed_types'] as string) as WebhookDefinition['subscribedTypes'],
+      secretSealed: r['secret_sealed'] as string,
+      createdAtMs: Number(r['created_at_ms']),
+    };
+    if (r['disabled_at_ms'] !== null && r['disabled_at_ms'] !== undefined) def.disabledAtMs = Number(r['disabled_at_ms']);
+    return def;
+  };
 
   function scope(id: string): WorkspaceData {
     const usage: UsageStore = {
@@ -292,6 +332,47 @@ export function createSqliteWorkspaceStore(dbPath: string, options: SqliteStoreO
               .map((r) => r['line'] as string)
               .reverse();
           }),
+      },
+      webhooks: {
+        limit: maxWebhooks,
+        list: () =>
+          act(id, () =>
+            all(
+              'SELECT id, url, format, subscribed_types, secret_sealed, created_at_ms, disabled_at_ms ' +
+                'FROM webhooks WHERE workspace_id = ? ORDER BY rowid',
+              id,
+            ).map(toWebhook),
+          ),
+        put: (def) =>
+          act(id, () => {
+            assertNoNul(def, 'webhook');
+            if (def.id === '') throw new StoreValueError('webhook id', 'must not be empty');
+            const exists = one('SELECT 1 AS x FROM webhooks WHERE workspace_id = ? AND id = ?', id, def.id) !== undefined;
+            if (!exists && Number(one('SELECT COUNT(*) AS n FROM webhooks WHERE workspace_id = ?', id)?.['n']) >= maxWebhooks) {
+              throw new WebhookQuotaError(maxWebhooks);
+            }
+            run(
+              'INSERT INTO webhooks (workspace_id, id, url, format, subscribed_types, secret_sealed, created_at_ms, disabled_at_ms) ' +
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?) ' +
+                'ON CONFLICT (workspace_id, id) DO UPDATE SET url = excluded.url, format = excluded.format, ' +
+                'subscribed_types = excluded.subscribed_types, secret_sealed = excluded.secret_sealed, ' +
+                'created_at_ms = excluded.created_at_ms, disabled_at_ms = excluded.disabled_at_ms',
+              id,
+              def.id,
+              def.url,
+              def.format,
+              JSON.stringify(def.subscribedTypes),
+              def.secretSealed,
+              def.createdAtMs,
+              def.disabledAtMs ?? null,
+            );
+          }),
+        remove: (wid) =>
+          act(id, () => {
+            assertNoNul(wid, 'webhook id');
+            run('DELETE FROM webhooks WHERE workspace_id = ? AND id = ?', id, wid);
+          }),
+        count: () => act(id, () => Number(one('SELECT COUNT(*) AS n FROM webhooks WHERE workspace_id = ?', id)?.['n'])),
       },
       setDemoChanged: (v) => act(id, () => void run('UPDATE workspaces SET demo_changed = ? WHERE id = ?', v ? 1 : 0, id)),
     };

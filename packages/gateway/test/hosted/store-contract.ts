@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hashWorkspaceKey, deriveSubkeys, newWorkspaceKey, open, seal, verifyWorkspaceKey } from '../../src/hosted/crypto.js';
-import type { NewWorkspace, RegistryRow, WorkspaceStore } from '../../src/hosted/store.js';
+import { WebhookQuotaError, type NewWorkspace, type RegistryRow, type WorkspaceStore } from '../../src/hosted/store.js';
+import type { WebhookDefinition } from '../../src/webhooks/types.js';
 
 const keys = deriveSubkeys(Buffer.alloc(32, 7).toString('base64'));
 
@@ -26,7 +27,11 @@ const row = (id: string): RegistryRow => ({
   id, label: id, createdAtMs: 1, expiresAtMs: 2, tools: ['a/t'], prefixes: ['/x/'], rules: { args: [] }, revocationIds: [id],
 });
 
-export type StoreFactory = (opts?: { auditRows?: number }) => WorkspaceStore;
+const wh = (id: string, over: Partial<WebhookDefinition> = {}): WebhookDefinition => ({
+  id, url: 'https://example.com/h', format: 'generic', subscribedTypes: ['tool_changed'], secretSealed: 'sealed', createdAtMs: 1, ...over,
+});
+
+export type StoreFactory = (opts?: { auditRows?: number; maxWebhooks?: number }) => WorkspaceStore;
 
 /** Behaviour every WorkspaceStore implementation must share. */
 export function runStoreContract(name: string, make: StoreFactory): void {
@@ -206,6 +211,93 @@ describe(name + ' workspace store contract', () => {
     expect(await d.lock.read()).toBeUndefined();
     expect(await d.audit.recent(5)).toEqual([]);
     expect(await d.registry.list()).toEqual([]);
+  });
+
+  it('webhooks: isolated per workspace, listed in insertion order, copies returned', async () => {
+    const s = make();
+    await s.create(newRec('a').rec, 5);
+    await s.create(newRec('b').rec, 5);
+    const a = s.scope('a').webhooks;
+    const b = s.scope('b').webhooks;
+    await a.put(wh('w2'));
+    await a.put(wh('w1', { disabledAtMs: 9, subscribedTypes: ['call_denied', 'tool_quarantined'] }));
+    expect(await a.list()).toEqual([wh('w2'), wh('w1', { disabledAtMs: 9, subscribedTypes: ['call_denied', 'tool_quarantined'] })]);
+    expect(await a.count()).toBe(2);
+    expect(await b.list()).toEqual([]);
+    expect(await b.count()).toBe(0);
+    await b.put(wh('w2', { url: 'https://example.org/b' }));
+    await b.remove('w1');
+    expect((await a.list()).map((w) => w.url)).toEqual(['https://example.com/h', 'https://example.com/h']);
+    expect(await a.count()).toBe(2);
+    (await a.list())[0]!.url = 'mutated';
+    expect((await a.list())[0]?.url).toBe('https://example.com/h');
+    await a.remove('w2');
+    await a.remove('missing');
+    expect((await a.list()).map((w) => w.id)).toEqual(['w1']);
+    expect((await b.list()).map((w) => w.id)).toEqual(['w2']);
+  });
+
+  it('webhooks: quota applies to new ids only and replacing keeps the position', async () => {
+    const s = make({ maxWebhooks: 2 });
+    await s.create(newRec('a').rec, 5);
+    await s.create(newRec('b').rec, 5);
+    const a = s.scope('a').webhooks;
+    expect(a.limit).toBe(2);
+    await a.put(wh('x'));
+    await a.put(wh('y'));
+    await expect(a.put(wh('z'))).rejects.toBeInstanceOf(WebhookQuotaError);
+    await a.put(wh('x', { url: 'https://example.org/new' }));
+    expect((await a.list()).map((w) => [w.id, w.url])).toEqual([['x', 'https://example.org/new'], ['y', 'https://example.com/h']]);
+    expect(await a.count()).toBe(2);
+    await s.scope('b').webhooks.put(wh('x'));
+    await a.remove('x');
+    await a.put(wh('z'));
+    expect((await a.list()).map((w) => w.id)).toEqual(['y', 'z']);
+  });
+
+  it('webhooks: reject NUL and an empty id without changing state', async () => {
+    const s = make();
+    await s.create(newRec('a').rec, 5);
+    const w = s.scope('a').webhooks;
+    await w.put(wh('keep'));
+    await expect(w.put(wh('', {}))).rejects.toThrow();
+    await expect(w.put(wh('n\u0000'))).rejects.toThrow();
+    await expect(w.put(wh('n', { url: 'https://x\u0000y' }))).rejects.toThrow();
+    await expect(w.put(wh('n', { secretSealed: 'a\u0000' }))).rejects.toThrow();
+    await expect(w.remove('k\u0000')).rejects.toThrow();
+    expect((await w.list()).map((x) => x.id)).toEqual(['keep']);
+    expect(await w.count()).toBe(1);
+  });
+
+  it('webhooks: fail closed after delete, idle expiry, and close; delete cascades', async () => {
+    const s = make();
+    await s.create(newRec('a', 100).rec, 5);
+    await s.create(newRec('old', 100).rec, 5);
+    await s.create(newRec('c').rec, 5);
+    await s.scope('a').touch(900);
+    await s.scope('a').webhooks.put(wh('w'));
+    await s.scope('old').webhooks.put(wh('w'));
+    await s.scope('c').webhooks.put(wh('w'));
+    const gone = async (h: ReturnType<WorkspaceStore['scope']>): Promise<void> => {
+      await expect(h.webhooks.list()).rejects.toThrow();
+      await expect(h.webhooks.put(wh('n'))).rejects.toThrow();
+      await expect(h.webhooks.remove('w')).rejects.toThrow();
+      await expect(h.webhooks.count()).rejects.toThrow();
+    };
+    const dOld = s.scope('old');
+    expect(await s.expireIdle(500)).toBe(1);
+    await gone(dOld);
+    const dA = s.scope('a');
+    await dA.delete();
+    await gone(dA);
+    // A re-created workspace with a deleted id starts empty.
+    await s.create(newRec('a').rec, 5);
+    expect(await s.scope('a').webhooks.list()).toEqual([]);
+    expect((await s.scope('c').webhooks.list()).map((x) => x.id)).toEqual(['w']);
+    const dC = s.scope('c');
+    await s.close();
+    await expect(dC.webhooks.list()).rejects.toThrow();
+    await expect(dC.webhooks.put(wh('n'))).rejects.toThrow();
   });
 
   it('releases usage with a floor of zero', async () => {

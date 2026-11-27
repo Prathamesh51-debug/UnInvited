@@ -106,7 +106,7 @@ describe('sqlite tracker specifics', () => {
     await a.scope('w').audit.append('line');
     await a.close();
     const raw = new DatabaseSync(path);
-    raw.exec('DROP TABLE tracker_history; DROP TABLE tracker_snapshot; UPDATE schema_version SET version = 1');
+    raw.exec('DROP TABLE tracker_history; DROP TABLE tracker_snapshot; DROP TABLE webhooks; UPDATE schema_version SET version = 1');
     raw.close();
 
     const t = createSqliteTrackerStore(path);
@@ -117,7 +117,7 @@ describe('sqlite tracker specifics', () => {
     expect(await b.scope('w').audit.recent(5)).toEqual(['line']);
     await b.close();
     const check = new DatabaseSync(path);
-    expect(check.prepare('SELECT version FROM schema_version').get()).toMatchObject({ version: 2 });
+    expect(check.prepare('SELECT version FROM schema_version').get()).toMatchObject({ version: 3 });
     check.close();
     const again = createSqliteTrackerStore(path);
     expect(await again.listHistory('a', 5)).toHaveLength(1);
