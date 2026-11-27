@@ -67,7 +67,8 @@ const VALUE_FLAGS: Record<string, readonly string[]> = {
 };
 const BOOLEAN_FLAGS: Record<string, readonly string[]> = {
   'task-scope': ['--json'],
-  'task-start': ['--workspace-wide'],
+  // `--unlocated` is internal (the PreTaskExec launcher): write state `unlocated` only, no key, no token.
+  'task-start': ['--workspace-wide', '--unlocated'],
   'task-end': [],
 };
 
@@ -262,6 +263,17 @@ async function taskScopeCommand(parsed: Parsed, io: CliIo): Promise<0 | 1> {
 }
 
 async function taskStartCommand(parsed: Parsed, io: CliIo, deps: CliDeps): Promise<0 | 1> {
+  if (parsed.bools.has('--unlocated')) {
+    if (parsed.positional.length !== 0 || parsed.bools.has('--workspace-wide')) throw new BadInput(TASK_USAGE);
+    const ctx = makeCtx(io, deps, parsed);
+    await writeState(ctx.dir, {
+      version: 1,
+      status: 'unlocated',
+      message: 'the running task could not be identified; writes are blocked',
+    });
+    io.stdout('task not located: state unlocated, writes are blocked\n');
+    return 0;
+  }
   if (parsed.positional.length !== 2) throw new BadInput(TASK_USAGE);
   const [tasksPath, taskId] = parsed.positional as [string, string];
   const ctx = makeCtx(io, deps, parsed);
