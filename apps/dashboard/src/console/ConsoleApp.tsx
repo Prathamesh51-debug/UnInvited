@@ -3,6 +3,7 @@ import { createConsoleApi, SESSION_KEY, type ConsoleApi } from './consoleApi';
 import { ServersView } from './ServersView';
 import { ToolsView } from './ToolsView';
 import { InvitationsView } from './InvitationsView';
+import { WebhooksView } from './WebhooksView';
 import { ConnectView } from './ConnectView';
 import { UsageView } from './UsageView';
 import { LiveView } from './LiveView';
@@ -17,6 +18,7 @@ const VIEWS = [
   { id: 'servers', label: 'Servers' },
   { id: 'tools', label: 'Tools' },
   { id: 'invitations', label: 'Invitations' },
+  { id: 'webhooks', label: 'Webhooks' },
   { id: 'connect', label: 'Connect' },
   { id: 'gateway', label: 'Gateway' },
   { id: 'approvals', label: 'Approvals' },
@@ -105,6 +107,7 @@ export function ConsoleApp({
         )}
         {view === 'tools' && <ToolsView api={api} initialAlias={alias} />}
         {view === 'invitations' && <InvitationsView api={api} />}
+        {view === 'webhooks' && <WebhooksView api={api} />}
         {view === 'connect' && <ConnectView api={api} />}
         {view === 'gateway' && hosted && <GatewayPanel api={api} demo={demo} />}
         {view === 'approvals' && approvals !== undefined && (

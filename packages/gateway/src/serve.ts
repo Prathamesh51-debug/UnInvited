@@ -17,6 +17,8 @@ import { createGatewayEvents } from './events.js';
 import type { GatewayEvents } from './events.js';
 import { currentBearerToken, isLoopbackHost, startHttpServe } from './http-serve.js';
 import { createGateway } from './proxy.js';
+import { startLocalWebhooks } from './webhooks/attach.js';
+import type { LocalWebhooksHandle } from './webhooks/attach.js';
 
 export interface LocalApprovalGateOptions {
   events: GatewayEvents;
@@ -137,6 +139,7 @@ export async function runServe(args: readonly string[], io: ServeIo = {}): Promi
   }
   if (parsed.http !== undefined) return runServeHttp(parsed, parsed.http, io);
   let gateway;
+  let webhooks: LocalWebhooksHandle | undefined;
   try {
     const config = await loadConfig(resolve(parsed.config));
     const authority = await setupAuthority(config, {
@@ -144,6 +147,7 @@ export async function runServe(args: readonly string[], io: ServeIo = {}): Promi
       keyDir: parsed.keyDir === undefined ? defaultKeyDir() : resolve(parsed.keyDir),
     });
     const events = createGatewayEvents();
+    webhooks = await startLocalWebhooks(parsed.config, events);
     const audit = createFileAuditSink(config.auditLog);
     const approvalGate = await createLocalApprovalGate(config, parsed.config, { events, audit });
     gateway = createGateway({
@@ -155,6 +159,7 @@ export async function runServe(args: readonly string[], io: ServeIo = {}): Promi
     });
     await gateway.start();
   } catch (e) {
+    await webhooks?.close().catch(() => {});
     const message = e instanceof ConfigError ? e.message : e instanceof Error ? e.message : 'unknown error';
     console.error(`uninvited serve: ${message}`);
     return 1;
@@ -162,7 +167,7 @@ export async function runServe(args: readonly string[], io: ServeIo = {}): Promi
   const gw = gateway;
   const closed = new Promise<void>((done) => {
     const stop = (): void => {
-      gw.close().then(done, (e: unknown) => {
+      Promise.resolve(webhooks?.close()).then(() => gw.close()).then(done, (e: unknown) => {
         console.error(`uninvited serve: close failed: ${e instanceof Error ? e.message : 'unknown error'}`);
         done();
       });
@@ -213,6 +218,7 @@ async function runServeHttp(parsed: ServeArgs, http: NonNullable<ServeArgs['http
 
   const events = createGatewayEvents();
   let gateway;
+  let webhooks: LocalWebhooksHandle | undefined;
   let authorizeEvents: ((token: string) => Promise<boolean>) | undefined;
   try {
     const config = await loadConfig(resolve(parsed.config));
@@ -222,6 +228,7 @@ async function runServeHttp(parsed: ServeArgs, http: NonNullable<ServeArgs['http
       getToken: currentBearerToken,
     });
     authorizeEvents = authority?.authorizeEvents;
+    webhooks = await startLocalWebhooks(parsed.config, events);
     const audit = createFileAuditSink(config.auditLog);
     const approvalGate = await createLocalApprovalGate(config, parsed.config, { events, audit });
     gateway = createGateway({
@@ -233,6 +240,7 @@ async function runServeHttp(parsed: ServeArgs, http: NonNullable<ServeArgs['http
     });
     await gateway.start();
   } catch (e) {
+    await webhooks?.close().catch(() => {});
     console.error(`uninvited serve: ${e instanceof Error ? e.message : 'unknown error'}`);
     return 1;
   }
@@ -249,6 +257,7 @@ async function runServeHttp(parsed: ServeArgs, http: NonNullable<ServeArgs['http
     });
   } catch (e) {
     console.error(`uninvited serve: ${e instanceof Error ? e.message : 'unknown error'}`);
+    await webhooks?.close().catch(() => {});
     await gw.close().catch(() => {});
     return 1;
   }
@@ -256,6 +265,7 @@ async function runServeHttp(parsed: ServeArgs, http: NonNullable<ServeArgs['http
   const closed = new Promise<void>((done) => {
     const stop = (): void => {
       h.close()
+        .then(() => webhooks?.close())
         .then(() => gw.close())
         .then(done, (e: unknown) => {
           console.error(`uninvited serve: close failed: ${e instanceof Error ? e.message : 'unknown error'}`);

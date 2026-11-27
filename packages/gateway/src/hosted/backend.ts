@@ -31,6 +31,9 @@ import type {
   ConnectEntries,
   CreateInvitation,
   CreatedInvitation,
+  CreatedWebhook,
+  CreateWebhook,
+  WebhookView,
   InvitationView,
   LiveEvent,
   LiveSource,
@@ -54,7 +57,10 @@ import { createHostedPolicy } from './policy.js';
 import type { HostedUpstreamPolicy } from './policy.js';
 import { classifyAddress } from './ssrf.js';
 import type { AddressVerdict } from './ssrf.js';
+import { WebhookQuotaError } from './store.js';
 import type { RegistryRow, StoredConfig, WorkspaceData, WorkspaceStore } from './store.js';
+import { WEBHOOK_EVENT_TYPES, WEBHOOK_FORMATS } from '../webhooks/types.js';
+import type { WebhookDefinition } from '../webhooks/types.js';
 import type { GatewayEvent } from '../events.js';
 
 /** A parseConfig-valid placeholder for an empty workspace (parseConfig needs one server). Never stored or listed. */
@@ -128,6 +134,12 @@ export interface HostedBackend extends ConsoleBackend {
 }
 
 const tooMany = (): ConsoleError => new ConsoleError('too_many', 429);
+
+/** A stored definition without its sealed secret. */
+function webhookView(def: WebhookDefinition): WebhookView {
+  const { secretSealed: _secret, ...view } = def;
+  return { ...view, subscribedTypes: [...view.subscribedTypes] };
+}
 
 function validateHeaders(headers: Record<string, string> | undefined): Record<string, string> {
   if (headers === undefined) return {};
@@ -528,10 +540,51 @@ export function createHostedBackend(o: HostedBackendOptions): HostedBackend {
     live,
     usage: (): Promise<UsageRow[]> => readUsage(),
     approvals: o.approvals ?? createEmptyApprovalsPort(),
-    // Hosted wiring is change-watch task 6.1.
-    listWebhooks: () => Promise.reject(new ConsoleError('invalid_input', 501)),
-    createWebhook: () => Promise.reject(new ConsoleError('invalid_input', 501)),
-    removeWebhook: () => Promise.reject(new ConsoleError('invalid_input', 501)),
+    async listWebhooks(): Promise<WebhookView[]> {
+      return (await data.webhooks.list()).map(webhookView);
+    },
+    createWebhook(input: CreateWebhook): Promise<CreatedWebhook> {
+      return withMutex(`hosted:${id}:webhooks`, async () => {
+        if (
+          typeof input.url !== 'string' ||
+          input.url === '' ||
+          input.url.includes('\0') ||
+          !(WEBHOOK_FORMATS as readonly string[]).includes(input.format) ||
+          !Array.isArray(input.subscribedTypes) ||
+          input.subscribedTypes.some((t) => !(WEBHOOK_EVENT_TYPES as readonly string[]).includes(t))
+        ) {
+          throw new ConsoleError('invalid_input', 400);
+        }
+        if ((await data.webhooks.count()) >= data.webhooks.limit) throw tooMany();
+        // The URL is checked before any secret exists, so a rejected URL stores nothing.
+        await vet(input.url);
+        const webhookId = randomBytes(16).toString('hex');
+        const secret = `whsec_${randomBytes(32).toString('base64url')}`;
+        const def: WebhookDefinition = {
+          id: webhookId,
+          url: input.url,
+          format: input.format,
+          subscribedTypes: [...new Set(input.subscribedTypes)],
+          secretSealed: seal(o.keys, { purpose: 'webhook', workspaceId: id, label: webhookId }, secret),
+          createdAtMs: now().getTime(),
+        };
+        try {
+          await data.webhooks.put(def);
+        } catch (e) {
+          if (e instanceof WebhookQuotaError) throw tooMany();
+          throw e;
+        }
+        changed();
+        return { webhook: webhookView(def), secret };
+      });
+    },
+    removeWebhook(webhookId: string): Promise<void> {
+      return withMutex(`hosted:${id}:webhooks`, async () => {
+        if (!(await data.webhooks.list()).some((w) => w.id === webhookId)) throw new ConsoleError('not_found', 404);
+        await data.webhooks.remove(webhookId);
+        changed();
+      });
+    },
 
     addDemoServer(alias = DEMO_DEFAULT_ALIAS) {
       if (demo === undefined) return Promise.reject(new ConsoleError('policy_denied', 403));

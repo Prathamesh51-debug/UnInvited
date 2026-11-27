@@ -53,6 +53,8 @@ describe('LocalBackend webhooks', () => {
       listDefinitions: async () => { throw new WebhookStoreError(c); },
       create: async () => { throw new WebhookStoreError(c); },
       remove: async () => { throw new WebhookStoreError(c); },
+      markDisabled: async () => { throw new WebhookStoreError(c); },
+      filePath: path.join(dir, '.uninvited', 'webhooks.json'),
     });
     const expected = { limit: 'too_many', unreadable: 'registry_unreadable', invalid_input: 'invalid_input', write_failed: 'registry_unreadable' } as const;
     for (const c of Object.keys(expected) as Array<keyof typeof expected>) {

@@ -166,6 +166,45 @@ describe('hosted routes', () => {
     expect(crossed.isError).toBe(true);
   });
 
+  it('mounts webhooks under /api/ws/webhooks: secret only on create, per-workspace keys, policy denials', async () => {
+    const h = await start();
+    const a = await newWorkspace(h);
+    const b = await newWorkspace(h);
+    const body = { url: 'https://93.184.216.34/in', format: 'slack', subscribedTypes: ['call_denied'] };
+
+    expect((await call(h, 'GET', '/api/ws/webhooks')).status).toBe(401);
+    expect((await call(h, 'POST', '/api/ws/webhooks', undefined, body)).status).toBe(401);
+
+    const created = await call(h, 'POST', '/api/ws/webhooks', a.key, body);
+    expect(created.status).toBe(201);
+    const secret = created.json.secret as string;
+    const id = created.json.webhook.id as string;
+    expect(secret).toMatch(/^whsec_/);
+
+    const listed = await call(h, 'GET', '/api/ws/webhooks', a.key);
+    expect(listed.json).toHaveLength(1);
+    expect(listed.text).not.toContain(secret);
+    expect(listed.text).not.toContain('secretSealed');
+
+    // Workspace B's key sees nothing and cannot remove A's webhook.
+    expect((await call(h, 'GET', '/api/ws/webhooks', b.key)).json).toEqual([]);
+    expect((await call(h, 'DELETE', `/api/ws/webhooks/${id}`, b.key)).status).toBe(404);
+    expect((await call(h, 'GET', '/api/ws/webhooks', a.key)).json).toHaveLength(1);
+
+    // A policy-denied URL is refused and creates nothing.
+    const denied = await call(h, 'POST', '/api/ws/webhooks', a.key, { ...body, url: 'https://10.1.2.3/in' });
+    expect(denied.status).toBe(403);
+    expect(denied.text).toContain('policy_denied');
+    expect(denied.text).not.toContain('10.1.2.3');
+    expect(denied.text).not.toContain('whsec_');
+    expect((await call(h, 'POST', '/api/ws/webhooks', a.key, { ...body, url: 'http://hooks.example.com/in' })).status).toBe(403);
+    expect((await call(h, 'GET', '/api/ws/webhooks', a.key)).json).toHaveLength(1);
+
+    const removed = await call(h, 'DELETE', `/api/ws/webhooks/${id}`, a.key);
+    expect(removed.status).toBeLessThan(300);
+    expect((await call(h, 'GET', '/api/ws/webhooks', a.key)).json).toEqual([]);
+  });
+
   it('answers bad keys, unknown workspaces and bad hosts', async () => {
     const h = await start();
     const { id, key } = await newWorkspace(h);

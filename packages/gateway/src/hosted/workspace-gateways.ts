@@ -27,10 +27,13 @@ import type { UpstreamConnector } from '../upstream.js';
 import { DEMO_SERVER_URL } from './backend.js';
 import type { HostedDemo } from './backend.js';
 import { createHostedApprovals } from './approvals.js';
-import { createHostedConnector } from './connector.js';
+import { createHostedConnector, createHostedFetch } from './connector.js';
 import { open } from './crypto.js';
 import type { Subkeys } from './crypto.js';
-import type { WorkspaceStore } from './store.js';
+import type { WorkspaceData, WorkspaceStore } from './store.js';
+import { attachWebhooks } from '../webhooks/attach.js';
+import { createWebhookDispatcher } from '../webhooks/dispatcher.js';
+import type { WebhookDispatcherDeps } from '../webhooks/dispatcher.js';
 
 export const DEFAULT_MAX_LIVE_GATEWAYS = 32;
 export const DEFAULT_MAX_EVENT_BUSES = 256;
@@ -48,6 +51,10 @@ export interface WorkspaceGatewaysOptions {
   /** Connector for https upstreams. Default: the pinned hosted connector. Tests inject a stub. */
   baseConnector?: UpstreamConnector;
   demo?: HostedDemo;
+  /** Fetch for webhook delivery. Default: the DNS-pinned createHostedFetch(). Tests inject a stub. */
+  webhookFetch?: typeof fetch;
+  /** Test overrides for each workspace's webhook dispatcher (clock, sleep, limits). */
+  webhookDispatcher?: Partial<WebhookDispatcherDeps>;
   now?: () => Date;
   /** Reads the clock for idle tracking, in ms. Default `Date.now`. */
   clockMs?: () => number;
@@ -78,6 +85,8 @@ interface Entry {
   id: string;
   store: ApprovalStore;
   gateway: Promise<Gateway | undefined>;
+  /** Teardown for per-gateway attachments (webhook dispatcher); run once when the entry closes. */
+  cleanups: Array<() => Promise<void>>;
   lastUsedMs: number;
 }
 
@@ -87,6 +96,7 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
   const clock = o.clockMs ?? Date.now;
   const now = o.now ?? (() => new Date());
   const baseConnector = o.baseConnector ?? createHostedConnector();
+  const webhookFetch = o.webhookFetch ?? createHostedFetch();
   // Map order is recency order: first key is the least recently used.
   const live = new Map<string, Entry>();
   const buses = new Map<string, GatewayEvents>();
@@ -143,7 +153,7 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
     };
   }
 
-  async function build(id: string, approvalStore: ApprovalStore): Promise<Gateway | undefined> {
+  async function build(id: string, approvalStore: ApprovalStore, cleanups: Array<() => Promise<void>>): Promise<Gateway | undefined> {
     const rec = await o.store.find(id);
     if (rec === undefined) return undefined;
     const data = o.store.scope(id);
@@ -177,6 +187,7 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
       },
     };
     const events = eventsFor(id);
+    cleanups.push(attachWorkspaceWebhooks(id, data, events));
     const approvalGate = createApprovalGate({
       store: approvalStore,
       rules: createHostedApprovals({ workspaceId: id, data, store: approvalStore, now }).rules,
@@ -208,14 +219,49 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
       await gateway.start();
     } catch (e) {
       await gateway.close().catch(() => undefined);
+      await runCleanups(cleanups);
       throw e;
     }
     return gateway;
   }
 
+  /**
+   * One dispatcher per workspace gateway, subscribed to that workspace's bus. The list is read from the
+   * store per event, so it reflects stored webhooks; a webhook change also rebuilds the gateway
+   * (invalidate), which closes this dispatcher and builds a fresh one. The secret is opened only inside
+   * resolveSecret, and onDisable persists disabledAtMs.
+   */
+  function attachWorkspaceWebhooks(id: string, data: WorkspaceData, events: GatewayEvents): () => Promise<void> {
+    const dispatcher = createWebhookDispatcher({
+      ...o.webhookDispatcher,
+      fetchImpl: webhookFetch,
+      resolveSecret: (def) => open(o.keys, { purpose: 'webhook', workspaceId: id, label: def.id }, def.secretSealed),
+      onDisable: (webhookId, atMs) => {
+        void data.webhooks
+          .list()
+          .then((all) => {
+            const cur = all.find((w) => w.id === webhookId);
+            return cur === undefined ? undefined : data.webhooks.put({ ...cur, disabledAtMs: atMs });
+          })
+          .catch(() => undefined);
+      },
+    });
+    const detach = attachWebhooks(events, () => data.webhooks.list(), dispatcher);
+    return async () => {
+      detach();
+      await dispatcher.close();
+    };
+  }
+
+  async function runCleanups(list: Array<() => Promise<void>>): Promise<void> {
+    const todo = list.splice(0);
+    await Promise.all(todo.map((c) => c().catch(() => undefined)));
+  }
+
   async function closeEntry(e: Entry): Promise<void> {
     if (stores.get(e.id) === e.store) stores.delete(e.id);
     const g = await e.gateway.catch(() => undefined);
+    await runCleanups(e.cleanups);
     await g?.close().catch(() => undefined);
     await e.store.clear().catch(() => undefined);
   }
@@ -237,8 +283,9 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
         live.delete(id);
       } else {
         const store = storeFor(id);
-        const gateway = build(id, store);
-        e = { id, store, gateway, lastUsedMs: clock() };
+        const cleanups: Array<() => Promise<void>> = [];
+        const gateway = build(id, store, cleanups);
+        e = { id, store, gateway, cleanups, lastUsedMs: clock() };
         // A failed build is not cached: the next call retries.
         const fresh = e;
         gateway.then(

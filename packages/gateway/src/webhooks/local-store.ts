@@ -65,6 +65,13 @@ export interface LocalWebhookStore {
   create(input: CreateLocalWebhook): Promise<CreatedWebhook>;
   /** True if a webhook was removed. */
   remove(id: string): Promise<boolean>;
+  /**
+   * Sets `disabledAtMs` (once; an existing value is kept) under the same mutex as create/remove.
+   * True if the file changed; false if the id is unknown or already disabled.
+   */
+  markDisabled(id: string, atMs: number): Promise<boolean>;
+  /** Absolute path of the backing file (for change detection). */
+  readonly filePath: string;
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -146,6 +153,16 @@ export function createLocalWebhookStore(opts: LocalWebhookStoreOptions): LocalWe
   }
 
   return {
+    filePath: path.resolve(file),
+    markDisabled(id, atMs) {
+      return withMutex(lockKey, async () => {
+        const current = await load();
+        const target = current.find((w) => w.id === id);
+        if (target === undefined || target.disabledAtMs !== undefined) return false;
+        await save(current.map((w) => (w.id === id ? { ...w, disabledAtMs: Math.max(0, Math.floor(atMs)) } : w)));
+        return true;
+      });
+    },
     async list() {
       return (await load()).map(toView);
     },

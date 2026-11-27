@@ -35,6 +35,9 @@ export interface HostedRuntime {
   store: WorkspaceStore;
   authority: Authority;
   demo?: HostedDemo;
+  /** Test seams only; main.ts leaves both unset, which selects the DNS-pinned production paths. */
+  webhookFetch?: typeof fetch;
+  resolver?: (hostname: string) => Promise<readonly string[]>;
 }
 
 export interface HostedRoutesOptions {
@@ -132,6 +135,7 @@ export function createHostedRoutes(o: HostedRoutesOptions): HostedRoutes {
     idleMs: GATEWAY_IDLE_MS,
     clockMs: now,
     ...(runtime.demo === undefined ? {} : { demo: runtime.demo }),
+    ...(runtime.webhookFetch === undefined ? {} : { webhookFetch: runtime.webhookFetch }),
   });
   const consoleRoutes: RouteDef[] = createHostedConsoleRoutes({ heartbeatMs: o.keepAliveMs, maxLiveStreams: MAX_LIVE_STREAMS_GLOBAL });
   const liveStreams = new Map<string, number>();
@@ -228,6 +232,7 @@ export function createHostedRoutes(o: HostedRoutesOptions): HostedRoutes {
         ephemeral: !hosted.persistent,
         quotas: { servers: hosted.maxServers, tools: hosted.maxTools, invitations: hosted.maxInvitations },
         ...(runtime.demo === undefined ? {} : { demo: runtime.demo }),
+        ...(runtime.resolver === undefined ? {} : { resolver: runtime.resolver }),
         events: gateways.events(id),
         approvals: createHostedApprovals({ workspaceId: id, data, store: gateways.approvals(id), now: () => new Date(now()) }).port,
         onChange: (wid) => gateways.invalidate(wid),
