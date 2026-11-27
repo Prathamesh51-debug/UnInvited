@@ -51,6 +51,14 @@ function scriptsByPackage(): Map<string, Set<string>> {
   return map;
 }
 
+function isShallowClone(): boolean {
+  try {
+    return execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: root, encoding: 'utf8' }).trim() === 'true';
+  } catch {
+    return false;
+  }
+}
+
 const PNPM_BUILTINS = new Set(['install', 'i', 'add', 'exec', 'dlx', 'list', 'run']);
 
 describe('README', () => {
@@ -107,7 +115,8 @@ describe('write-up', () => {
     expect(specs.filter((name) => !writeup.includes(name))).toEqual([]);
   });
 
-  it.skipIf(!existsSync(join(root, '.git')))('cites only commits that exist in git log', () => {
+  // Skipped without .git, and on shallow clones (CI checkout depth 1) where cited commits are absent.
+  it.skipIf(!existsSync(join(root, '.git')) || isShallowClone())('cites only commits that exist in git log', () => {
     const cited = new Set([...writeup.matchAll(/`([0-9a-f]{7,40})`/g)].map((m) => m[1] as string));
     expect(cited.size).toBeGreaterThan(0);
     const log = execFileSync('git', ['log', '--all', '--format=%H'], { cwd: root, encoding: 'utf8' })

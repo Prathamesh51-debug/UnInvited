@@ -1,5 +1,4 @@
-import type { FieldChange } from '@uninvited/core';
-import type { TrackerHistoryRow } from '@uninvited/gateway/hosted';
+import type { FieldChange, TrackerHistoryRow } from '@uninvited/gateway/hosted';
 
 /** Render functions for `/tracker` and `/tracker.rss`. Mounting is done elsewhere. Pure and synchronous. */
 
