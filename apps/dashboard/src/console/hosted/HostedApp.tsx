@@ -1,7 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ConsoleApp } from '../ConsoleApp';
 import { createConsoleApi, type ConsoleApi } from '../consoleApi';
-import { createHostedApi, HOSTED_ROUTES, KEY_STORAGE_KEY, type HostedApi, type KeyStorage } from './hostedApi';
+import { createLiveApi, type LiveApi } from '../liveApi';
+import {
+  createDemoApi,
+  createHostedApi,
+  HOSTED_ROUTES,
+  KEY_STORAGE_KEY,
+  type DemoApi,
+  type HostedApi,
+  type KeyStorage,
+} from './hostedApi';
+import { EphemeralBanner } from './EphemeralBanner';
 import { KeyControls, KeyReveal } from './KeyForms';
 import { Landing } from './Landing';
 
@@ -18,11 +28,17 @@ export function HostedApp({
   storage,
   api: hostedApi,
   makeConsoleApi,
+  makeLive,
+  makeDemo,
 }: {
   storage: KeyStorage;
   api?: HostedApi;
   /** Test seam. The default builds the HTTP client under `/api/ws`. */
   makeConsoleApi?: (key: string, onUnauthorized: () => void) => ConsoleApi;
+  /** Test seam. The default reads the live relay at /api/ws/live. Without makeConsoleApi only. */
+  makeLive?: (key: string, onUnauthorized: () => void) => LiveApi;
+  /** Test seam for the demo-server calls. */
+  makeDemo?: (key: string, onUnauthorized: () => void) => DemoApi;
 }) {
   const api = useMemo(() => hostedApi ?? createHostedApi(), [hostedApi]);
   const [key, setKey] = useState<string | null>(() => storage.getItem(KEY_STORAGE_KEY));
@@ -48,6 +64,46 @@ export function HostedApp({
       : createConsoleApi({ session: key, base: HOSTED_ROUTES.consoleBase, onUnauthorized: drop });
   }, [key, makeConsoleApi]);
 
+  const drop = () => signOut('That key is no longer valid. Enter another key or create a new workspace.');
+  const live = useMemo(() => {
+    if (key === null) return undefined;
+    if (makeLive) return makeLive(key, drop);
+    return makeConsoleApi ? undefined : createLiveApi({ session: key, base: HOSTED_ROUTES.consoleBase, onUnauthorized: drop });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, makeConsoleApi, makeLive]);
+  const demo = useMemo(() => {
+    if (key === null) return undefined;
+    return makeDemo ? makeDemo(key, drop) : createDemoApi({ key, onUnauthorized: drop });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, makeDemo]);
+
+  // Ephemeral storage: the workspace's own report wins; the public status is the fallback.
+  const [statusEphemeral, setStatusEphemeral] = useState(false);
+  const [infoEphemeral, setInfoEphemeral] = useState<boolean | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    api.status().then(
+      (s) => alive && setStatusEphemeral(s.ephemeral),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api]);
+  useEffect(() => {
+    setInfoEphemeral(undefined);
+    if (consoleApi === null) return undefined;
+    let alive = true;
+    consoleApi.info().then(
+      (i) => alive && setInfoEphemeral(i.hosted?.ephemeral),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [consoleApi]);
+  const ephemeral = infoEphemeral ?? statusEphemeral;
+
   if (key === null || consoleApi === null) {
     return (
       <Landing
@@ -65,8 +121,15 @@ export function HostedApp({
   return (
     <ConsoleApp
       api={consoleApi}
+      live={live}
+      demo={demo}
       hosted
-      banner={reveal !== null && <KeyReveal secret={reveal.secret} title={reveal.title} onDone={() => setReveal(null)} />}
+      banner={
+        <>
+          <EphemeralBanner ephemeral={ephemeral} />
+          {reveal !== null && <KeyReveal secret={reveal.secret} title={reveal.title} onDone={() => setReveal(null)} />}
+        </>
+      }
       actions={
         <KeyControls
           api={api}

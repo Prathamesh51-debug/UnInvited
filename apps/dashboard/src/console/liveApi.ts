@@ -19,6 +19,8 @@ export interface HttpLiveOptions {
   session: string;
   fetch?: typeof fetch;
   onUnauthorized?: () => void;
+  /** Route prefix replacing `/api`. The hosted app passes `/api/ws`. */
+  base?: string;
 }
 
 /**
@@ -28,7 +30,11 @@ export interface HttpLiveOptions {
 export function createLiveApi(options: HttpLiveOptions): LiveApi {
   const doFetch = options.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
 
-  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const base = options.base ?? '/api';
+  const rebase = (p: string): string => base + p.slice('/api'.length);
+
+  async function call<T>(method: string, apiPath: string, body?: unknown): Promise<T> {
+    const path = rebase(apiPath);
     const headers: Record<string, string> = { Authorization: `Bearer ${options.session}` };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const init: RequestInit = { method, headers, credentials: 'omit' };
@@ -63,7 +69,7 @@ export function createLiveApi(options: HttpLiveOptions): LiveApi {
       call('POST', '/api/live/source', session === undefined || session === '' ? { url } : { url, session }),
     disconnectSource: () => call('DELETE', '/api/live/source'),
     async stream(onEvent, onOpen, signal) {
-      const res = await doFetch('/api/live', {
+      const res = await doFetch(rebase('/api/live'), {
         method: 'GET',
         headers: { Authorization: `Bearer ${options.session}`, Accept: 'text/event-stream' },
         credentials: 'omit',

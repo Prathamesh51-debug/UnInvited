@@ -7,12 +7,15 @@ import { ConnectView } from './ConnectView';
 import { UsageView } from './UsageView';
 import { LiveView } from './LiveView';
 import { createLiveApi, type LiveApi } from './liveApi';
+import { GatewayPanel } from './hosted/GatewayPanel';
+import type { DemoApi } from './hosted/hostedApi';
 
 const VIEWS = [
   { id: 'servers', label: 'Servers' },
   { id: 'tools', label: 'Tools' },
   { id: 'invitations', label: 'Invitations' },
   { id: 'connect', label: 'Connect' },
+  { id: 'gateway', label: 'Gateway' },
   { id: 'live', label: 'Live' },
   { id: 'usage', label: 'Usage' },
 ] as const;
@@ -26,6 +29,7 @@ export function ConsoleApp({
   hosted = false,
   actions,
   banner,
+  demo,
 }: {
   api: ConsoleApi;
   live?: LiveApi | undefined;
@@ -35,6 +39,8 @@ export function ConsoleApp({
   actions?: ReactNode;
   /** Shown at the top of the main area (the hosted shell shows the one-time key here). */
   banner?: ReactNode;
+  /** Hosted demo-server calls. Without it the Gateway view shows no demo controls. */
+  demo?: DemoApi | undefined;
 }) {
   const [view, setView] = useState<ViewId>('servers');
   const [alias, setAlias] = useState<string | undefined>(undefined);
@@ -48,7 +54,7 @@ export function ConsoleApp({
         {actions}
       </header>
       <nav aria-label="Console views" className="views">
-        {VIEWS.filter((v) => v.id !== 'live' || live !== undefined).map((v) => (
+        {VIEWS.filter((v) => (v.id !== 'live' || live !== undefined) && (v.id !== 'gateway' || hosted)).map((v) => (
           <button
             key={v.id}
             type="button"
@@ -75,7 +81,8 @@ export function ConsoleApp({
         {view === 'tools' && <ToolsView api={api} initialAlias={alias} />}
         {view === 'invitations' && <InvitationsView api={api} />}
         {view === 'connect' && <ConnectView api={api} />}
-        {view === 'live' && live !== undefined && <LiveView live={live} />}
+        {view === 'gateway' && hosted && <GatewayPanel api={api} demo={demo} />}
+        {view === 'live' && live !== undefined && <LiveView live={live} hosted={hosted} />}
         {view === 'usage' && <UsageView api={api} />}
       </main>
     </div>

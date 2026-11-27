@@ -15,6 +15,12 @@ export const HOSTED_ROUTES = {
   info: '/api/ws/info',
   /** POST with the bearer key, empty JSON body. 200 `{ key }`; the old key stops working. */
   rotate: '/api/ws/key/rotate',
+  /** POST with the bearer key, empty JSON body. Adds the built-in demo server. 200 or 201 ServerView. */
+  demo: '/api/ws/demo',
+  /** PUT with the bearer key, body `{ changed: boolean }`. 200 or 204. The next tool listing shows the change. */
+  changeling: '/api/ws/demo/changeling',
+  /** GET with the bearer key, SSE frames `data: {json}` with kind, ts, alias, tool, reason. */
+  live: '/api/ws/live',
   /** Page path of the scripted scenario dashboard. */
   watch: '/watch',
 } as const;
@@ -101,6 +107,36 @@ export function createHostedApi(doFetch: typeof fetch = (...a) => fetch(...a)): 
       if (typeof body.key !== 'string' || body.key === '') throw new ConsoleApiError(res.status, 'bad_response');
       return body.key;
     },
+  };
+}
+
+/** The two demo-server calls, made with the workspace key. */
+export interface DemoApi {
+  addDemo(): Promise<void>;
+  setChangeling(changed: boolean): Promise<void>;
+}
+
+export function createDemoApi(options: {
+  key: string;
+  fetch?: typeof fetch;
+  onUnauthorized?: () => void;
+}): DemoApi {
+  const doFetch = options.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const send = async (method: string, path: string, body: unknown): Promise<void> => {
+    const res = await doFetch(path, {
+      method,
+      headers: { Authorization: `Bearer ${options.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      credentials: 'omit',
+    });
+    if (!res.ok) {
+      if (res.status === 401) options.onUnauthorized?.();
+      throw await failure(res);
+    }
+  };
+  return {
+    addDemo: () => send('POST', HOSTED_ROUTES.demo, {}),
+    setChangeling: (changed) => send('PUT', HOSTED_ROUTES.changeling, { changed }),
   };
 }
 
