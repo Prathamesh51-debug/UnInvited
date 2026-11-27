@@ -38,7 +38,7 @@
  * Upstreams start only when needed (`diff` and `status` never start a server whose identity is not
  * approved and equal) and are closed before returning.
  */
-import { readFile, stat } from 'node:fs/promises';
+import { appendFile, readFile, stat } from 'node:fs/promises';
 import { Client } from '@modelcontextprotocol/client';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +58,7 @@ import type { ToolDefinition } from '@uninvited/core';
 import { loadConfig } from './config.js';
 import type { GatewayConfig } from './config.js';
 import { readLock, writeLockAtomic } from './lockfile.js';
+import type { LockFile } from './lockfile.js';
 import { approveServer, evaluateIdentity, evaluateTool } from './pins.js';
 import { defaultConnector, listAllTools, resolveIdentity } from './upstream.js';
 import type { UpstreamConnector, UpstreamServer } from './upstream.js';
@@ -165,6 +166,8 @@ export interface CliDeps {
   keyDir?: string;
   /** Authority instance for invite, narrow, check. Default `createAuthority({ now })`. */
   authority?: Authority;
+  /** Environment for `diff --ci` (GITHUB_STEP_SUMMARY). Default `process.env`. */
+  env?: NodeJS.ProcessEnv;
 }
 
 class UpstreamFailure extends Error {}
@@ -191,16 +194,124 @@ function changeLines(before: ToolDefinition, after: ToolDefinition): string[] {
   return diffTools(before, after).map((c) => `~ ${c.field}: ${show(c.before)} -> ${show(c.after)}`);
 }
 
+const mdCell = (s: string): string => s.replace(/[\r\n]+/g, ' ').replace(/\|/g, '\\|').replace(/`/g, "'");
+const mdCode = (s: string): string => `\`${mdCell(s)}\``;
+
+/**
+ * `diff --ci`: compares every configured server with the lock. Exit 1 iff a tool is added (or still
+ * unapproved), removed, changed, an identity is not approved, or a server cannot be reached. Never
+ * writes the lock. Unavailable sections carry the reason code only, never error text.
+ */
+export async function runDiffCi(
+  config: GatewayConfig,
+  lock: LockFile,
+  connector: UpstreamConnector,
+): Promise<{ exitCode: 0 | 1; markdown: string }> {
+  const sections: string[] = [];
+  let anyChange = false;
+  for (const server of config.servers) {
+    const entry = lock.servers[server.alias];
+    const head = `### ${mdCode(server.alias)}\n`;
+    let idOut: Awaited<ReturnType<typeof resolveIdentity>>;
+    try {
+      idOut = await resolveIdentity(server, config.baseDir, connector);
+    } catch {
+      idOut = { ok: false, reason: 'upstream_unavailable', detail: '' } as typeof idOut;
+    }
+    if (!idOut.ok) {
+      anyChange = true;
+      sections.push(`${head}Could not verify this server (${mdCode(idOut.reason)}). Treated as changed.\n`);
+      continue;
+    }
+    const idEval = evaluateIdentity(entry?.identity, idOut.id);
+    if (idEval.state !== 'approved') {
+      anyChange = true;
+      sections.push(`${head}Server identity is **${idEval.state}** (${mdCode(idEval.reasons.join(', '))}). Not who you invited.\n`);
+      continue;
+    }
+    let tools: ToolDefinition[];
+    try {
+      tools = await fetchTools(connector, server, config.baseDir);
+    } catch {
+      anyChange = true;
+      sections.push(`${head}Could not list tools (${mdCode('upstream_unavailable')}). Treated as changed.\n`);
+      continue;
+    }
+    const added: ToolDefinition[] = [];
+    const changed: { tool: ToolDefinition; diff: { field: string; before: unknown; after: unknown }[] }[] = [];
+    for (const t of tools) {
+      const pin = entry?.tools[t.name];
+      const ev = evaluateTool(true, pin, t);
+      if (ev.state === 'approved') continue;
+      if (pin === undefined || pin.state === 'pending') added.push(t);
+      else changed.push({ tool: t, diff: ev.diff ?? [] });
+    }
+    const live = new Set(tools.map((t) => t.name));
+    const removed = Object.entries(entry?.tools ?? {})
+      .filter(([name, pin]) => !live.has(name) && pin.state !== 'pending')
+      .map(([name]) => name);
+    if (added.length + changed.length + removed.length === 0) {
+      sections.push(`${head}No differences (${tools.length} tools).\n`);
+      continue;
+    }
+    anyChange = true;
+    const out = [head];
+    if (added.length > 0) {
+      out.push('**Added (unapproved)**\n', '| Tool | Fingerprint |', '|---|---|');
+      for (const t of added) out.push(`| ${mdCode(t.name)} | ${mdCode(fingerprintTool(t))} |`);
+      out.push('');
+    }
+    if (changed.length > 0) {
+      out.push('**Changed**\n', '| Tool | Field | Before | After |', '|---|---|---|---|');
+      for (const { tool: t, diff } of changed) {
+        if (diff.length === 0) out.push(`| ${mdCode(t.name)} | (fingerprint) | | |`);
+        for (const c of diff) out.push(`| ${mdCode(t.name)} | ${mdCode(c.field)} | ${mdCode(show(c.before))} | ${mdCode(show(c.after))} |`);
+      }
+      out.push('');
+    }
+    if (removed.length > 0) {
+      out.push('**Removed**\n', '| Tool |', '|---|');
+      for (const n of removed) out.push(`| ${mdCode(n)} |`);
+      out.push('');
+    }
+    sections.push(out.join('\n'));
+  }
+  const title = anyChange ? 'UnInvited change watch: changes found' : 'UnInvited change watch: no changes';
+  return { exitCode: anyChange ? 1 : 0, markdown: `## ${title}\n\n${sections.join('\n')}\n` };
+}
+
 async function runPinning(argv: readonly string[], io: CliIo, deps: CliDeps): Promise<0 | 1 | 2 | 3> {
   const args: string[] = [];
   let configArg = 'uninvited.config.json';
+  let ci = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === '--config') {
       const v = argv[++i];
       if (v === undefined) throw new BadInput('--config needs a path');
       configArg = v;
-    } else args.push(a);
+    } else if (a === '--ci') {
+      if (ci) throw new BadInput('--ci given twice');
+      ci = true;
+    } else if (a.startsWith('--')) throw new BadInput(`unknown option: ${a}`);
+    else args.push(a);
+  }
+  if (ci) {
+    if (args.length !== 1 || args[0] !== 'diff') throw new BadInput('usage: uninvited diff --ci [--config <path>]');
+    const cwd = deps.cwd ?? process.cwd();
+    const config = await loadConfig(path.resolve(cwd, configArg));
+    const lock = await readLock(config.lockfile);
+    const result = await runDiffCi(config, lock, deps.connector ?? defaultConnector);
+    io.stdout(result.markdown);
+    const summary = (deps.env ?? process.env)['GITHUB_STEP_SUMMARY'];
+    if (summary !== undefined && summary !== '') {
+      try {
+        await appendFile(summary, result.markdown);
+      } catch {
+        io.stderr('cannot write GITHUB_STEP_SUMMARY\n');
+      }
+    }
+    return result.exitCode;
   }
   const [command, alias, tool, ...extra] = args;
   const max = command === 'status' ? 1 : 3;
