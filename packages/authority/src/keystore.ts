@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { PrivateKey, PublicKey } from '@biscuit-auth/biscuit-wasm';
 import type { BiscuitModule } from './biscuit-loader.js';
+import { generateRootKey } from './rootkey.js';
 
 export type KeyStoreErrorCode = 'perms' | 'acl' | 'corrupt' | 'missing';
 
@@ -105,9 +106,7 @@ export async function loadOrCreateRootKey(
   } else {
     await chmod(dir, 0o700);
   }
-  const pair = new b.KeyPair(b.SignatureAlgorithm.Ed25519);
-  const privateKey = pair.getPrivateKey();
-  const publicKey = pair.getPublicKey();
+  const { privateKey, publicKey } = generateRootKey(b);
   await writeFile(keyPath, `${privateKey.toString()}\n`, { flag: 'wx', mode: 0o600 });
   await writeFile(pubPath, `${publicKey.toString()}\n`, { mode: 0o600 });
   return { privateKey, publicKey, created: true };
