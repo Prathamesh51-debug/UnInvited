@@ -92,3 +92,43 @@ describe('task scope bounds', () => {
     expect(rejectedSome).toBeGreaterThan(0);
   });
 });
+
+const words = fc.array(fc.stringMatching(/^[a-z]{1,8}$/), { minLength: 1, maxLength: 6 }).map((w) => w.join(' '));
+
+describe('task scope determinism', () => {
+  // Feature: kiro-task-invitations, Property 5: Scope derivation is deterministic
+  it(
+    'Property 5: Scope derivation is deterministic',
+    () => {
+      fc.assert(
+        fc.property(
+          taskText,
+          fc.constantFrom('1.1', '1', '2', '9.9'),
+          words,
+          words,
+          (text, id, before, after) => {
+            const first = deriveTaskScope(text, id);
+            // repeated calls: deep equal, same order
+            expect(deriveTaskScope(text, id)).toEqual(first);
+            // CRLF vs LF
+            const lf = text.replace(/\r\n/g, '\n');
+            const crlf = lf.replace(/\n/g, '\r\n');
+            expect(deriveTaskScope(lf, id)).toEqual(deriveTaskScope(crlf, id));
+            // surrounding unrelated tasks that name no path
+            const wrapped = [
+              `- [ ] 7. Unrelated before`,
+              `  - ${before}`,
+              '',
+              text,
+              '',
+              `- [ ] 8. Unrelated after`,
+              `  - ${after}`,
+            ].join('\n');
+            expect(deriveTaskScope(wrapped, id)).toEqual(first);
+          },
+        ),
+      );
+    },
+    60_000,
+  );
+});
