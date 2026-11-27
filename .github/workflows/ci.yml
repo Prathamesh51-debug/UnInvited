@@ -47,6 +47,22 @@ jobs:
           docker logs ui
           docker stop ui
           test "$ok" = 1
+      - name: Start the image in hosted mode and poll /healthz
+        run: |
+          key="$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('base64'))")"
+          echo "::add-mask::$key"
+          docker run -d --name uihosted -p 8081:8080 \
+            -e ALLOWED_HOSTS=localhost:8081,127.0.0.1:8081 \
+            -e HOSTED_MODE=1 -e UNINVITED_MASTER_KEY="$key" \
+            uninvited-dashboard:ci
+          ok=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8081/healthz; then ok=1; break; fi
+            sleep 1
+          done
+          docker logs uihosted
+          docker stop uihosted
+          test "$ok" = 1
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 15
