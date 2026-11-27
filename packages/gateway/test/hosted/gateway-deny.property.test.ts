@@ -174,7 +174,7 @@ const narrowArb = fc.record({
   once: fc.boolean(),
 });
 
-const scenarioArb = fc.record({
+const generalScenarioArb = fc.record({
   tokenKind: fc.constantFrom('own', 'own', 'own', 'own', 'otherWorkspace', 'garbage', 'none'),
   rootTools: fc.constantFrom(['stub__read_file'], ['stub__other'], ['stub__read_file', 'stub__other']),
   rootPrefixes: fc.constantFrom(['/case/42/'], ['/case/'], ['/hr/'], ['/case/42/', '/hr/']),
@@ -187,6 +187,25 @@ const scenarioArb = fc.record({
   offsetMin: fc.constantFrom(0, 5, 30, 59, 61, 600, 1500),
   calls: fc.array(callArb, { minLength: 1, maxLength: 4 }),
 });
+
+// Allow-leaning scenarios: every independent deny factor above is switched off except the call itself and
+// an optional narrowing chain, so each run is likely to see at least one ALLOW. Without this branch an
+// unlucky seed can produce zero allowed calls and the equivalence would only ever be tested on denials.
+const allowLeaningScenarioArb = fc.record({
+  tokenKind: fc.constant('own'),
+  rootTools: fc.constantFrom(['stub__read_file'], ['stub__read_file', 'stub__other']),
+  rootPrefixes: fc.constantFrom(['/case/42/'], ['/case/'], ['/case/42/', '/hr/']),
+  session: fc.constant('right'),
+  fingerprint: fc.constantFrom('none', 'good'),
+  chain: fc.oneof({ weight: 3, arbitrary: fc.constant([]) }, { weight: 1, arbitrary: fc.array(narrowArb, { minLength: 1, maxLength: 2 }) }),
+  revoke: fc.constant(undefined),
+  failMode: fc.constant('none'),
+  changed: fc.constant(false),
+  offsetMin: fc.constantFrom(0, 5, 30),
+  calls: fc.array(callArb, { minLength: 1, maxLength: 4 }),
+});
+
+const scenarioArb = fc.oneof({ weight: 3, arbitrary: generalScenarioArb }, { weight: 1, arbitrary: allowLeaningScenarioArb });
 
 describe('hosted gateway authority parity', () => {
   // Feature: hosted-mode, Property 5: The hosted gateway denies whatever the authority check denies
