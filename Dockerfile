@@ -41,12 +41,16 @@ COPY --from=build /repo/packages/core/dist packages/core/dist
 COPY --from=build /repo/packages/authority/dist packages/authority/dist
 COPY --from=build /repo/packages/gateway/dist packages/gateway/dist
 COPY --from=build /repo/packages/demo-servers/dist packages/demo-servers/dist
-COPY --from=build /repo/packages/demo-servers/servers/crypt-files packages/demo-servers/servers/crypt-files
+COPY --from=build /repo/packages/demo-servers/servers packages/demo-servers/servers
 COPY --from=build /repo/packages/scenarios/dist packages/scenarios/dist
 COPY --from=build /repo/apps/dashboard-server/dist apps/dashboard-server/dist
 COPY --from=build /repo/apps/dashboard/dist apps/dashboard/dist
 ENV HOST=0.0.0.0 PORT=8080 NODE_ENV=production
 # ALLOWED_HOSTS is not set here: the server refuses to start until the operator sets it.
+# Hosted mode (HOSTED_MODE=1) also needs UNINVITED_MASTER_KEY at run time. No key is baked into the image.
+# DATA_DIR is the hosted SQLite directory; mount a persistent disk here and set DATA_PERSISTENT=1.
+ENV DATA_DIR=/data
+RUN mkdir -p /data && chown app:app /data
 USER app
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

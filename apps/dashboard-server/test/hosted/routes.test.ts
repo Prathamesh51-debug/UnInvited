@@ -1,0 +1,238 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { createAuthority } from '@uninvited/authority';
+import { createMemoryWorkspaceStore } from '@uninvited/gateway/hosted';
+import { loadServerConfig } from '../../src/config.js';
+import { createDemoUpstream } from '../../src/hosted/demo.js';
+import { send, startHarness } from '../helpers.js';
+import type { Harness } from '../helpers.js';
+
+const MASTER = Buffer.alloc(32, 7).toString('base64');
+const cleanups: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  while (cleanups.length > 0) await cleanups.pop()!();
+});
+
+async function start(env: Record<string, string> = {}, hostedOn = true): Promise<Harness & { base: string }> {
+  const dir = await mkdtemp(join(tmpdir(), 'hosted-routes-'));
+  const dist = join(dir, 'dist');
+  await mkdir(dist, { recursive: true });
+  await writeFile(join(dist, 'index.html'), '<!doctype html><title>watch</title>');
+  await writeFile(join(dist, 'app.html'), '<!doctype html><title>hosted</title>');
+  const config = loadServerConfig({
+    HOST: '127.0.0.1',
+    ALLOWED_HOSTS: '127.0.0.1',
+    DASHBOARD_DIST: dist,
+    SANDBOX_DIR: join(dir, 'sandboxes'),
+    ...(hostedOn ? { HOSTED_MODE: '1', UNINVITED_MASTER_KEY: MASTER } : {}),
+    ...env,
+  });
+  const h = await startHarness({
+    app: {
+      config,
+      hostedSweepMs: 0,
+      ...(hostedOn
+        ? { hosted: { store: createMemoryWorkspaceStore(), authority: await createAuthority(), demo: createDemoUpstream() } }
+        : {}),
+    },
+  });
+  h.clock.t = Date.now();
+  cleanups.push(async () => {
+    await h.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  return Object.assign(h, { base: `http://127.0.0.1:${h.port}` });
+}
+
+async function call(h: { base: string }, method: string, path: string, key?: string, body?: unknown, extra: Record<string, string> = {}) {
+  const headers: Record<string, string> = { ...extra };
+  if (key !== undefined) headers['Authorization'] = `Bearer ${key}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(h.base + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const text = await res.text();
+  return { status: res.status, headers: res.headers, text, json: text.startsWith('{') || text.startsWith('[') ? (JSON.parse(text) as any) : undefined };
+}
+
+async function newWorkspace(h: { base: string }): Promise<{ id: string; key: string }> {
+  const r = await call(h, 'POST', '/api/workspaces', undefined, {});
+  expect(r.status).toBe(201);
+  return r.json;
+}
+
+async function mcpCall(h: { base: string }, id: string, token: string, path: string) {
+  const client = new Client({ name: 'test', version: '0.0.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${h.base}/mcp/${id}`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+  try {
+    return await client.callTool({ name: 'demo__read_file', arguments: { path } });
+  } finally {
+    await client.close();
+  }
+}
+
+/** Demo added, identity and read_file approved, read_file mapped to `path`. Returns an invitation for /case/42/. */
+async function setUp(h: { base: string }, key: string): Promise<string> {
+  const added = await call(h, 'POST', '/api/ws/demo', key, {});
+  expect(added.status).toBe(201);
+  expect((await call(h, 'POST', '/api/ws/servers/demo/identity/approve', key, { expectedId: added.json.identityId })).status).toBe(204);
+  const tools = await call(h, 'GET', '/api/ws/servers/demo/tools', key);
+  const read = tools.json.find((t: { name: string }) => t.name === 'read_file');
+  expect((await call(h, 'POST', '/api/ws/servers/demo/tools/read_file/approve', key, { expectedFingerprint: read.fingerprint })).status).toBe(200);
+  expect((await call(h, 'PUT', '/api/ws/servers/demo/resources/read_file', key, { arg: 'path' })).status).toBe(200);
+  const inv = await call(h, 'POST', '/api/ws/invitations', key, {
+    label: 'reader',
+    tools: ['demo__read_file'],
+    prefixes: ['/case/42/'],
+    expires: '1h',
+  });
+  expect(inv.text).toContain('token');
+  return inv.json.token;
+}
+
+describe('hosted routes', () => {
+  it('reports status and routes the pages with and without hosted mode', async () => {
+    const h = await start();
+    expect((await call(h, 'GET', '/api/hosted/status')).json).toEqual({ hosted: true, ephemeral: true });
+    expect((await call(h, 'GET', '/')).text).toContain('hosted');
+    expect((await call(h, 'GET', '/watch')).text).toContain('watch');
+    expect((await call(h, 'GET', '/healthz')).text).toBe('ok');
+    expect((await call(h, 'GET', '/api/scenarios')).status).toBe(200);
+
+    const plain = await start({}, false);
+    expect((await call(plain, 'GET', '/api/hosted/status')).json).toEqual({ hosted: false, ephemeral: false });
+    expect((await call(plain, 'GET', '/')).text).toContain('watch');
+    expect((await call(plain, 'GET', '/watch')).text).toContain('watch');
+    expect((await call(plain, 'POST', '/api/workspaces', undefined, {})).status).toBe(404);
+    expect([404, 405]).toContain((await call(plain, 'POST', '/mcp/abcdefghijklmnop')).status);
+    expect((await call(plain, 'GET', '/events/abcdefghijklmnop')).status).toBe(404);
+  });
+
+  it('creates a workspace, runs the demo flow, and allows and denies calls at /mcp/:id', async () => {
+    const h = await start();
+    const created = await call(h, 'POST', '/api/workspaces', undefined, {});
+    expect(created.status).toBe(201);
+    expect(created.headers.get('set-cookie')).toBeNull();
+    const { id, key } = created.json as { id: string; key: string };
+    expect(key.startsWith('uiw1.')).toBe(true);
+
+    const info = await call(h, 'GET', '/api/ws/info', key);
+    expect(info.json).toMatchObject({ kind: 'hosted', hosted: { gatewayUrl: `${h.base}/mcp/${id}`, ephemeral: true } });
+
+    const token = await setUp(h, key);
+    const ok = await mcpCall(h, id, token, '/case/42/notes.md');
+    expect(ok.isError).not.toBe(true);
+    const denied = await mcpCall(h, id, token, '/hr/salaries.csv');
+    expect(denied.isError).toBe(true);
+    expect(JSON.stringify(denied)).not.toContain(token);
+    // No token: denied.
+    expect((await mcpCall(h, id, 'not-a-token', '/case/42/notes.md')).isError).toBe(true);
+
+    // The audit rows exist and the connect entry has no stdio.
+    const connect = await call(h, 'GET', '/api/ws/connect', key);
+    expect(connect.json.stdio).toBeUndefined();
+    expect(connect.json.http.json).toContain('<invitation>');
+    // The workspace key never appears in a response body.
+    expect(info.text + connect.text).not.toContain(key.split('.')[2]);
+  });
+
+  it('rotates the key: the old key is rejected at once, the new one works', async () => {
+    const h = await start();
+    const { id, key } = await newWorkspace(h);
+    const rotated = await call(h, 'POST', '/api/ws/key/rotate', key, {});
+    expect(rotated.status).toBe(200);
+    const next = rotated.json.key as string;
+    expect(next).not.toBe(key);
+    expect(next.split('.')[1]).toBe(id);
+    expect((await call(h, 'GET', '/api/ws/info', key)).status).toBe(401);
+    expect((await call(h, 'GET', '/api/ws/info', next)).status).toBe(200);
+  });
+
+  it('isolates two workspaces', async () => {
+    const h = await start();
+    const a = await newWorkspace(h);
+    const b = await newWorkspace(h);
+    const tokenA = await setUp(h, a.key);
+    expect((await call(h, 'GET', '/api/ws/servers', b.key)).json).toEqual([]);
+    expect((await call(h, 'GET', '/api/ws/servers/demo/tools', b.key)).status).toBe(404);
+    expect((await call(h, 'GET', '/api/ws/invitations', b.key)).json).toEqual([]);
+    // A's key on B's id is not a key at all; B's gateway rejects A's invitation.
+    const forged = `${a.key.split('.')[0]}.${b.id}.${a.key.split('.')[2]}`;
+    expect((await call(h, 'GET', '/api/ws/info', forged)).status).toBe(401);
+    expect((await call(h, 'GET', `/events/${b.id}`, a.key)).status).toBe(401);
+    await call(h, 'POST', '/api/ws/demo', b.key, {});
+    const crossed = await mcpCall(h, b.id, tokenA, '/case/42/notes.md');
+    expect(crossed.isError).toBe(true);
+  });
+
+  it('answers bad keys, unknown workspaces and bad hosts', async () => {
+    const h = await start();
+    const { id, key } = await newWorkspace(h);
+    expect((await call(h, 'GET', '/api/ws/info')).status).toBe(401);
+    expect((await call(h, 'GET', '/api/ws/info', 'garbage')).status).toBe(401);
+    const unknown = `uiw1.${'A'.repeat(16)}.${'A'.repeat(43)}`;
+    expect((await call(h, 'GET', '/api/ws/info', unknown)).status).toBe(404);
+    expect((await call(h, 'POST', `/mcp/${'A'.repeat(16)}`)).status).toBe(404);
+    expect((await call(h, 'GET', `/events/${id}`, `uiw1.${id}.${'A'.repeat(43)}`)).status).toBe(401);
+    // fetch overrides Host and Origin, so these use node:http.
+    const auth = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+    expect((await send(h.port, 'POST', '/api/ws/key/rotate', { ...auth, Origin: 'https://evil.example' }, '{}')).status).toBe(403);
+    expect((await send(h.port, 'PUT', '/api/ws/demo/changeling', { ...auth, Origin: 'https://evil.example' }, '{"changed":true}')).status).toBe(403);
+    expect((await send(h.port, 'GET', '/api/ws/info', { ...auth, Host: 'evil.example' })).status).toBe(403);
+    expect((await send(h.port, 'POST', '/mcp/' + id, { Host: 'evil.example' }, '{}')).status).toBe(403);
+    expect((await call(h, 'GET', '/api/ws/info', key)).status).toBe(200);
+  });
+
+  it('streams only the caller workspace events', async () => {
+    const h = await start();
+    const { id, key } = await newWorkspace(h);
+    const ctl = new AbortController();
+    const res = await fetch(`${h.base}/events/${id}`, { headers: { Authorization: `Bearer ${key}` }, signal: ctl.signal });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    const first = await res.body!.getReader().read();
+    expect(new TextDecoder().decode(first.value)).toContain(': connected');
+    ctl.abort();
+    const live = new AbortController();
+    const lr = await fetch(`${h.base}/api/ws/live`, { headers: { Authorization: `Bearer ${key}` }, signal: live.signal });
+    expect(lr.status).toBe(200);
+    expect(new TextDecoder().decode((await lr.body!.getReader().read()).value)).toContain(': connected');
+    live.abort();
+    expect((await call(h, 'GET', '/api/ws/live')).status).toBe(401);
+  });
+
+  it('limits creation per IP and by capacity', async () => {
+    const limited = await start({ WORKSPACE_CREATE_MAX: '2', MAX_WORKSPACES: '50' });
+    expect((await call(limited, 'POST', '/api/workspaces', undefined, {})).status).toBe(201);
+    expect((await call(limited, 'POST', '/api/workspaces', undefined, {})).status).toBe(201);
+    const third = await call(limited, 'POST', '/api/workspaces', undefined, {});
+    expect(third.status).toBe(429);
+    expect(third.headers.get('retry-after')).not.toBeNull();
+
+    const full = await start({ MAX_WORKSPACES: '1' });
+    expect((await call(full, 'POST', '/api/workspaces', undefined, {})).status).toBe(201);
+    const second = await call(full, 'POST', '/api/workspaces', undefined, {});
+    expect(second.status).toBe(503);
+    expect(second.json).toEqual({ error: 'capacity' });
+  });
+
+  it('expires idle workspaces on sweep', async () => {
+    const h = await start({ WORKSPACE_IDLE_TTL_MS: '1000' });
+    const { key } = await newWorkspace(h);
+    h.clock.t += 5_000;
+    expect(await h.app.hosted!.sweep()).toBe(1);
+    expect((await call(h, 'GET', '/api/ws/info', key)).status).toBe(404);
+  });
+});
+
+describe('hosted config', () => {
+  it('refuses to start without a valid master key', () => {
+    const env = { HOST: '127.0.0.1', HOSTED_MODE: '1' };
+    expect(() => loadServerConfig(env)).toThrow(/UNINVITED_MASTER_KEY/);
+    expect(() => loadServerConfig({ ...env, UNINVITED_MASTER_KEY: 'c2hvcnQ=' })).toThrow(/UNINVITED_MASTER_KEY/);
+    expect(() => loadServerConfig({ ...env, UNINVITED_MASTER_KEY: MASTER, DATA_PERSISTENT: 'x' })).toThrow(/DATA_PERSISTENT/);
+    expect(loadServerConfig({ ...env, UNINVITED_MASTER_KEY: MASTER, DATA_PERSISTENT: '1' }).hosted?.persistent).toBe(true);
+    expect(loadServerConfig({ HOST: '127.0.0.1' }).hosted).toBeUndefined();
+  });
+});

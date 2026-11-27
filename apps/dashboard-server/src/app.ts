@@ -6,7 +6,9 @@ import { setSecurityHeaders } from './headers.js';
 import { hostAllowed, originAllowed } from './hosts.js';
 import { formatLog, shortId, stdoutSink } from './log.js';
 import type { LogSink } from './log.js';
-import { createRateLimiter } from './rate-limit.js';
+import { createHostedRoutes, hostedRateGroups } from './hosted/routes.js';
+import type { HostedRoutes, HostedRuntime } from './hosted/routes.js';
+import { createRateLimiter, DEFAULT_GROUPS } from './rate-limit.js';
 import type { RateLimiter } from './rate-limit.js';
 import type { Registry } from './registry.js';
 import { createRouter } from './router.js';
@@ -27,10 +29,16 @@ export interface AppOptions {
   keepAliveMs?: number;
   rateLimiter?: RateLimiter;
   maxActiveRuns?: number;
+  /** Store, authority and demo for hosted mode. Required when config.hosted is set. */
+  hosted?: HostedRuntime;
+  /** Hosted idle-sweep period in ms; 0 disables the timer. Default 60 s. */
+  hostedSweepMs?: number;
 }
 
 export interface App {
   server: Server;
+  /** The hosted routes, when hosted mode is on (tests call sweep()). */
+  hosted: HostedRoutes | undefined;
   /** Ends open event streams and closes the HTTP server. */
   close(): Promise<void>;
 }
@@ -49,7 +57,13 @@ export function createApp(opts: AppOptions): App {
   const sink = opts.log ?? stdoutSink;
   const keepAliveMs = opts.keepAliveMs ?? 15_000;
   const maxRuns = opts.maxActiveRuns ?? MAX_ACTIVE_RUNS;
-  const limiter = opts.rateLimiter ?? createRateLimiter({ now });
+  if (config.hosted !== undefined && opts.hosted === undefined) throw new Error('hosted mode needs opts.hosted');
+  const limiter =
+    opts.rateLimiter ??
+    createRateLimiter({
+      now,
+      ...(config.hosted === undefined ? {} : { groups: { ...DEFAULT_GROUPS, ...hostedRateGroups(config.hosted) } }),
+    });
   const scenarioNames = new Set(opts.scenarios.map((s) => s.name));
   const streams = new Map<string, number>();
   const stoppers = new Set<() => void>();
@@ -69,11 +83,41 @@ export function createApp(opts: AppOptions): App {
     sendJson(res, status, { error: code });
   };
 
+  const clientIp = (req: IncomingMessage): string => {
+    if (config.clientIpHeader !== undefined) {
+      const raw = req.headers[config.clientIpHeader];
+      const v = (Array.isArray(raw) ? raw[0] : raw)?.split(',')[0]?.trim();
+      if (v) return v;
+    }
+    return req.socket.remoteAddress ?? 'unknown';
+  };
+  const hosted: HostedRoutes | undefined =
+    config.hosted !== undefined && opts.hosted !== undefined
+      ? createHostedRoutes({
+          hosted: config.hosted,
+          allowedHosts: config.allowedHosts,
+          runtime: opts.hosted,
+          limiter,
+          now,
+          clientIp,
+          keepAliveMs,
+          ...(opts.hostedSweepMs === undefined ? {} : { sweepMs: opts.hostedSweepMs }),
+        })
+      : undefined;
+
   const routes: { method: string; pattern: string; value: { handler: Handler; limited?: 'create' | 'run' } }[] = [
     {
       method: 'GET',
       pattern: '/api/scenarios',
       value: { handler: ({ res }) => sendJson(res, 200, opts.scenarios) },
+    },
+    {
+      method: 'GET',
+      pattern: '/api/hosted/status',
+      value: {
+        handler: ({ res }) =>
+          sendJson(res, 200, { hosted: config.hosted !== undefined, ephemeral: config.hosted !== undefined && !config.hosted.persistent }),
+      },
     },
     {
       method: 'POST',
@@ -154,15 +198,6 @@ export function createApp(opts: AppOptions): App {
   ];
   const router = createRouter(routes);
 
-  const clientIp = (req: IncomingMessage): string => {
-    if (config.clientIpHeader !== undefined) {
-      const raw = req.headers[config.clientIpHeader];
-      const v = (Array.isArray(raw) ? raw[0] : raw)?.split(',')[0]?.trim();
-      if (v) return v;
-    }
-    return req.socket.remoteAddress ?? 'unknown';
-  };
-
   async function handle(req: IncomingMessage, res: ServerResponse, note: { route: string; sandbox?: string }): Promise<void> {
     setSecurityHeaders(res, { hsts: config.hsts });
     const method = req.method ?? 'GET';
@@ -174,9 +209,10 @@ export function createApp(opts: AppOptions): App {
       return;
     }
     if (!hostAllowed(req.headers.host, config.allowedHosts)) return fail(res, 403, 'host_not_allowed');
-    if (method === 'POST' && !originAllowed(req.headers.origin, config.allowedHosts)) {
+    if (method !== 'GET' && method !== 'HEAD' && !originAllowed(req.headers.origin, config.allowedHosts)) {
       return fail(res, 403, 'origin_not_allowed');
     }
+    if (hosted !== undefined && (await hosted.handle(req, res, rawPath, note))) return;
     const m = router.match(method, rawPath);
     if (m.kind === 'method_not_allowed') {
       note.route = 'api';
@@ -187,7 +223,9 @@ export function createApp(opts: AppOptions): App {
       if (isApi) return fail(res, 404, 'not_found');
       if (method !== 'GET' && method !== 'HEAD') return fail(res, 405, 'method_not_allowed', { Allow: 'GET, HEAD' });
       note.route = 'static';
-      if (!(await serveStatic(config.dashboardDist, rawPath, method === 'HEAD', res))) fail(res, 404, 'not_found');
+      // Hosted: `/` is the hosted app. The scenario dashboard (index.html) is at `/watch`, and at `/` without hosted mode.
+      const filePath = rawPath === '/watch' ? '/index.html' : hosted !== undefined && rawPath === '/' ? '/app.html' : rawPath;
+      if (!(await serveStatic(config.dashboardDist, filePath, method === 'HEAD', res))) fail(res, 404, 'not_found');
       return;
     }
     note.route = m.route.pattern;
@@ -231,12 +269,14 @@ export function createApp(opts: AppOptions): App {
 
   return {
     server,
-    close() {
+    hosted,
+    async close() {
       for (const stop of [...stoppers]) stop();
-      return new Promise<void>((resolve) => {
+      await new Promise<void>((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections();
       });
+      await hosted?.close();
     },
   };
 }

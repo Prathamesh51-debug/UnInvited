@@ -1,4 +1,11 @@
 import { spawn } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createAuthority } from '@uninvited/authority';
+import { createMemoryWorkspaceStore } from '@uninvited/gateway/hosted';
+import { loadServerConfig } from '../src/config.js';
+import { createDemoUpstream } from '../src/hosted/demo.js';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -49,6 +56,7 @@ async function stub(handler: Handler): Promise<string> {
 
 interface Options {
   healthzStatus?: number;
+  watchStatus?: number;
   csp?: boolean;
   scenarios?: string[];
   verdict?: string;
@@ -64,6 +72,10 @@ function good(o: Options = {}): Handler {
       res.end(JSON.stringify(body));
     };
     if (url === '/healthz') return void json(o.healthzStatus ?? 200, { ok: true });
+    if (url === '/watch') {
+      res.writeHead(o.watchStatus ?? 200, { 'content-type': 'text/html' });
+      return void res.end('<title>w</title>');
+    }
     if (url === '/') {
       const headers: Record<string, string> = { 'content-type': 'text/html', 'x-content-type-options': 'nosniff' };
       if (o.csp !== false) headers['content-security-policy'] = "default-src 'self'";
@@ -93,14 +105,16 @@ function runCli(args: string[]): Promise<{ code: number | null; stdout: string }
 }
 
 describe('runSmoke against the real dashboard app', () => {
-  it('passes all four checks, so the harness accepts the Origin the script sends', async () => {
+  it('passes every non-hosted check, so the harness accepts the Origin the script sends', async () => {
     const h = await harness();
     const results = await runSmoke(`http://127.0.0.1:${h.port}`);
     expect(results.map((r) => [r.name, r.ok])).toEqual([
       ['healthz', true],
       ['root', true],
+      ['watch', true],
       ['scenarios', true],
       ['run', true],
+      ['hosted-status', true],
     ]);
   });
 });
@@ -110,8 +124,13 @@ describe('runSmoke against stub servers', () => {
     const url = await stub(good({ healthzStatus: 500 }));
     const results = await runSmoke(url);
     expect(byName(results, 'healthz')).toMatchObject({ ok: false, detail: 'status 500' });
-    expect(results).toHaveLength(4);
-    expect(results.filter((r) => r.ok).map((r) => r.name)).toEqual(['root', 'scenarios', 'run']);
+    expect(results).toHaveLength(6);
+    expect(results.filter((r) => r.ok).map((r) => r.name)).toEqual(['root', 'watch', 'scenarios', 'run', 'hosted-status']);
+  });
+
+  it('fails watch when /watch is missing', async () => {
+    const results = await runSmoke(await stub(good({ watchStatus: 404 })));
+    expect(byName(results, 'watch')).toMatchObject({ ok: false, detail: 'status 404' });
   });
 
   it('fails root when the CSP header is missing', async () => {
@@ -139,8 +158,95 @@ describe('runSmoke against stub servers', () => {
       /* never respond */
     });
     const results = await runSmoke(url, { timeoutMs: 200 });
-    expect(results).toHaveLength(4);
+    expect(results).toHaveLength(6);
     expect(results.every((r) => !r.ok && r.detail === 'timeout')).toBe(true);
+  });
+});
+
+describe('runSmoke against a hosted-mode server', () => {
+  const MASTER = Buffer.alloc(32, 9).toString('base64');
+
+  async function hostedHarness(): Promise<Harness> {
+    const dir = await mkdtemp(join(tmpdir(), 'smoke-hosted-'));
+    const dist = join(dir, 'dist');
+    await mkdir(dist, { recursive: true });
+    await writeFile(join(dist, 'index.html'), '<!doctype html><title>watch</title>');
+    await writeFile(join(dist, 'app.html'), '<!doctype html><title>hosted</title>');
+    const config = loadServerConfig({
+      HOST: '127.0.0.1',
+      ALLOWED_HOSTS: '127.0.0.1',
+      DASHBOARD_DIST: dist,
+      SANDBOX_DIR: join(dir, 'sandboxes'),
+      HOSTED_MODE: '1',
+      UNINVITED_MASTER_KEY: MASTER,
+    });
+    const h = await startHarness({
+      scenarios: FIVE,
+      runner: async (n) => denyTrace(n),
+      app: {
+        config,
+        hostedSweepMs: 0,
+        hosted: { store: createMemoryWorkspaceStore(), authority: await createAuthority(), demo: createDemoUpstream() },
+      },
+    });
+    h.clock.t = Date.now();
+    cleanups.push(async () => {
+      await h.close();
+      await rm(dir, { recursive: true, force: true });
+    });
+    return h;
+  }
+
+  it('runs the hosted flow, allows one call and denies one, and prints no key or token', async () => {
+    const h = await hostedHarness();
+    const results = await runSmoke(`http://127.0.0.1:${h.port}`);
+    expect(results.map((r) => [r.name, r.ok])).toEqual([
+      ['healthz', true],
+      ['root', true],
+      ['watch', true],
+      ['scenarios', true],
+      ['run', true],
+      ['hosted-status', true],
+      ['hosted-create', true],
+      ['hosted-demo', true],
+      ['hosted-approve', true],
+      ['hosted-map', true],
+      ['hosted-invite', true],
+      ['hosted-call-allowed', true],
+      ['hosted-call-denied', true],
+    ]);
+    expect(JSON.stringify(results)).not.toMatch(/uiw1\./);
+  });
+
+  it('skips the hosted flow when the status says not hosted', async () => {
+    const url = await stub((req, res) => {
+      if (req.url === '/api/hosted/status') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return void res.end('{"hosted":false}');
+      }
+      good()(req, res);
+    });
+    const results = await runSmoke(url);
+    expect(results.at(-1)).toMatchObject({ name: 'hosted-status', ok: true, detail: 'not hosted' });
+    expect(results).toHaveLength(6);
+  });
+
+  it('fails the later steps without leaking when workspace creation fails', async () => {
+    const url = await stub((req, res) => {
+      if (req.url === '/api/hosted/status') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return void res.end('{"hosted":true}');
+      }
+      if (req.url === '/api/workspaces') {
+        res.writeHead(503, { 'content-type': 'application/json' });
+        return void res.end('{"error":"capacity"}');
+      }
+      good()(req, res);
+    });
+    const results = await runSmoke(url);
+    expect(byName(results, 'hosted-create')).toMatchObject({ ok: false, detail: 'status 503' });
+    expect(byName(results, 'hosted-call-denied')).toMatchObject({ ok: false });
+    expect(results.filter((r) => !r.ok)).toHaveLength(7);
   });
 });
 
@@ -148,7 +254,7 @@ describe('smoke CLI exit codes', () => {
   it('exits 0 and prints PASS lines when every check passes', async () => {
     const { code, stdout } = await runCli([await stub(good())]);
     expect(code).toBe(0);
-    expect(stdout.trim().split('\n')).toEqual(['PASS healthz', 'PASS root', 'PASS scenarios', 'PASS run']);
+    expect(stdout.trim().split('\n')).toEqual(['PASS healthz', 'PASS root', 'PASS watch', 'PASS scenarios', 'PASS run', 'PASS hosted-status']);
   });
 
   it('exits 1 and prints a FAIL line when a check fails', async () => {
