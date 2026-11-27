@@ -4,6 +4,8 @@ export { createHostedBackend, createHostedWorkspace, DEFAULT_QUOTAS, DEMO_DEFAUL
 export type { HostedBackend, HostedBackendOptions, HostedDemo, HostedQuotas, NewHostedWorkspace } from './backend.js';
 export { createHostedConsoleRoutes } from './console-routes.js';
 export type { HostedConsoleRoutesOptions } from './console-routes.js';
+export { createHostedPolicy } from './policy.js';
+export type { HostedUpstreamPolicy } from './policy.js';
 export { createMemoryWorkspaceStore } from './memory-store.js';
 export { createSqliteWorkspaceStore } from './sqlite-store.js';
 export {
