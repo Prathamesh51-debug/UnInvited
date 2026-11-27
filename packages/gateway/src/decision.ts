@@ -1,5 +1,6 @@
 import { combineVerdicts } from '@uninvited/core';
 import type { FieldChange, Verdict } from '@uninvited/core';
+import type { ApprovalGate, GateResult } from './approval/types.js';
 
 export type ReasonCode =
   | 'ok'
@@ -51,6 +52,10 @@ export interface CheckResult {
    * A throw counts as uthority_error. Never present on a decideCall result.
    */
   commit?: () => Promise<ReasonCode | undefined>;
+  /** Approval request id on a gate deny. */
+  approvalId?: string;
+  /** Set when the gate released the call: no budget was spent yet; check again without a gate. */
+  approval?: { id: string; fingerprint: string };
 }
 
 export type Check = (ctx: CallContext) => CheckResult | Promise<CheckResult>;
@@ -66,8 +71,19 @@ async function run(check: Check, ctx: CallContext, onThrow: ReasonCode): Promise
   }
 }
 
-/** Runs the identity check and the optional authority check; every check must ALLOW. */
-export async function decideCall(ctx: CallContext, identity: Check, authority?: AuthorityCheck): Promise<CheckResult> {
+/**
+ * Runs the identity check and the optional authority check; every check must ALLOW. The optional
+ * approval gate runs only after every check allowed and before `commit`, so a held call spends no
+ * budget. A `release` returns ALLOW with `approval` set and runs no commit: the caller must check
+ * again without a gate (which commits) before forwarding.
+ */
+export async function decideCall(
+  ctx: CallContext,
+  identity: Check,
+  authority?: AuthorityCheck,
+  gate?: ApprovalGate,
+  signal?: AbortSignal,
+): Promise<CheckResult> {
   const results = [await run(identity, ctx, 'identity_error')];
   if (authority !== undefined) {
     const r = await run(authority, ctx, 'authority_error');
@@ -83,7 +99,24 @@ export async function decideCall(ctx: CallContext, identity: Check, authority?: 
   };
   if (diff !== undefined) out.diff = diff;
   let detail = results.find((r) => r.authority !== undefined)?.authority;
-  if (out.verdict === 'ALLOW') {
+  let released = false;
+  if (out.verdict === 'ALLOW' && gate !== undefined) {
+    let g: GateResult;
+    try {
+      g = await gate.check(ctx, signal);
+    } catch {
+      g = { kind: 'deny', reason: 'approval_unavailable' };
+    }
+    if (g.kind === 'deny') {
+      out.verdict = 'DENY';
+      out.reasons = [g.reason];
+      if (g.id !== undefined) out.approvalId = g.id;
+    } else if (g.kind === 'release') {
+      released = true;
+      out.approval = { id: g.id, fingerprint: g.fingerprint };
+    }
+  }
+  if (out.verdict === 'ALLOW' && !released) {
     const commit = results.find((r) => r.commit !== undefined)?.commit;
     if (commit !== undefined) {
       let denied: ReasonCode | undefined;
