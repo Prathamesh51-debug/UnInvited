@@ -15,7 +15,57 @@ import {
 } from './store.js';
 import { assertNoNul, assertWorkspaceId, isWorkspaceId } from './store-validation.js';
 
-export const SQLITE_SCHEMA_VERSION = 1;
+/** v1: workspace tables. v2 adds the operator-level tracker tables (no workspace_id, no foreign key to workspaces). */
+export const SQLITE_SCHEMA_VERSION = 2;
+
+const TRACKER_DDL = `
+CREATE TABLE tracker_history (
+  server_alias TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  at_ms INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  row_json TEXT NOT NULL,
+  PRIMARY KEY (server_alias, seq)
+);
+CREATE TABLE tracker_snapshot (
+  server_alias TEXT PRIMARY KEY,
+  snapshot_json TEXT NOT NULL
+);
+`;
+
+/**
+ * Creates the schema on an empty database, or upgrades v1 to v2 in place (existing rows are untouched;
+ * the migration only adds tables). Any other version throws. Shared by the workspace and tracker stores
+ * so either may open the file first.
+ */
+export function migrateSchema(db: DatabaseSync): void {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const has = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'").get();
+    let v = 0;
+    if (has === undefined) {
+      db.exec(SCHEMA);
+      db.prepare('INSERT INTO schema_version (version) VALUES (?)').run(1);
+      v = 1;
+    } else {
+      v = Number((db.prepare('SELECT MAX(version) AS v FROM schema_version').get() as Row | undefined)?.['v']);
+    }
+    if (v === 1) {
+      db.exec(TRACKER_DDL);
+      db.prepare('UPDATE schema_version SET version = ?').run(2);
+      v = 2;
+    }
+    if (v !== SQLITE_SCHEMA_VERSION) throw new Error(`unsupported schema version ${String(v)}`);
+    db.exec('COMMIT');
+  } catch (e) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // already rolled back
+    }
+    throw e;
+  }
+}
 
 export interface SqliteStoreOptions {
   /** Newest audit lines kept per workspace (`WS_AUDIT_ROWS`). */
@@ -101,16 +151,7 @@ export function createSqliteWorkspaceStore(dbPath: string, options: SqliteStoreO
     db.exec('PRAGMA foreign_keys = ON');
     db.exec('PRAGMA busy_timeout = 5000');
     db.exec('PRAGMA synchronous = NORMAL');
-    tx(() => {
-      const has = one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'");
-      if (has === undefined) {
-        db.exec(SCHEMA);
-        run('INSERT INTO schema_version (version) VALUES (?)', SQLITE_SCHEMA_VERSION);
-      } else {
-        const v = Number(one('SELECT MAX(version) AS v FROM schema_version')?.['v']);
-        if (v !== SQLITE_SCHEMA_VERSION) throw new Error(`unsupported schema version ${String(v)}`);
-      }
-    });
+    migrateSchema(db);
   } catch (e) {
     db.close();
     throw e;
