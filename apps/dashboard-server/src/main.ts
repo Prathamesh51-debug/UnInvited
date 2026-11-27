@@ -1,7 +1,13 @@
 import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createAuthority } from '@uninvited/authority';
+import { createSqliteWorkspaceStore } from '@uninvited/gateway/hosted';
+import type { WorkspaceStore } from '@uninvited/gateway/hosted';
 import { runScenario, SCENARIOS } from '@uninvited/scenarios';
 import { createApp } from './app.js';
 import { ConfigError, loadServerConfig } from './config.js';
+import { createDemoUpstream } from './hosted/demo.js';
+import type { HostedRuntime } from './hosted/routes.js';
 import { createRegistry, randomSandboxId } from './registry.js';
 
 const SWEEP_MS = 30_000;
@@ -35,7 +41,22 @@ async function main(): Promise<void> {
   }, SWEEP_MS);
   sweeper.unref();
 
-  const app = createApp({ config, registry, scenarios: SCENARIOS });
+  // Hosted mode: a config error above already stopped startup before any port was bound. A store that
+  // cannot open is fatal too, so data loss is never a silent fallback to memory.
+  let store: WorkspaceStore | undefined;
+  let hosted: HostedRuntime | undefined;
+  if (config.hosted !== undefined) {
+    try {
+      await mkdir(config.hosted.dataDir, { recursive: true, mode: 0o700 });
+      store = createSqliteWorkspaceStore(join(config.hosted.dataDir, 'uninvited.sqlite'), { auditRows: config.hosted.auditRows });
+    } catch {
+      process.stderr.write('config error: DATA_DIR: cannot open the workspace database\n');
+      process.exit(1);
+    }
+    hosted = { store, authority: await createAuthority(), demo: createDemoUpstream() };
+  }
+
+  const app = createApp({ config, registry, scenarios: SCENARIOS, ...(hosted === undefined ? {} : { hosted }) });
   await new Promise<void>((resolve, reject) => {
     app.server.once('error', reject);
     app.server.listen(config.port, config.host, resolve);
@@ -52,6 +73,7 @@ async function main(): Promise<void> {
     void app
       .close()
       .then(() => registry.close())
+      .then(() => store?.close())
       .finally(() => process.exit(0));
   };
   process.on('SIGTERM', shutdown);

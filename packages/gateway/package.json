@@ -12,6 +12,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./hosted": {
+      "types": "./dist/hosted/index.d.ts",
+      "default": "./dist/hosted/index.js"
+    },
     "./console-types": {
       "types": "./dist/console/types.d.ts",
       "default": "./dist/console/types.js"

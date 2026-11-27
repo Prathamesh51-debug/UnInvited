@@ -2,7 +2,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/client';
 import type { Transport } from '@modelcontextprotocol/client';
 import { createCryptFilesServer } from '@uninvited/demo-servers';
 
-import type { HostedDemo } from '../../../../packages/gateway/src/hosted/backend.js';
+import type { HostedDemo } from '@uninvited/gateway/hosted';
 
 /**
  * In-process demo upstream: a fresh crypt-files server per connection, linked to the gateway's

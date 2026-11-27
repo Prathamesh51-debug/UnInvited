@@ -74,9 +74,15 @@ importers:
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
+      '@uninvited/authority':
+        specifier: workspace:*
+        version: link:../../packages/authority
       '@uninvited/demo-servers':
         specifier: workspace:*
         version: link:../../packages/demo-servers
+      '@uninvited/gateway':
+        specifier: workspace:*
+        version: link:../../packages/gateway
       '@uninvited/scenarios':
         specifier: workspace:*
         version: link:../../packages/scenarios

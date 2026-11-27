@@ -128,6 +128,13 @@ export function newWorkspaceKey(): WorkspaceKey {
   return { id, secret, key: `${KEY_PREFIX}.${id}.${secret}` };
 }
 
+/** A fresh secret for an existing workspace id (key rotation). The id stays; only the secret changes. */
+export function rotateWorkspaceKey(id: string): WorkspaceKey {
+  if (!decodeB64url(id, 12)) throw new CryptoError('bad_context', 'invalid workspace id');
+  const secret = randomBytes(32).toString('base64url');
+  return { id, secret, key: `${KEY_PREFIX}.${id}.${secret}` };
+}
+
 /** Splits `uiw1.<id>.<secret>`; returns undefined for any other shape. */
 export function parseWorkspaceKey(text: string): { id: string; secret: string } | undefined {
   if (typeof text !== 'string') return undefined;

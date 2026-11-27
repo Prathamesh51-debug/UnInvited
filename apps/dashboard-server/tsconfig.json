@@ -6,6 +6,7 @@
       "@uninvited/authority": ["../../packages/authority/src/index.ts"],
       "@uninvited/core": ["../../packages/core/src/index.ts"],
       "@uninvited/demo-servers": ["../../packages/demo-servers/src/index.ts"],
+      "@uninvited/gateway/hosted": ["../../packages/gateway/src/hosted/index.ts"],
       "@uninvited/gateway": ["../../packages/gateway/src/index.ts"],
       "@uninvited/scenarios/trace": ["../../packages/scenarios/src/trace.ts"],
       "@uninvited/scenarios": ["../../packages/scenarios/src/index.ts"]
