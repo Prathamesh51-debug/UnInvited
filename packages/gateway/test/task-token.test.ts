@@ -1,0 +1,122 @@
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { createAuthority } from '@uninvited/authority';
+import type { Authority } from '@uninvited/authority';
+import { runCli } from '../src/cli.js';
+
+const NOW = new Date('2026-12-01T12:00:00Z');
+const TASKS = [
+  '- [ ] 1. Alpha',
+  '  - [ ] 1.1 Do it',
+  '    - Touch `packages/gateway/src/x.ts`',
+  '- [ ] 2. Beta',
+  '  - [ ] 2.1 No paths here',
+  '- [ ] 3. Evil',
+  '  - [ ] 3.1 Touch `.kiro/settings/mcp.json`',
+  '',
+].join('\n');
+
+const dirs: string[] = [];
+let authority: Authority;
+beforeAll(async () => {
+  authority = await createAuthority({ now: () => NOW });
+});
+afterEach(async () => {
+  while (dirs.length > 0) await rm(dirs.pop()!, { recursive: true, force: true });
+});
+
+async function setup() {
+  const root = await mkdtemp(path.join(tmpdir(), 'uninvited-task-'));
+  dirs.push(root);
+  await mkdir(path.join(root, 'keys'));
+  await writeFile(path.join(root, 'tasks.md'), TASKS);
+  await writeFile(
+    path.join(root, 'uninvited.config.json'),
+    JSON.stringify({ version: 1, servers: [{ alias: 'x', transport: 'stdio', command: 'node', args: ['x.js'], identityDir: 'srv' }] }),
+  );
+  const keyDir = path.join(root, 'keys');
+  const run = async (args: string[]) => {
+    let out = '';
+    let err = '';
+    const code = await runCli(args, { stdout: (s) => (out += s), stderr: (s) => (err += s) }, { cwd: root, keyDir, now: () => NOW, authority });
+    return { code, out, err };
+  };
+  const state = async () => JSON.parse(await readFile(path.join(root, '.uninvited', 'task-state.json'), 'utf8')) as Record<string, unknown>;
+  const token = () => readFile(path.join(root, '.uninvited', 'task-token'), 'utf8').then((t) => t.trim());
+  return { root, run, state, token, tasks: path.join(root, 'tasks.md') };
+}
+
+describe('task-scope', () => {
+  it('prints prefixes (exit 0), empty scope exits 1, unknown id exits 2, and writes nothing', async () => {
+    const t = await setup();
+    const ok = await t.run(['task-scope', t.tasks, '1.1']);
+    expect(ok.code).toBe(0);
+    expect(ok.out).toContain('allow /packages/gateway/src/');
+    const json = await t.run(['task-scope', t.tasks, '1.1', '--json']);
+    expect(JSON.parse(json.out).prefixes).toContain('/packages/gateway/src/');
+    expect((await t.run(['task-scope', t.tasks, '2.1'])).code).toBe(1);
+    const bad = await t.run(['task-scope', t.tasks, '9.9']);
+    expect(bad).toMatchObject({ code: 2, out: '' });
+    await expect(stat(path.join(t.root, '.uninvited'))).rejects.toThrow();
+    await expect(stat(path.join(t.root, 'keys', 'root.key'))).rejects.toThrow();
+  });
+});
+
+describe('task-start and task-end', () => {
+  it('mints a scoped token, writes state, never prints it, and task-end revokes it', async () => {
+    const t = await setup();
+    const s = await t.run(['task-start', t.tasks, '1.1']);
+    expect(s.code).toBe(0);
+    const token = await t.token();
+    expect(token).toMatch(/^[A-Za-z0-9_=-]+$/);
+    expect(s.out + s.err).not.toContain(token);
+    const st = await t.state();
+    expect(st).toMatchObject({ version: 1, status: 'active', taskId: '1.1' });
+    expect(JSON.stringify(st)).not.toContain(token);
+    const cfg = ['--config', path.join(t.root, 'uninvited.config.json'), '--key-dir', path.join(t.root, 'keys')];
+    const inScope = ['check', token, 'kiro__write', '/packages/gateway/src/a.ts', ...cfg];
+    expect((await t.run(inScope)).out).toMatch(/^ALLOW/);
+    expect((await t.run(['check', token, 'kiro__write', '/hr/x.md', ...cfg])).out).toMatch(/^DENY/);
+    if (process.platform !== 'win32') expect((await stat(path.join(t.root, '.uninvited', 'task-token'))).mode & 0o077).toBe(0);
+
+    const e = await t.run(['task-end']);
+    expect(e.code).toBe(0);
+    expect(e.out + e.err).not.toContain(token);
+    expect((await t.run(inScope)).out).toMatch(/^DENY revoked/);
+    await expect(t.token()).rejects.toThrow();
+    expect((await t.state())['status']).toBe('ended');
+    const again = await t.run(['task-end']);
+    expect(again).toMatchObject({ code: 0, out: 'no active task\n' });
+  });
+
+  it('empty scope writes state empty, no token, exit 1; workspace-wide mints prefix /', async () => {
+    const t = await setup();
+    expect((await t.run(['task-start', t.tasks, '2.1'])).code).toBe(1);
+    expect((await t.state())['status']).toBe('empty');
+    await expect(t.token()).rejects.toThrow();
+    expect((await t.run(['task-start', t.tasks, '3.1'])).code).toBe(1);
+    const w = await t.run(['task-start', t.tasks, '2.1', '--workspace-wide']);
+    expect(w.code).toBe(0);
+    expect((await t.state())['prefixes']).toEqual(['/']);
+  });
+
+  it('rejects out-of-bound expiry and call budget with exit 2 and mints nothing', async () => {
+    const t = await setup();
+    expect((await t.run(['task-start', t.tasks, '1.1', '--expires', '5h'])).code).toBe(2);
+    expect((await t.run(['task-start', t.tasks, '1.1', '--max-calls', '1001'])).code).toBe(2);
+    expect((await t.run(['task-start', t.tasks, '9.9'])).code).toBe(2);
+    await expect(stat(path.join(t.root, '.uninvited'))).rejects.toThrow();
+  });
+
+  it('a second start revokes the leftover active token', async () => {
+    const t = await setup();
+    await t.run(['task-start', t.tasks, '1.1']);
+    const first = await t.token();
+    await t.run(['task-start', t.tasks, '1.1']);
+    const cfg = ['--config', path.join(t.root, 'uninvited.config.json'), '--key-dir', path.join(t.root, 'keys')];
+    expect((await t.run(['check', first, 'kiro__write', '/packages/gateway/src/a.ts', ...cfg])).out).toMatch(/^DENY revoked/);
+    expect((await t.run(['check', await t.token(), 'kiro__write', '/packages/gateway/src/a.ts', ...cfg])).out).toMatch(/^ALLOW/);
+  });
+});

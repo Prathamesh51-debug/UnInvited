@@ -43,6 +43,7 @@ import { Client } from '@modelcontextprotocol/client';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInit } from './init.js';
+import { runTask } from './task-token.js';
 import {
   SpecInputError as BadInput,
   buildInvitation,
@@ -674,6 +675,9 @@ export async function runCli(argv: readonly string[], io: CliIo, deps: CliDeps =
       io.stderr(`${e instanceof BadInput || e instanceof KeyFailure ? e.message : 'internal error'}\n`);
       return e instanceof KeyFailure ? 3 : 2;
     }
+  }
+  if (command === 'task-scope' || command === 'task-start' || command === 'task-end') {
+    return runTask(argv, io, deps);
   }
   if (command === 'init') {
     return runInit(
