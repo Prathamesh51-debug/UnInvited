@@ -17,3 +17,5 @@ Thumbs.db
 
 # .kiro/ must stay tracked (hackathon rule). Do not add it here.
 packages/gateway/console-ui/
+# Local artifact of `uninvited approve` at the repo root (anchored: test fixtures in temp dirs are unaffected)
+/uninvited.lock
