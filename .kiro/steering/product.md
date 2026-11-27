@@ -44,6 +44,16 @@ Terms added by the engine-remote-rules spec:
 | Argument_Constraint | Narrowing rule limiting a top-level string argument to exact values (`--arg`) or a suffix (`--arg-suffix`); ASCII case only. |
 | Window | Narrowing rule limiting use to a UTC time-of-day range (`--window HH:MM-HH:MM`). |
 
+Terms added by the human-approval spec:
+
+| Term | Meaning |
+|---|---|
+| Approval_Rule | Config entry naming a tool (`alias/tool` or `alias/*`) and an optional resource prefix; a matching call needs a person's decision. |
+| Approval_Gate | Third check after identity and authority; it holds a matching call and can only deny or release it. |
+| Pending_Request | Record of a held call: alias, tool, resource, argument names, optional preview, and state (`held` or `lapsed`). |
+| Approval_Grant | Single-use release created by Allow once, bound to the exact alias, tool, fingerprint, resource, and arguments, valid for `graceMs`. |
+| Request_Key | The tuple the grant is bound to; the arguments are an HMAC digest, never stored. |
+
 The UI shows both labels, for example "Invitation (Biscuit token)".
 
 ## Gateway survey
