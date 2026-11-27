@@ -1,19 +1,50 @@
-import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { execSync, spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const hooksDir = path.join(repo, 'scripts', 'hooks');
 const startLauncher = path.join(hooksDir, 'task-start.mjs');
 const endLauncher = path.join(hooksDir, 'task-end.mjs');
 
-// The launchers run bin/uninvited.mjs, which needs a gateway build that knows `--unlocated`.
-const builtFile = path.join(repo, 'packages', 'gateway', 'dist', 'task-token.js');
-const built = existsSync(builtFile) && readFileSync(builtFile, 'utf8').includes('unlocated');
+// The launchers run bin/uninvited.mjs (compiled dist), so build when dist is missing or older than src.
+const gatewayDir = path.join(repo, 'packages', 'gateway');
+const builtFile = path.join(gatewayDir, 'dist', 'task-token.js');
+const authorityDist = path.join(repo, 'packages', 'authority', 'dist', 'index.js');
+
+function newestMtime(dir: string): number {
+  let newest = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    newest = Math.max(newest, e.isDirectory() ? newestMtime(p) : statSync(p).mtimeMs);
+  }
+  return newest;
+}
+
+function ensureBuilt(): void {
+  if (
+    existsSync(builtFile) &&
+    existsSync(authorityDist) &&
+    readFileSync(builtFile, 'utf8').includes('unlocated') &&
+    statSync(builtFile).mtimeMs >= newestMtime(path.join(gatewayDir, 'src'))
+  ) {
+    return;
+  }
+  execSync('pnpm --filter @uninvited/gateway build', {
+    cwd: repo,
+    stdio: 'ignore',
+    env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' },
+  });
+}
+
+beforeAll(() => {
+  delete process.env.NODE_ENV;
+  ensureBuilt();
+}, 300_000);
 
 const TASKS = `# Plan\n\n- [-] 1. Do it\n  - Edit \`packages/demo/src/\` only\n\n- [ ] 2. Other\n`;
 
@@ -84,7 +115,7 @@ describe('hook files', () => {
   });
 });
 
-describe.skipIf(!built)('launchers on a temp workspace', () => {
+describe('launchers on a temp workspace', () => {
   it('task-start mints for a located task, exits 0, and prints no token', async () => {
     const { ws, home } = await workspace();
     const r = launch(startLauncher, { hook_event_name: 'PreTaskExec', cwd: ws }, home);
