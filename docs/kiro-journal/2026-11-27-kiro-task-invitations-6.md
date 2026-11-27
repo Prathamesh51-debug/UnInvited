@@ -1,0 +1,4 @@
+## 2026-11-27: kiro-task-invitations task 6 Final checkpoint - Ensure all tests pass
+- Kiro features: specs (design.md's "plus the exact dir name" rule settled whether the guard or the test was wrong); property-based testing (Property 4 found a reference-model gap, Property 3 found a load-dependent exit 3); hooks (PreTaskExec journal step).
+- PBT catches: Property 4 (guard decision equals authority decision), shrunk to base `["/", "/.uninvited/"]`, path `.uninvited`: the test model treated `/.uninvited` as unprotected; fixed the model. Property 3 (revoked task token is denied) hit exit 3 from `task-start` under full-suite load, not reproducible alone; added a Windows EPERM/EBUSY/EACCES retry to the state-file rename.
+- Notes: two example tests that spawn processes got a 60 s describe timeout; write-up specs table gained change-watch, human-approval (both in progress) and kiro-task-invitations.
