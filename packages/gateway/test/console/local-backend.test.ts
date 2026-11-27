@@ -141,7 +141,7 @@ describe('createLocalBackend', () => {
     const entries = await backend.connectEntries();
     expect(entries.http.json).toContain('<invitation>');
     expect(entries.http.json).toContain('http://127.0.0.1:8787/mcp');
-    expect(entries.stdio.json).toContain(path.basename(configPath));
+    expect(entries.stdio!.json).toContain(path.basename(configPath));
     expect(await backend.auditHistory({})).toEqual([]);
     expect(await backend.usage()).toEqual([]);
     expect(await backend.live.status()).toEqual({ status: 'idle' });

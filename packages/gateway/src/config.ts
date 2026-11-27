@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as z from 'zod/v4';
+import { parseApprovalSettings } from './approval/rules.js';
+import type { ApprovalSettings } from './approval/types.js';
 import { ALIAS_PATTERN } from './names.js';
 
 export const MAX_CONFIG_BYTES = 256 * 1024;
@@ -28,6 +30,10 @@ export interface GatewayConfig {
   usageDir?: string;
   /** Directory holding revoked.txt (see createFileRevocationStore). */
   revocationDir?: string;
+  /** Directory of the approval store shared by `serve` and `ui`. */
+  approvalDir?: string;
+  /** Human-approval rules; defaults (no rules) when the section is absent. */
+  approvals?: ApprovalSettings;
   authority: 'required' | 'off';
   resources: Record<string, Record<string, { arg: string }>>;
   servers: (StdioServerConfig | HttpServerConfig)[];
@@ -70,6 +76,8 @@ const configSchema = z
     auditLog: z.string().min(1).default('.uninvited/audit.jsonl'),
     usageDir: z.string().min(1).default('.uninvited/usage'),
     revocationDir: z.string().min(1).default('.uninvited'),
+    approvalDir: z.string().min(1).default('.uninvited/approvals'),
+    approvals: z.unknown().optional(),
     authority: z.enum(['required', 'off']).default('required'),
     resources: z.record(alias, z.record(toolName, resourceArg)).default({}),
     servers: z.array(z.discriminatedUnion('transport', [stdioSchema, httpSchema])).min(1).max(20),
@@ -106,6 +114,8 @@ export function parseConfig(text: string, baseDir: string): GatewayConfig {
   for (const a of Object.keys(parsed.data.resources)) {
     if (!seen.has(a)) throw new ConfigError(`resources: unknown alias: ${a}`);
   }
+  const approvals = parseApprovalSettings(parsed.data.approvals ?? {});
+  if (!approvals.ok) throw new ConfigError(`invalid config at approvals: ${approvals.error}`);
   const base = path.resolve(baseDir);
   return {
     version: 1,
@@ -113,6 +123,8 @@ export function parseConfig(text: string, baseDir: string): GatewayConfig {
     auditLog: path.resolve(base, parsed.data.auditLog),
     usageDir: path.resolve(base, parsed.data.usageDir),
     revocationDir: path.resolve(base, parsed.data.revocationDir),
+    approvalDir: path.resolve(base, parsed.data.approvalDir),
+    approvals: approvals.settings,
     authority: parsed.data.authority,
     resources: parsed.data.resources,
     servers: parsed.data.servers.map((s) => {

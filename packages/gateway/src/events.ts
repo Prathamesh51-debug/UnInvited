@@ -7,7 +7,10 @@ export type GatewayEventKind =
   | 'tool_list_changed'
   | 'upstream_connected'
   | 'upstream_failed'
-  | 'invitation_used';
+  | 'invitation_used'
+  | 'approval_requested'
+  | 'approval_allowed'
+  | 'approval_denied';
 
 /** Minimal, secret-free event: no arguments, no token text, no free-text detail. */
 export interface GatewayEvent {

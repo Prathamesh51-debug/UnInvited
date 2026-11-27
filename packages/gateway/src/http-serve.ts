@@ -17,6 +17,26 @@ import {
 import type { GatewayEvent, GatewayEvents } from './events.js';
 import type { Gateway } from './proxy.js';
 
+/**
+ * Options for `createMcpHandler`. All security checks (Host/Origin, rate limit, body limit,
+ * token extraction) are configured here so the handler is reusable across different server
+ * environments (standalone `startHttpServe` or the hosted `/mcp/:workspaceId` route).
+ */
+export interface McpHandlerOptions {
+  gateway: Gateway;
+  /** Pre-built list of allowed hostnames (no ports; IPv6 with brackets). */
+  allowed: readonly string[];
+  /** Max request body bytes. Default 4 MiB. */
+  maxBodyBytes?: number;
+  /**
+   * Called with the requesting IP; return false to send 429. The caller owns the rate-limiter
+   * state; `createMcpHandler` calls this once per POST and trusts the result.
+   */
+  rateOk: (ip: string) => boolean;
+  /** Maps the Authorization header value to the invitation text. Default: bearerFromHeader. */
+  getToken?: (authorizationHeader: string | undefined) => string | undefined;
+}
+
 export interface HttpServeOptions {
   gateway: Gateway;
   port: number;
@@ -146,6 +166,79 @@ async function writeWebResponse(res: ServerResponse, r: Response): Promise<void>
   }
 }
 
+/**
+ * Returns a node:http-compatible handler for a single stateless `POST /mcp` request.
+ *
+ * The handler runs these checks in order (matching security invariant 8):
+ *   1. Host/Origin validation against `opts.allowed`
+ *   2. Per-IP rate limit via `opts.rateOk`
+ *   3. Method must be POST (405 otherwise)
+ *   4. Bearer token extraction → `requestContext` (AsyncLocalStorage)
+ *   5. Stateless Streamable-HTTP transport creation + gateway.connect + handleRequest
+ *
+ * `startHttpServe` calls this for `/mcp`; the hosted server calls it for `/mcp/:workspaceId`
+ * with a per-workspace gateway and deps.
+ */
+export function createMcpHandler(opts: McpHandlerOptions): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+  const maxBody = opts.maxBodyBytes ?? DEFAULT_MAX_BODY;
+  const tokenOf = opts.getToken ?? bearerFromHeader;
+
+  async function handleMcp(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://gateway.invalid');
+    } catch {
+      await writeWebResponse(res, plain(400, 'bad request'));
+      return;
+    }
+    let webReq: Request;
+    try {
+      webReq = toWebRequest(req, url);
+    } catch {
+      await writeWebResponse(res, plain(400, 'bad request'));
+      return;
+    }
+    const badHost = hostHeaderValidationResponse(webReq, [...opts.allowed]);
+    if (badHost !== undefined) {
+      await writeWebResponse(res, badHost);
+      return;
+    }
+    const badOrigin = originValidationResponse(webReq, [...opts.allowed]);
+    if (badOrigin !== undefined) {
+      await writeWebResponse(res, badOrigin);
+      return;
+    }
+    if (!opts.rateOk(req.socket.remoteAddress ?? 'unknown')) {
+      await writeWebResponse(res, plain(429, 'too many requests', { 'retry-after': '10' }));
+      return;
+    }
+    // Stateless: no server-initiated stream and no transport session to delete.
+    if (webReq.method !== 'POST') {
+      await writeWebResponse(res, plain(405, 'method not allowed', { allow: 'POST' }));
+      return;
+    }
+    const token = tokenOf(req.headers['authorization']);
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+      maxRequestBodySize: maxBody,
+    });
+    try {
+      const r = await requestContext.run({ token }, async () => {
+        await opts.gateway.connect(transport);
+        return transport.handleRequest(webReq);
+      });
+      await writeWebResponse(res, r);
+    } catch {
+      await writeWebResponse(res, plain(500, 'internal error'));
+    } finally {
+      await transport.close().catch(() => {});
+    }
+  }
+
+  return handleMcp;
+}
+
 export async function startHttpServe(opts: HttpServeOptions): Promise<HttpServeHandle> {
   const host = opts.host ?? '127.0.0.1';
   const loopback = isLoopbackHost(host);
@@ -163,7 +256,10 @@ export async function startHttpServe(opts: HttpServeOptions): Promise<HttpServeH
   const heartbeatMs = opts.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   let eventClients = 0;
 
-  /** Streams events to one client. Returns a Response only when it refuses; undefined once it owns es. */
+  // Build the /mcp handler once, reuse for every request on that path.
+  const mcpHandler = createMcpHandler({ gateway: opts.gateway, allowed, maxBodyBytes: maxBody, rateOk, getToken: tokenOf });
+
+  /** Streams events to one client. Returns a Response only when it refuses; undefined once it owns es. */
   async function serveEvents(req: IncomingMessage, res: ServerResponse, url: URL): Promise<Response | undefined> {
     const events = opts.events;
     if (events === undefined) return plain(404, 'not found');
@@ -231,53 +327,54 @@ export async function startHttpServe(opts: HttpServeOptions): Promise<HttpServeH
     return undefined;
   }
 
-  async function handle(req: IncomingMessage, res: ServerResponse): Promise<Response | undefined> {
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     let url: URL;
     try {
       url = new URL(req.url ?? '/', 'http://gateway.invalid');
     } catch {
-      return plain(400, 'bad request');
+      await writeWebResponse(res, plain(400, 'bad request'));
+      return;
     }
     let webReq: Request;
     try {
       webReq = toWebRequest(req, url);
     } catch {
-      return plain(400, 'bad request');
+      await writeWebResponse(res, plain(400, 'bad request'));
+      return;
+    }
+    // /mcp runs the whole check chain (Host, Origin, rate limit, method) inside the extracted handler.
+    if (url.pathname === '/mcp') {
+      await mcpHandler(req, res);
+      return;
     }
     const badHost = hostHeaderValidationResponse(webReq, allowed);
-    if (badHost !== undefined) return badHost;
+    if (badHost !== undefined) {
+      await writeWebResponse(res, badHost);
+      return;
+    }
     const badOrigin = originValidationResponse(webReq, allowed);
-    if (badOrigin !== undefined) return badOrigin;
-    if (!rateOk(req.socket.remoteAddress ?? 'unknown')) return plain(429, 'too many requests', { 'retry-after': '10' });
-
+    if (badOrigin !== undefined) {
+      await writeWebResponse(res, badOrigin);
+      return;
+    }
+    if (!rateOk(req.socket.remoteAddress ?? 'unknown')) {
+      await writeWebResponse(res, plain(429, 'too many requests', { 'retry-after': '10' }));
+      return;
+    }
     if (url.pathname === '/events') {
-      if (webReq.method !== 'GET') return plain(405, 'method not allowed', { allow: 'GET' });
-      return serveEvents(req, res, url);
+      if (webReq.method !== 'GET') {
+        await writeWebResponse(res, plain(405, 'method not allowed', { allow: 'GET' }));
+        return;
+      }
+      const evResp = await serveEvents(req, res, url);
+      if (evResp !== undefined) await writeWebResponse(res, evResp);
+      return;
     }
-    if (url.pathname !== '/mcp') return plain(404, 'not found');
-    // Stateless: no server-initiated stream and no transport session to delete.
-    if (webReq.method !== 'POST') return plain(405, 'method not allowed', { allow: 'POST' });
-
-    const token = tokenOf(req.headers['authorization']);
-    const transport = new WebStandardStreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true,
-      maxRequestBodySize: maxBody,
-    });
-    try {
-      return await requestContext.run({ token }, async () => {
-        await opts.gateway.connect(transport);
-        return transport.handleRequest(webReq);
-      });
-    } finally {
-      await transport.close().catch(() => {});
-    }
+    await writeWebResponse(res, plain(404, 'not found'));
   }
-
   const server: HttpServer = createServer((req, res) => {
     handle(req, res)
-      .catch(() => plain(500, 'internal error'))
-      .then((r) => (r === undefined ? undefined : writeWebResponse(res, r)))
+      .catch(() => writeWebResponse(res, plain(500, 'internal error')))
       .catch(() => {
         res.destroy();
       });

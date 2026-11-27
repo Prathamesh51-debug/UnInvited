@@ -14,6 +14,7 @@ import { createFileUsageStore } from '../../usage-store.js';
 import type { ConsoleBackend } from '../backend.js';
 import { ConsoleError } from '../types.js';
 import type { LiveSource } from '../types.js';
+import { createLocalApprovalsPort } from './approvals.js';
 import { auditHistory } from './audit.js';
 import { connectEntries } from './connect.js';
 import { createInvitationService } from './invitations.js';
@@ -133,5 +134,11 @@ export async function createLocalBackend(o: LocalBackendOptions): Promise<Consol
     auditHistory: (q) => auditHistory(config.auditLog, q),
     live,
     usage: () => readUsage(),
+    approvals: createLocalApprovalsPort({
+      configPath,
+      approvalDir: config.approvalDir ?? path.resolve('.uninvited/approvals'),
+      auditLog: config.auditLog,
+      now: () => now().getTime(),
+    }),
   };
 }

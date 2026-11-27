@@ -44,9 +44,20 @@ export class ConsoleError extends Error {
   }
 }
 
+/** Present on a hosted workspace only. No secret: the gateway URL contains the public workspace id. */
+export interface HostedWorkspaceInfo {
+  gatewayUrl: string;
+  /** True unless the operator declared persistent storage. Data is then lost on restart or redeploy. */
+  ephemeral: boolean;
+  session: string;
+  demo: { present: boolean; changed: boolean };
+  quotas: { servers: number; tools: number; invitations: number };
+}
+
 export interface WorkspaceInfo {
   id: string;
-  kind: 'local';
+  kind: 'local' | 'hosted';
+  hosted?: HostedWorkspaceInfo;
   /** Display label only (for example the config file name). Not a path to open. */
   label: string;
   /** Authority public key in `ed25519/<hex>` form. Never the private key. */
@@ -194,11 +205,12 @@ export interface McpEntry {
 }
 
 export interface ConnectEntries {
-  stdio: McpEntry;
+  /** Absent for a hosted workspace. */
+  stdio?: McpEntry;
   http: McpEntry;
 }
 
-export type AuditKind = 'list' | 'call' | 'method' | 'identity' | 'refresh';
+export type AuditKind = 'list' | 'call' | 'method' | 'identity' | 'refresh' | 'approval';
 
 export interface AuditQuery {
   kind?: AuditKind;
@@ -251,3 +263,69 @@ export interface UsageRow {
   used: number;
   maxCalls: number;
 }
+
+// ---- Human approval (spec human-approval). Routes: APPROVAL_ROUTES. ----
+
+/** `tool` is `alias/tool` or `alias/*`. `resourcePrefix` is an absolute normalized path ending in `/`. */
+export interface ApprovalRule {
+  tool: string;
+  resourcePrefix?: string;
+  /** Opt in to a redacted argument preview in the approvals list. */
+  preview?: boolean;
+}
+
+export interface ApprovalSettings {
+  rules: ApprovalRule[];
+  /** Longest hold in ms (1000 to 120000, default 15000). */
+  holdMs: number;
+  /** How long a lapsed request stays decidable in ms (5000 to 300000, default 60000). */
+  graceMs: number;
+  /** Held plus lapsed requests allowed at once (1 to 100, default 20). */
+  maxPending: number;
+}
+
+export type ApprovalState = 'held' | 'lapsed';
+export type ApprovalDecision = 'allow' | 'deny';
+
+/** Names only. `resource` and `preview` appear in the approvals list response and nowhere else. */
+export interface PendingApprovalView {
+  id: string;
+  alias: string;
+  tool: string;
+  resource?: string;
+  argNames: string[];
+  /** Only when the matching rule sets `preview`. Redacted: never a full value. */
+  preview?: Record<string, string>;
+  state: ApprovalState;
+  /** Milliseconds until the hold lapses (held) or the request expires (lapsed). */
+  expiresInMs: number;
+}
+
+export interface ApprovalListView {
+  pending: PendingApprovalView[];
+}
+
+export interface ApprovalDecisionView {
+  id: string;
+  decision: ApprovalDecision;
+}
+
+/**
+ * The ConsoleBackend member behind the approvals routes. Rejects with ConsoleError:
+ * `not_found` (unknown id, another workspace's id, expired), `conflict` (already decided),
+ * `invalid_input` (bad settings).
+ */
+export interface ApprovalsPort {
+  list(): Promise<ApprovalListView>;
+  decide(id: string, decision: ApprovalDecision): Promise<ApprovalDecisionView>;
+  getSettings(): Promise<ApprovalSettings>;
+  setSettings(settings: ApprovalSettings): Promise<ApprovalSettings>;
+}
+
+/** Method and path pairs, `:id` is a path parameter. Server and UI tests both read this table. */
+export const APPROVAL_ROUTES = {
+  list: { method: 'GET', path: '/api/approvals' },
+  decide: { method: 'POST', path: '/api/approvals/:id/decision' },
+  getRules: { method: 'GET', path: '/api/approvals/rules' },
+  setRules: { method: 'PUT', path: '/api/approvals/rules' },
+} as const;

@@ -3,6 +3,8 @@ import type { Transport } from '@modelcontextprotocol/client';
 import { ProtocolError, ProtocolErrorCode, Server } from '@modelcontextprotocol/server';
 import { fingerprintTool } from '@uninvited/core';
 import type { FieldChange, ToolDefinition } from '@uninvited/core';
+import { APPROVAL_REASONS } from './approval/types.js';
+import type { ApprovalGate } from './approval/types.js';
 import { denyAllAuthority } from './authority-check.js';
 import { buildAuditDiff, createArgsDigester, createFileAuditSink } from './audit.js';
 import type { AuditEvent, AuditSink } from './audit.js';
@@ -25,6 +27,19 @@ export interface GatewayOptions {
   audit?: AuditSink;
   events?: GatewayEvents;
   now?: () => Date;
+  /**
+   * Lock persistence. Default: the file functions over `config.lockfile`. A hosted gateway
+   * passes a store-backed implementation so it can be built without a lockfile path.
+   */
+  lockStore?: LockStore;
+  /** Human approval gate. Absent: no hold, behavior unchanged. Closed by `close()`. */
+  approvalGate?: ApprovalGate;
+}
+
+/** Reads and writes the pin lock. Mirrors `readLock`/`writeLockAtomic`; a read error fails closed. */
+export interface LockStore {
+  read(): Promise<LockFile>;
+  write(lock: LockFile): Promise<void>;
 }
 
 export interface Gateway {
@@ -57,8 +72,32 @@ function denied(text: string): DeniedResult {
 }
 
 /** Names changed fields only, never their values: a changed description is the injection payload. */
-export function deniedText(alias: string, tool: string, reasons: readonly ReasonCode[], diff?: readonly FieldChange[]): string {
+export function deniedText(
+  alias: string,
+  tool: string,
+  reasons: readonly ReasonCode[],
+  diff?: readonly FieldChange[],
+  approvalId?: string,
+): string {
   const name = prefixName(alias, tool) ?? `${alias}__${tool}`;
+  const approval = reasons.find((r) => (APPROVAL_REASONS as readonly string[]).includes(r));
+  if (approval !== undefined) {
+    const ref = approvalId !== undefined ? ` (request ${approvalId})` : '';
+    switch (approval) {
+      case 'approval_timeout':
+        return `UnInvited held ${name}${ref}: no decision yet. Allow the request in the console, then retry the call.`;
+      case 'approval_denied':
+        return `UnInvited denied ${name}${ref}: the approver said no`;
+      case 'approval_queue_full':
+        return `UnInvited denied ${name}: too many requests are waiting for approval`;
+      case 'approval_aborted':
+        return `UnInvited denied ${name}${ref}: the call was cancelled while waiting for approval`;
+      case 'approval_stale':
+        return `UnInvited denied ${name}${ref}: the tool changed while the request was waiting. Run: uninvited diff ${alias} ${tool}`;
+      default:
+        return `UnInvited denied ${name}: approval is unavailable`;
+    }
+  }
   if (reasons.includes('identity_mismatch')) {
     return `Not who you invited: server "${alias}" changed since you approved it. Run: uninvited diff ${alias}`;
   }
@@ -72,6 +111,8 @@ export function deniedText(alias: string, tool: string, reasons: readonly Reason
   return `UnInvited denied ${name} (${reasons.find((r) => r !== 'ok') ?? reasons[0] ?? 'method_denied'})`;
 }
 
+/** Longest close() waits for in-flight calls to finish with their deny before it forces the connection closed. */
+const CLOSE_DRAIN_MS = 2000;
 export function createGateway(opts: GatewayOptions): Gateway {
   const { config } = opts;
   const connector = opts.connector ?? defaultConnector;
@@ -80,10 +121,16 @@ export function createGateway(opts: GatewayOptions): Gateway {
   // Invariant 1: with authority required and no check supplied, deny every call.
   const authorityCheck: AuthorityCheck | undefined =
     opts.authority ?? (config.authority === 'off' ? undefined : denyAllAuthority('authority_unavailable'));
+  const lockStore: LockStore = opts.lockStore ?? {
+    read: () => readLock(config.lockfile),
+    write: (l) => writeLockAtomic(config.lockfile, l),
+  };
   const digest = createArgsDigester();
   const upstreams = new Map<string, Upstream>();
   let agent: Server | undefined;
   const pending = new Set<Promise<void>>();
+  /** tools/call handlers still running; `close()` lets them finish with their deny before the connection drops. */
+  const inflight = new Set<Promise<unknown>>();
 
   const events = opts.events ?? createGatewayEvents();
 
@@ -128,7 +175,7 @@ export function createGateway(opts: GatewayOptions): Gateway {
   /** Reads the lock fresh. Returns undefined when it is unreadable (fail closed). */
   async function freshLock(): Promise<LockFile | undefined> {
     try {
-      return await readLock(config.lockfile);
+      return await lockStore.read();
     } catch (e) {
       if (!(e instanceof LockError)) process.stderr.write('uninvited: cannot read lock\n');
       return undefined;
@@ -138,7 +185,7 @@ export function createGateway(opts: GatewayOptions): Gateway {
   async function persist(before: LockFile, after: LockFile): Promise<void> {
     if (serializeLock(before) === serializeLock(after)) return;
     try {
-      await writeLockAtomic(config.lockfile, after);
+      await lockStore.write(after);
     } catch {
       process.stderr.write('uninvited: cannot write lock\n');
     }
@@ -245,7 +292,7 @@ export function createGateway(opts: GatewayOptions): Gateway {
     return { tools: out };
   }
 
-  async function handleCall(name: string, args: unknown): Promise<Record<string, unknown>> {
+  async function handleCall(name: string, args: unknown, signal?: AbortSignal): Promise<Record<string, unknown>> {
     const argsDigest = digest(args);
     const parts = splitName(name);
     const up = parts === undefined ? undefined : upstreams.get(parts.alias);
@@ -265,11 +312,12 @@ export function createGateway(opts: GatewayOptions): Gateway {
         argsDigest,
         ...(r.diff !== undefined ? { diff: buildAuditDiff(r.diff) } : {}),
         ...(r.authority !== undefined ? { authority: r.authority } : {}),
+        ...(r.approvalId !== undefined ? { approvalId: r.approvalId } : {}),
       });
       return denied(
         parts === undefined || alias === undefined || tool === undefined
           ? `UnInvited denied ${name} (${r.reasons[0] ?? 'tool_unknown'})`
-          : deniedText(alias, tool, r.reasons, r.diff),
+          : deniedText(alias, tool, r.reasons, r.diff, r.approvalId),
       );
     };
     // 1. Unknown name, alias, or server not connected: default deny.
@@ -284,39 +332,66 @@ export function createGateway(opts: GatewayOptions): Gateway {
       return finish(parts?.alias, parts?.tool, { verdict: 'DENY', reasons: [up === undefined ? 'tool_unknown' : 'upstream_unavailable'] });
     }
     const { alias, tool } = parts;
-    // 2. A pending list_changed refresh: deny until it finishes.
-    if (up.dirty) return finish(alias, tool, { verdict: 'DENY', reasons: ['relist_required'] });
-    // 3. Re-list so a definition changed without list_changed is still caught.
-    let listed: ToolDefinition[];
-    try {
-      listed = await listAllTools(up.client);
-    } catch {
-      return finish(alias, tool, { verdict: 'DENY', reasons: ['upstream_unavailable'] });
-    }
-    const definition = listed.find((t) => t.name === tool);
-    if (definition === undefined) return finish(alias, tool, { verdict: 'DENY', reasons: ['tool_unknown'] });
-    const fingerprint = fingerprintTool(definition);
-    // 4. Decision from a fresh lock read.
-    const lock = await freshLock();
-    let next: LockFile | undefined;
-    const identityCheck = (): CheckResult => {
-      if (lock === undefined) return { verdict: 'DENY', reasons: ['lock_invalid'] };
-      next = recordObservation(lock, alias, up.identity, listed);
-      const ev = evaluateTool(identityOk(lock, up), lock.servers[alias]?.tools[tool], definition);
-      const r: CheckResult = { verdict: ev.state === 'approved' ? 'ALLOW' : 'DENY', reasons: ev.reasons };
-      if (ev.diff !== undefined) r.diff = ev.diff;
-      return r;
+    const client = up.client;
+    // One pass: dirty check, re-list (catches a definition changed without list_changed), fresh lock,
+    // then both checks and, on pass 1 only, the approval gate.
+    const pass = async (gate?: ApprovalGate): Promise<{ decision: CheckResult; fingerprint?: string }> => {
+      // 2. A pending list_changed refresh: deny until it finishes.
+      if (up.dirty) return { decision: { verdict: 'DENY', reasons: ['relist_required'] } };
+      let listed: ToolDefinition[];
+      try {
+        listed = await listAllTools(client);
+      } catch {
+        return { decision: { verdict: 'DENY', reasons: ['upstream_unavailable'] } };
+      }
+      const definition = listed.find((t) => t.name === tool);
+      if (definition === undefined) return { decision: { verdict: 'DENY', reasons: ['tool_unknown'] } };
+      const fingerprint = fingerprintTool(definition);
+      const lock = await freshLock();
+      let next: LockFile | undefined;
+      const identityCheck = (): CheckResult => {
+        if (lock === undefined) return { verdict: 'DENY', reasons: ['lock_invalid'] };
+        next = recordObservation(lock, alias, up.identity, listed);
+        const ev = evaluateTool(identityOk(lock, up), lock.servers[alias]?.tools[tool], definition);
+        const r: CheckResult = { verdict: ev.state === 'approved' ? 'ALLOW' : 'DENY', reasons: ev.reasons };
+        if (ev.diff !== undefined) r.diff = ev.diff;
+        return r;
+      };
+      const ctx: CallContext = { alias, tool, args, fingerprint };
+      const decision = await decideCall(ctx, identityCheck, authorityCheck, gate, signal);
+      if (lock !== undefined && next !== undefined) await persist(lock, next);
+      return { decision, fingerprint };
     };
-    const ctx: CallContext = { alias, tool, args, fingerprint };
-    const decision = await decideCall(ctx, identityCheck, authorityCheck);
-    if (lock !== undefined && next !== undefined) await persist(lock, next);
+    let { decision, fingerprint } = await pass(opts.approvalGate);
+    if (fingerprint === undefined) return finish(alias, tool, decision);
+    let approvalId = decision.approvalId;
+    if (decision.verdict === 'ALLOW' && decision.approval !== undefined) {
+      // Released by the gate: nothing was spent. Check again without the gate; forward only if the
+      // fingerprint is the one that was held.
+      const held = decision.approval;
+      approvalId = held.id;
+      const second = await pass();
+      if (second.decision.verdict === 'ALLOW' && second.fingerprint !== held.fingerprint) {
+        return finish(alias, tool, { verdict: 'DENY', reasons: ['approval_stale'], approvalId: held.id }, second.fingerprint);
+      }
+      decision = second.decision;
+      fingerprint = second.fingerprint;
+      if (fingerprint === undefined) return finish(alias, tool, { ...decision, approvalId: held.id });
+    }
     // 5. DENY: audit and return the error result. ALLOW: forward and return the result unchanged.
-    if (decision.verdict !== 'ALLOW') return finish(alias, tool, decision, fingerprint);
+    if (decision.verdict !== 'ALLOW') {
+      return finish(alias, tool, approvalId !== undefined ? { ...decision, approvalId } : decision, fingerprint);
+    }
     let result: Record<string, unknown>;
     try {
       result = (await up.client.callTool({ name: tool, arguments: (args ?? {}) as Record<string, unknown> })) as Record<string, unknown>;
     } catch {
-      return finish(alias, tool, { verdict: 'DENY', reasons: ['upstream_unavailable'] }, fingerprint);
+      return finish(
+        alias,
+        tool,
+        { verdict: 'DENY', reasons: ['upstream_unavailable'], ...(approvalId !== undefined ? { approvalId } : {}) },
+        fingerprint,
+      );
     }
     await emit({
       kind: 'call',
@@ -324,8 +399,9 @@ export function createGateway(opts: GatewayOptions): Gateway {
       tool,
       verdict: 'ALLOW',
       reasons: decision.reasons,
-      fingerprint,
+      fingerprint: fingerprint as AuditEvent['fingerprint'],
       argsDigest,
+      ...(approvalId !== undefined ? { approvalId } : {}),
       ...(decision.authority !== undefined ? { authority: decision.authority } : {}),
     });
     return result;
@@ -336,8 +412,18 @@ export function createGateway(opts: GatewayOptions): Gateway {
     async connect(agentTransport) {
       const server = new Server({ name: 'uninvited', version: '0.0.0' }, { capabilities: { tools: { listChanged: true } } });
       server.setRequestHandler('tools/list', (() => handleList()) as never);
-      server.setRequestHandler('tools/call', ((request: { params: { name: string; arguments?: unknown } }) =>
-        handleCall(request.params.name, request.params.arguments)) as never);
+      // The handler context carries the sender's abort signal (ServerContext.mcpReq.signal, verified in
+      // the installed typings); a closed connection aborts it, so no onclose fallback is needed.
+      server.setRequestHandler('tools/call', ((
+        request: { params: { name: string; arguments?: unknown } },
+        ctx?: { mcpReq?: { signal?: AbortSignal } },
+      ) => {
+        const run = handleCall(request.params.name, request.params.arguments, ctx?.mcpReq?.signal);
+        inflight.add(run);
+        const done = (): void => void inflight.delete(run);
+        run.then(done, done);
+        return run;
+      }) as never);
       server.fallbackRequestHandler = async (request) => {
         await emit({ kind: 'method', verdict: 'DENY', reasons: ['method_denied'] });
         throw new ProtocolError(ProtocolErrorCode.MethodNotFound, `Method not found: ${request.method}`);
@@ -346,6 +432,25 @@ export function createGateway(opts: GatewayOptions): Gateway {
       await server.connect(agentTransport);
     },
     async close() {
+      // Close the gate first so held calls deny with approval_unavailable before the connection drops.
+      try {
+        await opts.approvalGate?.close();
+      } catch {
+        // best effort
+      }
+      // Held calls now end with their deny; give the client's response time to be written (bounded).
+      if (inflight.size > 0) {
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([
+          Promise.allSettled([...inflight]),
+          new Promise<void>((r) => {
+            timer = setTimeout(r, CLOSE_DRAIN_MS);
+          }),
+        ]);
+        clearTimeout(timer);
+        // The server sends each handler's result after its promise settles; let that write go out.
+        await new Promise<void>((r) => setImmediate(r));
+      }
       await agent?.close();
       agent = undefined;
       for (const up of upstreams.values()) {

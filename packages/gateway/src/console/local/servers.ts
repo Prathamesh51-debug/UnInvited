@@ -1,21 +1,27 @@
 import { randomBytes } from 'node:crypto';
-import { open, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { ConfigError, parseConfig } from '../../config.js';
 import type { GatewayConfig, HttpServerConfig, StdioServerConfig } from '../../config.js';
-import { readLock } from '../../lockfile.js';
 import { evaluateIdentity } from '../../pins.js';
 import { defaultConnector, listAllTools, resolveIdentity } from '../../upstream.js';
 import type { UpstreamConnector } from '../../upstream.js';
 import { defaultUpstreamPolicy } from '../../upstream-policy.js';
 import type { UpstreamPolicy } from '../../upstream-policy.js';
 import { ConsoleError } from '../types.js';
+import { createFileConfigPort, createFileLockPort, writeTextAtomic } from './ports.js';
+import type { ConfigPort, LockPort } from './ports.js';
 import type { AddHttpServer, ResourceMapping, ServerStatus, ServerView, StdioInput, StdioProposal } from '../types.js';
 
+export { writeTextAtomic };
+
 export interface ServersDeps {
-  /** Config file the console edits. */
+  /** Config file the console edits. Used to build the default config port. */
   configPath: string;
+  /** Where config text is read and written. Default: the file at configPath. */
+  config?: ConfigPort;
+  /** Where pins are read. Default: the lockfile the config names. */
+  lock?: LockPort;
   policy?: UpstreamPolicy;
   connector?: UpstreamConnector;
   now?: () => Date;
@@ -40,52 +46,6 @@ const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$/;
 const MAX_HEADERS = 20;
 const PROPOSAL_TTL_MS = 10 * 60 * 1000;
 const MAX_PROPOSALS = 20;
-
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
-/** One queue per config file, shared by every module instance in this process. */
-const queues = new Map<string, Promise<unknown>>();
-
-function withMutex<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const prev = queues.get(key) ?? Promise.resolve();
-  const run = prev.then(fn, fn);
-  const tail = run.catch(() => undefined);
-  queues.set(key, tail);
-  void tail.then(() => {
-    if (queues.get(key) === tail) queues.delete(key);
-  });
-  return run;
-}
-
-/** Writes `text` to a temp file next to `file`, syncs it, and renames it over `file`. */
-export async function writeTextAtomic(file: string, text: string, doRename: (a: string, b: string) => Promise<void> = rename): Promise<void> {
-  const tmp = path.join(path.dirname(file), `${path.basename(file)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`);
-  try {
-    const fh = await open(tmp, 'w');
-    try {
-      await fh.writeFile(text, 'utf8');
-      await fh.sync();
-    } finally {
-      await fh.close();
-    }
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await doRename(tmp, file);
-        return;
-      } catch (e) {
-        const code = (e as NodeJS.ErrnoException).code;
-        if (attempt < 3 && (code === 'EPERM' || code === 'EBUSY')) {
-          await sleep(50);
-          continue;
-        }
-        throw e;
-      }
-    }
-  } catch (e) {
-    await rm(tmp, { force: true }).catch(() => undefined);
-    throw e;
-  }
-}
 
 type RawConfig = Record<string, unknown> & { servers?: unknown; resources?: unknown };
 
@@ -126,8 +86,9 @@ interface Proposal {
 }
 
 export function createServers(deps: ServersDeps): ServersModule {
-  const configPath = path.resolve(deps.configPath);
-  const baseDir = path.dirname(configPath);
+  const configPort = deps.config ?? createFileConfigPort({ configPath: deps.configPath, ...(deps.rename === undefined ? {} : { rename: deps.rename }) });
+  const lockPort = deps.lock ?? createFileLockPort();
+  const baseDir = configPort.baseDir;
   const policy = deps.policy ?? defaultUpstreamPolicy();
   const connector = deps.connector ?? defaultConnector;
   const now = deps.now ?? (() => new Date());
@@ -138,7 +99,7 @@ export function createServers(deps: ServersDeps): ServersModule {
   async function readRaw(): Promise<{ raw: RawConfig; config: GatewayConfig }> {
     let text: string;
     try {
-      text = await readFile(configPath, 'utf8');
+      text = await configPort.read();
     } catch {
       throw new ConsoleError('config_invalid', 500);
     }
@@ -171,7 +132,7 @@ export function createServers(deps: ServersDeps): ServersModule {
       if (e instanceof ConfigError) throw new ConsoleError('invalid_input', 400);
       throw e;
     }
-    await writeTextAtomic(configPath, text, deps.rename);
+    await configPort.write(text);
     return config;
   }
 
@@ -200,7 +161,7 @@ export function createServers(deps: ServersDeps): ServersModule {
     if (!id.ok) return { status: 'unreachable' };
     let pin;
     try {
-      pin = (await readLock(config.lockfile)).servers[server.alias]?.identity;
+      pin = (await lockPort.read(config.lockfile)).servers[server.alias]?.identity;
     } catch {
       return { status: 'identity_changed', identityId: id.id };
     }
@@ -232,7 +193,7 @@ export function createServers(deps: ServersDeps): ServersModule {
   }
 
   async function appendServer(entry: Record<string, unknown>): Promise<GatewayConfig> {
-    return withMutex(configPath, async () => {
+    return configPort.exclusive(async () => {
       const { raw } = await readRaw();
       const servers = rawServers(raw);
       if (servers.some((s) => s.alias === entry.alias)) throw new ConsoleError('conflict', 409);
@@ -255,7 +216,7 @@ export function createServers(deps: ServersDeps): ServersModule {
         const id = await resolveIdentity(server, config.baseDir, connector);
         let pin;
         try {
-          pin = (await readLock(config.lockfile)).servers[alias]?.identity;
+          pin = (await lockPort.read(config.lockfile)).servers[alias]?.identity;
         } catch {
           throw new ConsoleError('identity_not_approved', 409);
         }
@@ -305,7 +266,7 @@ export function createServers(deps: ServersDeps): ServersModule {
     },
 
     async removeServer(alias) {
-      await withMutex(configPath, async () => {
+      await configPort.exclusive(async () => {
         const { raw } = await readRaw();
         const servers = rawServers(raw);
         if (!servers.some((s) => s.alias === alias)) throw new ConsoleError('not_found', 404);
@@ -374,7 +335,7 @@ export function createServers(deps: ServersDeps): ServersModule {
 
     async setResourceMapping(alias, tool, arg) {
       if (!TOOL_NAME.test(tool) || !ARG_NAME.test(arg)) throw new ConsoleError('invalid_input', 400);
-      await withMutex(configPath, async () => {
+      await configPort.exclusive(async () => {
         const { raw } = await readRaw();
         if (!rawServers(raw).some((s) => s.alias === alias)) throw new ConsoleError('not_found', 404);
         const all = rawMap(raw.resources);
@@ -386,7 +347,7 @@ export function createServers(deps: ServersDeps): ServersModule {
     },
 
     async removeResourceMapping(alias, tool) {
-      await withMutex(configPath, async () => {
+      await configPort.exclusive(async () => {
         const { raw } = await readRaw();
         if (!rawServers(raw).some((s) => s.alias === alias)) throw new ConsoleError('not_found', 404);
         const all = rawMap(raw.resources);

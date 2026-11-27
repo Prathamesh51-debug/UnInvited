@@ -1,11 +1,54 @@
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { defaultKeyDir } from '@uninvited/authority';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { createApprovalGate } from './approval/gate.js';
+import type { ApprovalGateDeps } from './approval/gate.js';
+import { createFileRulesSource } from './approval/file-rules-source.js';
+import { createFileApprovalStore } from './approval/file-store.js';
+import type { ApprovalGate } from './approval/types.js';
+import { createFileAuditSink } from './audit.js';
+import type { AuditSink } from './audit.js';
 import { setupAuthority } from './authority-check.js';
 import { ConfigError, loadConfig } from './config.js';
+import type { GatewayConfig } from './config.js';
+import { LOCAL_APPROVAL_SCOPE } from './console/local/approvals.js';
 import { createGatewayEvents } from './events.js';
+import type { GatewayEvents } from './events.js';
 import { currentBearerToken, isLoopbackHost, startHttpServe } from './http-serve.js';
 import { createGateway } from './proxy.js';
+
+export interface LocalApprovalGateOptions {
+  events: GatewayEvents;
+  /** The sink the gateway writes to, so approval lines land in the same log. */
+  audit: AuditSink;
+  /** Test hooks, passed to the gate. */
+  gate?: Pick<ApprovalGateDeps, 'now' | 'sleep' | 'pollMs'>;
+}
+
+/**
+ * Builds the local approval gate: file store in `config.approvalDir` (scope 'local', the one the
+ * console port uses), rules re-read from the config file. Returns undefined when the config file has
+ * no `approvals` section, so the gateway behaves as before.
+ */
+export async function createLocalApprovalGate(
+  config: GatewayConfig,
+  configPath: string,
+  o: LocalApprovalGateOptions,
+): Promise<ApprovalGate | undefined> {
+  const file = resolve(configPath);
+  const raw: unknown = JSON.parse(await readFile(file, 'utf8'));
+  if (typeof raw !== 'object' || raw === null || !Object.hasOwn(raw, 'approvals')) return undefined;
+  const store = await createFileApprovalStore(LOCAL_APPROVAL_SCOPE, { dir: config.approvalDir ?? '' });
+  return createApprovalGate({
+    store,
+    rules: createFileRulesSource(file),
+    resources: config.resources,
+    events: o.events,
+    audit: o.audit,
+    ...o.gate,
+  });
+}
 
 export const DEFAULT_CONFIG = 'uninvited.config.json';
 export const DEFAULT_HTTP_PORT = 8787;
@@ -100,7 +143,16 @@ export async function runServe(args: readonly string[], io: ServeIo = {}): Promi
       env: process.env,
       keyDir: parsed.keyDir === undefined ? defaultKeyDir() : resolve(parsed.keyDir),
     });
-    gateway = createGateway(authority === undefined ? { config } : { config, authority: authority.check });
+    const events = createGatewayEvents();
+    const audit = createFileAuditSink(config.auditLog);
+    const approvalGate = await createLocalApprovalGate(config, parsed.config, { events, audit });
+    gateway = createGateway({
+      config,
+      events,
+      audit,
+      ...(authority === undefined ? {} : { authority: authority.check }),
+      ...(approvalGate === undefined ? {} : { approvalGate }),
+    });
     await gateway.start();
   } catch (e) {
     const message = e instanceof ConfigError ? e.message : e instanceof Error ? e.message : 'unknown error';
@@ -170,9 +222,15 @@ async function runServeHttp(parsed: ServeArgs, http: NonNullable<ServeArgs['http
       getToken: currentBearerToken,
     });
     authorizeEvents = authority?.authorizeEvents;
-    gateway = createGateway(
-      authority === undefined ? { config, events } : { config, events, authority: authority.check },
-    );
+    const audit = createFileAuditSink(config.auditLog);
+    const approvalGate = await createLocalApprovalGate(config, parsed.config, { events, audit });
+    gateway = createGateway({
+      config,
+      events,
+      audit,
+      ...(authority === undefined ? {} : { authority: authority.check }),
+      ...(approvalGate === undefined ? {} : { approvalGate }),
+    });
     await gateway.start();
   } catch (e) {
     console.error(`uninvited serve: ${e instanceof Error ? e.message : 'unknown error'}`);

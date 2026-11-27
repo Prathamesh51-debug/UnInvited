@@ -7,7 +7,7 @@ export const AUDIT_READ_LIMIT = 1024 * 1024;
 export const AUDIT_DEFAULT_LIMIT = 200;
 export const AUDIT_MAX_LIMIT = 1000;
 
-const KINDS: ReadonlySet<string> = new Set(['list', 'call', 'method', 'identity', 'refresh']);
+const KINDS: ReadonlySet<string> = new Set(['list', 'call', 'method', 'identity', 'refresh', 'approval']);
 
 export interface AuditPage {
   rows: AuditRow[];
@@ -58,6 +58,9 @@ function toRow(line: string): AuditRow | undefined {
   }
   return row;
 }
+
+/** One audit line as a console row, or undefined when it is not a valid row. */
+export const auditRowFromLine = toRow;
 
 /** Newest-first rows from one bounded window of the audit file. A missing file is an empty history. */
 export async function readAuditPage(file: string, q: AuditPageQuery = {}): Promise<AuditPage> {

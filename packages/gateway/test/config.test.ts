@@ -76,3 +76,16 @@ describe('loadConfig', () => {
     }
   });
 });
+describe('parseConfig approvals', () => {
+  it('defaults approvals and approvalDir, and resolves approvalDir', () => {
+    const c = parseConfig(mk(), base);
+    expect(c.approvals).toEqual({ rules: [], holdMs: 15000, graceMs: 60000, maxPending: 20 });
+    expect(c.approvalDir).toBe(path.resolve(base, '.uninvited/approvals'));
+  });
+  it('reads a valid approvals section and rejects an invalid one', () => {
+    const c = parseConfig(mk({ approvals: { rules: [{ tool: 'crypt/*' }], holdMs: 2000 } }), base);
+    expect(c.approvals?.rules).toEqual([{ tool: 'crypt/*' }]);
+    expect(c.approvals?.holdMs).toBe(2000);
+    expect(() => parseConfig(mk({ approvals: { holdMs: 1 } }), base)).toThrow(/approvals: number_out_of_bounds/);
+  });
+});

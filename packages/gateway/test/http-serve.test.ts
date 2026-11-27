@@ -1,5 +1,7 @@
 import { request } from 'node:http';
+import { createServer } from 'node:http';
 import type { IncomingMessage } from 'node:http';
+import type { Server as HttpServer } from 'node:http';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -14,8 +16,8 @@ import type { GatewayConfig } from '../src/config.js';
 import { createEventsAuthorizer } from '../src/events-auth.js';
 import { createGatewayEvents } from '../src/events.js';
 import type { GatewayEvents } from '../src/events.js';
-import { currentBearerToken, startHttpServe } from '../src/http-serve.js';
-import type { HttpServeHandle, HttpServeOptions } from '../src/http-serve.js';
+import { bearerFromHeader, createMcpHandler, currentBearerToken, startHttpServe } from '../src/http-serve.js';
+import type { HttpServeHandle, HttpServeOptions, McpHandlerOptions } from '../src/http-serve.js';
 import { writeLockAtomic } from '../src/lockfile.js';
 import { approveServer } from '../src/pins.js';
 import { createGateway } from '../src/proxy.js';
@@ -441,5 +443,105 @@ describe('http-serve /events', () => {
     expect(h.eventClients).toBe(1);
     events.emit(ev('after'));
     await until(() => fast.text().includes('"tool":"after"'));
+  });
+});
+
+// ---- createMcpHandler directly ----
+
+describe('createMcpHandler', () => {
+  let handlerServer: HttpServer | undefined;
+  let handlerPort: number;
+
+  /**
+   * Spins up a bare node:http server whose sole handler is `createMcpHandler`.
+   * This proves the extracted function works without going through `startHttpServe`.
+   */
+  async function startWithHandler(extra: Partial<McpHandlerOptions> = {}): Promise<number> {
+    const rateWindow = { windowMs: 10_000, max: 100 };
+    let windowStart = Date.now();
+    let counts = new Map<string, number>();
+    const rateOk = (ip: string): boolean => {
+      const now = Date.now();
+      if (now - windowStart >= rateWindow.windowMs) {
+        windowStart = now;
+        counts = new Map();
+      }
+      const n = (counts.get(ip) ?? 0) + 1;
+      counts.set(ip, n);
+      return n <= rateWindow.max;
+    };
+    const handler = createMcpHandler({
+      gateway,
+      allowed: ['localhost', '127.0.0.1'],
+      rateOk,
+      getToken: bearerFromHeader,
+      ...extra,
+    });
+    const srv = createServer((req, res) => {
+      handler(req, res).catch(() => res.destroy());
+    });
+    await new Promise<void>((resolve, reject) => {
+      srv.once('error', reject);
+      srv.listen(0, '127.0.0.1', () => {
+        srv.off('error', reject);
+        resolve();
+      });
+    });
+    handlerServer = srv;
+    const addr = srv.address() as import('node:net').AddressInfo;
+    handlerPort = addr.port;
+    return handlerPort;
+  }
+
+  afterEach(async () => {
+    if (handlerServer !== undefined) {
+      await new Promise<void>((resolve) => {
+        handlerServer!.closeAllConnections();
+        handlerServer!.close(() => resolve());
+      });
+      handlerServer = undefined;
+    }
+  });
+
+  it('allows an authenticated tool call against a real in-process gateway', async () => {
+    const port = await startWithHandler();
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/`), {
+      requestInit: { headers: { Authorization: `Bearer ${mint()}` } },
+    });
+    const c = new Client({ name: 'direct-test', version: '0' });
+    await c.connect(transport);
+    clients.push(c);
+    expect((await c.listTools()).tools.map((t) => t.name)).toContain('crypt__read_file');
+    const res = await c.callTool(readCall);
+    expect(res.isError).not.toBe(true);
+  });
+
+  it('denies a call when rateOk returns false for every IP', async () => {
+    const port = await startWithHandler({ rateOk: () => false });
+    const r = await raw(port, { headers: jsonHeaders, body: listBody });
+    expect(r.status).toBe(429);
+  });
+
+  it('rejects a disallowed Host header', async () => {
+    const port = await startWithHandler();
+    const r = await raw(port, { headers: { ...jsonHeaders, host: 'evil.example' }, body: listBody });
+    expect(r.status).toBe(403);
+  });
+
+  it('rejects a non-POST method on the handler path', async () => {
+    const port = await startWithHandler();
+    const r = await raw(port, { method: 'GET', path: '/' });
+    expect(r.status).toBe(405);
+  });
+
+  it('denies a call with no token (same behaviour as via startHttpServe)', async () => {
+    const port = await startWithHandler();
+    const c = new Client({ name: 'dt', version: '0' });
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/`));
+    await c.connect(transport);
+    clients.push(c);
+    const res = await c.callTool(readCall);
+    expect(res.isError).toBe(true);
+    expect(JSON.stringify(res.content)).toContain('no invitation');
   });
 });

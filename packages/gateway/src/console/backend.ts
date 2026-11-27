@@ -1,5 +1,6 @@
 import type {
   AddHttpServer,
+  ApprovalsPort,
   AuditQuery,
   AuditRow,
   ConnectEntries,
@@ -50,4 +51,6 @@ export interface ConsoleBackend {
   auditHistory(query: AuditQuery): Promise<AuditRow[]>;
   readonly live: LiveSource;
   usage(): Promise<UsageRow[]>;
+  /** Human approval of held calls and the rules that hold them. */
+  readonly approvals: ApprovalsPort;
 }
