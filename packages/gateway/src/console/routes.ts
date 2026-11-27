@@ -1,7 +1,8 @@
 // Route table for the console API. One array drives routing and the tests. Only POST /api/session is public.
 import type { ServerResponse } from 'node:http';
-import type { AuditKind, AuditQuery, ErrorCode, LiveEvent } from './types.js';
-import { ConsoleError } from './types.js';
+import { parseApprovalSettings } from '../approval/rules.js';
+import type { ApprovalDecision, ApprovalSettings, AuditKind, AuditQuery, ErrorCode, LiveEvent } from './types.js';
+import { APPROVAL_ROUTES, ConsoleError } from './types.js';
 import type { RouteContext, RouteDef, RouteResult } from './http.js';
 import { MAX_LIVE_STREAMS } from './http.js';
 import type { SessionStore } from './session.js';
@@ -55,7 +56,23 @@ export function pickLiveEvent(e: LiveEvent): LiveEvent {
   return out;
 }
 
-const AUDIT_KINDS: readonly string[] = ['list', 'call', 'method', 'identity', 'refresh'];
+const AUDIT_KINDS: readonly string[] = ['list', 'call', 'method', 'identity', 'refresh', 'approval'];
+
+/** A decision body is exactly `{decision: 'allow' | 'deny'}`. */
+function decisionBody(body: unknown): ApprovalDecision {
+  const o = obj(body);
+  if (Object.keys(o).length !== 1) throw bad();
+  const d = o['decision'];
+  if (d !== 'allow' && d !== 'deny') throw bad();
+  return d;
+}
+
+/** Rule settings go through the shared parser; any defect is `invalid_input`. */
+function settingsBody(body: unknown): ApprovalSettings {
+  const r = parseApprovalSettings(obj(body));
+  if (!r.ok) throw bad();
+  return r.settings;
+}
 
 function auditQuery(q: URLSearchParams): AuditQuery {
   const out: AuditQuery = {};
@@ -233,6 +250,22 @@ export function createRoutes(deps: RouteDeps): RouteDef[] {
     { method: 'GET', pattern: '/api/connect', handler: async (c) => json(await c.backend.connectEntries()) },
     { method: 'GET', pattern: '/api/usage', handler: async (c) => json(await c.backend.usage()) },
     { method: 'GET', pattern: '/api/audit', handler: async (c) => json(await c.backend.auditHistory(auditQuery(c.query))) },
+    { method: APPROVAL_ROUTES.list.method, pattern: APPROVAL_ROUTES.list.path, handler: async (c) => json(await c.backend.approvals.list()) },
+    {
+      method: APPROVAL_ROUTES.getRules.method,
+      pattern: APPROVAL_ROUTES.getRules.path,
+      handler: async (c) => json(await c.backend.approvals.getSettings()),
+    },
+    {
+      method: APPROVAL_ROUTES.setRules.method,
+      pattern: APPROVAL_ROUTES.setRules.path,
+      handler: async (c) => json(await c.backend.approvals.setSettings(settingsBody(c.body))),
+    },
+    {
+      method: APPROVAL_ROUTES.decide.method,
+      pattern: APPROVAL_ROUTES.decide.path,
+      handler: async (c) => json(await c.backend.approvals.decide(c.params['id'] as string, decisionBody(c.body))),
+    },
     { method: 'GET', pattern: '/api/live', handler: live },
     { method: 'GET', pattern: '/api/live/source', handler: async (c) => json(await c.backend.live.status()) },
     {

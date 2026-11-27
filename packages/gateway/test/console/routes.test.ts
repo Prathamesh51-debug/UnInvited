@@ -57,6 +57,12 @@ function fakeBackend(): Fake {
     listResourceMappings: rec('listResourceMappings', []),
     setResourceMapping: rec('setResourceMapping', { tool: 't', arg: 'path' }),
     removeResourceMapping: rec('removeResourceMapping', undefined),
+    approvals: {
+      list: rec('approvals.list', { pending: [] }),
+      decide: rec('approvals.decide', { id: 'x', decision: 'allow' }),
+      getSettings: rec('approvals.getSettings', { rules: [], holdMs: 15000, graceMs: 60000, maxPending: 20 }),
+      setSettings: rec('approvals.setSettings', { rules: [], holdMs: 15000, graceMs: 60000, maxPending: 20 }),
+    },
     live: {
       configure: async (url: string, session?: string) => {
         calls.push(['live.configure', [url, session]]);
