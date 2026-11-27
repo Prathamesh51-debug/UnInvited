@@ -2,3 +2,4 @@
 - Kiro features: specs (design Property 3 and the route table fixed the checks), property-based testing (fast-check command-style scenarios over 2-3 workspaces with interleaved holds, decisions, forged keys, guessed ids, cross-workspace invitations).
 - PBT catches: none. The hosted routes passed; a deliberately shared approvals store is detected by the same check.
 - Notes: the app router in apps/dashboard-server is not importable from the gateway package, so the test serves the real hosted console route table, key check, `createMcpHandler` and `gateways.approvals(id)` on 127.0.0.1.
+- Fix: replaced the `constructor(readonly world: World)` parameter property in isolation.property.test.ts with an explicit field (TS1294, erasableSyntaxOnly); gateway typecheck exits 0 and both tests pass.

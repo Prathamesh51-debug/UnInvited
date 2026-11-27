@@ -198,7 +198,10 @@ class Run {
   held: Held[] = [];
   counter = 0;
   violations: string[] = [];
-  constructor(readonly world: World) {}
+  readonly world: World;
+  constructor(world: World) {
+    this.world = world;
+  }
 
   fail(msg: string): void {
     this.violations.push(msg);
