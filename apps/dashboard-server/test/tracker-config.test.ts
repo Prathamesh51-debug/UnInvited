@@ -31,6 +31,11 @@ describe('loadTrackerConfig', () => {
     ['http url', JSON.stringify([{ alias: 'a', url: 'http://example.com/' }])],
     ['loopback url', JSON.stringify([{ alias: 'a', url: 'https://127.0.0.1/' }])],
     ['userinfo url', JSON.stringify([{ alias: 'a', url: 'https://u:p@example.com/' }])],
+    ['null entry', '[null]'],
+    ['array entry', '[[]]'],
+    ['missing url key', JSON.stringify([{ alias: 'a', link: ok.url }])],
+    ['non-string url', JSON.stringify([{ alias: 'a', url: 5 }])],
+    ['non-string alias', JSON.stringify([{ alias: 5, url: ok.url }])],
     ['too many', JSON.stringify(Array.from({ length: 21 }, (_, i) => ({ alias: `s${i}`, url: ok.url })))],
   ])('refuses %s, naming TRACKER_SERVERS', (_n, raw) => {
     try {
@@ -50,6 +55,10 @@ describe('loadTrackerConfig', () => {
     } catch (e) {
       expect((e as Error).message).not.toContain('sekret-value');
     }
+  });
+
+  it.each(['60000', '86400000'])('accepts the interval boundary %s', (v) => {
+    expect(loadTrackerConfig({ TRACKER_INTERVAL_MS: v }).intervalMs).toBe(Number(v));
   });
 
   it.each(['59999', '86400001', '0', 'abc', '1.5'])('bounds the interval: %s', (v) => {

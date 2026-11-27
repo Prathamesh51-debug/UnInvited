@@ -48,6 +48,22 @@ describe.each(factories)('tracker history store (%s)', (_name, make) => {
     await s.close();
   });
 
+  it('applies the cap per server and defaults to 200 rows', async () => {
+    const s = make({ maxRowsPerServer: 2 });
+    for (let i = 1; i <= 4; i++) await s.appendHistory('a', { atMs: i, kind: 'unreachable' });
+    await s.appendHistory('b', { atMs: 9, kind: 'unreachable' });
+    expect(await s.listHistory('a', 50)).toHaveLength(2);
+    expect(await s.listHistory('b', 50)).toHaveLength(1);
+    await s.close();
+
+    const d = make();
+    for (let i = 1; i <= 205; i++) await d.appendHistory('a', { atMs: i, kind: 'unreachable' });
+    const rows = await d.listHistory('a', 500);
+    expect(rows).toHaveLength(200);
+    expect(rows[rows.length - 1]?.atMs).toBe(6);
+    await d.close();
+  });
+
   it('rejects NUL characters and bad input', async () => {
     const s = make();
     await expect(s.appendHistory('a\u0000', { atMs: 1, kind: 'unreachable' })).rejects.toThrow(/NUL/);
