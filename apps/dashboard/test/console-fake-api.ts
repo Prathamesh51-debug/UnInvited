@@ -1,4 +1,4 @@
-import type { InvitationView, ServerView, StdioProposal, ToolView, UsageRow } from '@uninvited/gateway/console-types';
+import type { InvitationView, ServerView, StdioProposal, ToolView, UsageRow, WebhookView } from '@uninvited/gateway/console-types';
 import { ConsoleApiError, type ConsoleApi } from '../src/console/consoleApi';
 
 export interface FakeConsoleApi extends ConsoleApi {
@@ -15,7 +15,11 @@ export interface FakeConsoleApi extends ConsoleApi {
   usageRows: UsageRow[];
   /** `alias/tool` to the resource argument, as the backend would hold it. */
   mappings: Record<string, string>;
+  webhooks: WebhookView[];
 }
+
+/** The signing secret the fake hands out on webhook create. Tests look for it in the DOM. */
+export const FAKE_WEBHOOK_SECRET = 'WHSECRET-ABC-123';
 
 /** The token text the fake hands out on create and narrow. Tests look for it in the DOM. */
 export const FAKE_TOKEN = 'TOKEN-ABC-123';
@@ -61,6 +65,7 @@ export function makeFakeConsoleApi(): FakeConsoleApi {
     usageRows: [{ invitationId: 'inv1', revocationId: 'r1', used: 2, maxCalls: 5 }],
     failNext: null,
     mappings: {},
+    webhooks: [],
     async listResourceMappings(alias) {
       return Object.entries(api.mappings)
         .filter(([k]) => k.startsWith(`${alias}/`))
@@ -184,6 +189,27 @@ export function makeFakeConsoleApi(): FakeConsoleApi {
     },
     async usage() {
       return api.usageRows.map((r) => ({ ...r }));
+    },
+    async listWebhooks() {
+      return api.webhooks.map((w) => ({ ...w }));
+    },
+    async createWebhook(input) {
+      api.calls.push(`createWebhook ${JSON.stringify(input)}`);
+      if (api.failNext) throw api.failNext;
+      const webhook: WebhookView = {
+        id: `wh${api.webhooks.length + 1}`,
+        url: input.url,
+        format: input.format,
+        subscribedTypes: input.subscribedTypes,
+        createdAtMs: 1_700_000_000_000,
+      };
+      api.webhooks.push(webhook);
+      return { webhook: { ...webhook }, secret: FAKE_WEBHOOK_SECRET };
+    },
+    async removeWebhook(id) {
+      api.calls.push(`removeWebhook ${id}`);
+      if (api.failNext) throw api.failNext;
+      api.webhooks = api.webhooks.filter((w) => w.id !== id);
     },
   };
   return api;

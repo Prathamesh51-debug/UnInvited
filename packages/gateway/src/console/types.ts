@@ -64,6 +64,34 @@ export interface WorkspaceInfo {
   authority: string;
 }
 
+// ---- Change-watch webhooks. Types are defined in webhooks/types.ts and re-declared here so this
+// file stays import-free. They must stay structurally identical. ----
+
+export type WebhookEventType = 'tool_changed' | 'tool_quarantined' | 'call_denied' | 'identity_changed';
+export type WebhookFormat = 'generic' | 'slack' | 'discord';
+
+/** A webhook without its secret. */
+export interface WebhookView {
+  id: string;
+  url: string;
+  format: WebhookFormat;
+  subscribedTypes: WebhookEventType[];
+  createdAtMs: number;
+  disabledAtMs?: number;
+}
+
+export interface CreateWebhook {
+  url: string;
+  format: WebhookFormat;
+  subscribedTypes: WebhookEventType[];
+}
+
+/** The only result that carries the signing secret, shown once. */
+export interface CreatedWebhook {
+  webhook: WebhookView;
+  secret: string;
+}
+
 export type ServerTransport = 'http' | 'stdio';
 export type ServerStatus = 'connected' | 'unreachable' | 'policy_denied' | 'identity_changed';
 

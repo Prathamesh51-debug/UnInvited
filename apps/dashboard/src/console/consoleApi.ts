@@ -3,6 +3,8 @@ import type {
   ConnectEntries,
   CreateInvitation,
   CreatedInvitation,
+  CreatedWebhook,
+  CreateWebhook,
   InvitationView,
   NarrowInvitation,
   ResourceMapping,
@@ -11,6 +13,7 @@ import type {
   StdioProposal,
   ToolView,
   UsageRow,
+  WebhookView,
   WorkspaceInfo,
 } from '@uninvited/gateway/console-types';
 
@@ -51,6 +54,10 @@ export interface ConsoleApi {
   revokeInvitation(id: string): Promise<InvitationView>;
   connectEntries(): Promise<ConnectEntries>;
   usage(): Promise<UsageRow[]>;
+  listWebhooks(): Promise<WebhookView[]>;
+  /** The only call whose result carries a webhook secret. The caller must not store it. */
+  createWebhook(input: CreateWebhook): Promise<CreatedWebhook>;
+  removeWebhook(id: string): Promise<void>;
 }
 
 const MESSAGES: Record<string, string> = {
@@ -192,5 +199,8 @@ export function createConsoleApi(options: HttpApiOptions): ConsoleApi {
     revokeInvitation: (id) => call('POST', `/api/invitations/${enc(id)}/revoke`, {}),
     connectEntries: () => call('GET', '/api/connect'),
     usage: () => call('GET', '/api/usage'),
+    listWebhooks: () => call('GET', '/api/webhooks'),
+    createWebhook: (input) => call('POST', '/api/webhooks', input),
+    removeWebhook: (id) => call('DELETE', `/api/webhooks/${enc(id)}`),
   };
 }

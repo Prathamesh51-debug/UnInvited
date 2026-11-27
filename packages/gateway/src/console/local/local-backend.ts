@@ -22,6 +22,7 @@ import { createLiveSource } from './live.js';
 import { createServers } from './servers.js';
 import { createToolsModule } from './tools.js';
 import { createUsageReader } from './usage.js';
+import { createLocalWebhooksPort } from './webhooks.js';
 
 export interface LocalBackendOptions {
   /** Gateway config file the console edits and reads. */
@@ -66,6 +67,7 @@ export async function createLocalBackend(o: LocalBackendOptions): Promise<Consol
   const servers = createServers({ configPath, policy, connector, now });
   const tools = createToolsModule({ loadConfig: () => loadConfig(configPath), connector, now });
   const invitations = createInvitationService({ authority, keyDir, registryDir, revocationStore, now });
+  const webhooks = createLocalWebhooksPort({ policy, baseDir });
   const readUsage = createUsageReader({ budgets: () => invitations.budgets(), store: usageStore });
 
   async function rootKey() {
@@ -140,5 +142,8 @@ export async function createLocalBackend(o: LocalBackendOptions): Promise<Consol
       auditLog: config.auditLog,
       now: () => now().getTime(),
     }),
+    listWebhooks: () => webhooks.list(),
+    createWebhook: (input) => webhooks.create(input),
+    removeWebhook: (id) => webhooks.remove(id),
   };
 }

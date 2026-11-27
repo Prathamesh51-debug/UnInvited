@@ -1,7 +1,17 @@
 // Route table for the console API. One array drives routing and the tests. Only POST /api/session is public.
 import type { ServerResponse } from 'node:http';
 import { parseApprovalSettings } from '../approval/rules.js';
-import type { ApprovalDecision, ApprovalSettings, AuditKind, AuditQuery, ErrorCode, LiveEvent } from './types.js';
+import type {
+  ApprovalDecision,
+  ApprovalSettings,
+  AuditKind,
+  AuditQuery,
+  CreateWebhook,
+  ErrorCode,
+  LiveEvent,
+  WebhookEventType,
+  WebhookFormat,
+} from './types.js';
 import { APPROVAL_ROUTES, ConsoleError } from './types.js';
 import type { RouteContext, RouteDef, RouteResult } from './http.js';
 import { MAX_LIVE_STREAMS } from './http.js';
@@ -72,6 +82,24 @@ function settingsBody(body: unknown): ApprovalSettings {
   const r = parseApprovalSettings(obj(body));
   if (!r.ok) throw bad();
   return r.settings;
+}
+
+const WEBHOOK_FORMATS: readonly string[] = ['generic', 'slack', 'discord'];
+const WEBHOOK_TYPES: readonly string[] = ['tool_changed', 'tool_quarantined', 'call_denied', 'identity_changed'];
+
+/** A create body is exactly `{url, format, subscribedTypes}`; unknown keys and bad values are `invalid_input`. */
+function webhookBody(body: unknown): CreateWebhook {
+  const o = obj(body);
+  const keys = Object.keys(o);
+  if (keys.length !== 3 || !keys.every((k) => k === 'url' || k === 'format' || k === 'subscribedTypes')) throw bad();
+  const url = str(o, 'url');
+  const format = o['format'];
+  if (typeof format !== 'string' || !WEBHOOK_FORMATS.includes(format)) throw bad();
+  const types = o['subscribedTypes'];
+  if (!Array.isArray(types) || types.length === 0 || types.length > WEBHOOK_TYPES.length) throw bad();
+  for (const t of types) if (typeof t !== 'string' || !WEBHOOK_TYPES.includes(t)) throw bad();
+  if (new Set(types).size !== types.length) throw bad();
+  return { url, format: format as WebhookFormat, subscribedTypes: types as WebhookEventType[] };
 }
 
 function auditQuery(q: URLSearchParams): AuditQuery {
@@ -246,6 +274,21 @@ export function createRoutes(deps: RouteDeps): RouteDef[] {
       method: 'POST',
       pattern: '/api/invitations/:id/revoke',
       handler: async (c) => json(await c.backend.revokeInvitation(c.params['id'] as string)),
+    },
+    { method: 'GET', pattern: '/api/webhooks', handler: async (c) => json(await c.backend.listWebhooks()) },
+    {
+      method: 'POST',
+      pattern: '/api/webhooks',
+      // The only response that carries a webhook secret.
+      handler: async (c) => json(await c.backend.createWebhook(webhookBody(c.body)), 201),
+    },
+    {
+      method: 'DELETE',
+      pattern: '/api/webhooks/:id',
+      async handler(c) {
+        await c.backend.removeWebhook(c.params['id'] as string);
+        return { status: 204 };
+      },
     },
     { method: 'GET', pattern: '/api/connect', handler: async (c) => json(await c.backend.connectEntries()) },
     { method: 'GET', pattern: '/api/usage', handler: async (c) => json(await c.backend.usage()) },

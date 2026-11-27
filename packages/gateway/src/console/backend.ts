@@ -6,6 +6,8 @@ import type {
   ConnectEntries,
   CreateInvitation,
   CreatedInvitation,
+  CreatedWebhook,
+  CreateWebhook,
   InvitationView,
   LiveSource,
   NarrowInvitation,
@@ -15,6 +17,7 @@ import type {
   StdioProposal,
   ToolView,
   UsageRow,
+  WebhookView,
   WorkspaceInfo,
 } from './types.js';
 
@@ -53,4 +56,10 @@ export interface ConsoleBackend {
   usage(): Promise<UsageRow[]>;
   /** Human approval of held calls and the rules that hold them. */
   readonly approvals: ApprovalsPort;
+  /** Webhooks without secrets. */
+  listWebhooks(): Promise<WebhookView[]>;
+  /** The only method that returns a webhook secret. `policy_denied` or `invalid_input` for a bad URL, `too_many` at the limit. */
+  createWebhook(input: CreateWebhook): Promise<CreatedWebhook>;
+  /** `not_found` for an unknown id. */
+  removeWebhook(id: string): Promise<void>;
 }

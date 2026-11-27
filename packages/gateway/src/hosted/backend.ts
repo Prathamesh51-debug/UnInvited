@@ -528,6 +528,10 @@ export function createHostedBackend(o: HostedBackendOptions): HostedBackend {
     live,
     usage: (): Promise<UsageRow[]> => readUsage(),
     approvals: o.approvals ?? createEmptyApprovalsPort(),
+    // Hosted wiring is change-watch task 6.1.
+    listWebhooks: () => Promise.reject(new ConsoleError('invalid_input', 501)),
+    createWebhook: () => Promise.reject(new ConsoleError('invalid_input', 501)),
+    removeWebhook: () => Promise.reject(new ConsoleError('invalid_input', 501)),
 
     addDemoServer(alias = DEMO_DEFAULT_ALIAS) {
       if (demo === undefined) return Promise.reject(new ConsoleError('policy_denied', 403));
