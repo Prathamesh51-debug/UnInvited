@@ -14,9 +14,12 @@ import type { Registry } from './registry.js';
 import { createRouter } from './router.js';
 import { openSse } from './sse.js';
 import { serveStatic } from './static.js';
+import { renderTrackerPage, renderTrackerRss, MAX_PAGE_ROWS_PER_SERVER, MAX_RSS_ITEMS, TRACKER_CSS, TRACKER_CSS_PATH } from './tracker/routes.js';
+import type { TrackerHistoryRow, TrackerHistoryStore } from '@uninvited/gateway/hosted';
 
 export const MAX_ACTIVE_RUNS = 4;
 export const MAX_EVENT_STREAMS = 5;
+const TRACKER_CSS_ROUTE = TRACKER_CSS_PATH;
 const SCENARIO_NAME = /^[a-z-]{1,40}$/;
 
 export interface AppOptions {
@@ -33,6 +36,11 @@ export interface AppOptions {
   hosted?: HostedRuntime;
   /** Hosted idle-sweep period in ms; 0 disables the timer. Default 60 s. */
   hostedSweepMs?: number;
+  /**
+   * Tracker data, present only when the tracker is enabled (main.ts opens the store only then).
+   * Absent: /tracker, /tracker.rss and /tracker.css still answer, with the disabled empty state.
+   */
+  tracker?: { servers: readonly { alias: string }[]; store: TrackerHistoryStore };
 }
 
 export interface App {
@@ -198,6 +206,43 @@ export function createApp(opts: AppOptions): App {
   ];
   const router = createRouter(routes);
 
+  /** Origin for absolute feed links: the configured public origin, else the already validated Host header. */
+  const trackerBaseUrl = (req: IncomingMessage): string => {
+    const configured = config.hosted?.publicBaseUrl;
+    if (configured !== undefined) return configured;
+    return `${config.hsts ? 'https' : 'http'}://${req.headers.host ?? ''}`;
+  };
+
+  async function serveTracker(req: IncomingMessage, res: ServerResponse, path: string, method: string): Promise<void> {
+    if (method !== 'GET' && method !== 'HEAD') return fail(res, 405, 'method_not_allowed', { Allow: 'GET, HEAD' });
+    const t = limiter.take('tracker', clientIp(req));
+    if (!t.ok) return fail(res, 429, 'rate_limited', { 'Retry-After': t.retryAfterSeconds });
+    let type: string;
+    let body: string;
+    if (path === TRACKER_CSS_ROUTE) {
+      type = 'text/css; charset=utf-8';
+      body = TRACKER_CSS;
+    } else if (path === '/tracker.rss') {
+      type = 'application/rss+xml; charset=utf-8';
+      const rows: TrackerHistoryRow[] = opts.tracker === undefined ? [] : await opts.tracker.store.listHistory(undefined, MAX_RSS_ITEMS);
+      body = renderTrackerRss(rows, { baseUrl: trackerBaseUrl(req) });
+    } else {
+      type = 'text/html; charset=utf-8';
+      const servers = opts.tracker?.servers ?? [];
+      const byAlias = new Map<string, TrackerHistoryRow[]>();
+      if (opts.tracker !== undefined) {
+        for (const s of servers) byAlias.set(s.alias, await opts.tracker.store.listHistory(s.alias, MAX_PAGE_ROWS_PER_SERVER));
+      }
+      body = renderTrackerPage(servers, byAlias);
+    }
+    res.writeHead(200, {
+      'Content-Type': type,
+      'Content-Length': Buffer.byteLength(body),
+      'Cache-Control': 'public, max-age=60',
+    });
+    res.end(method === 'HEAD' ? undefined : body);
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse, note: { route: string; sandbox?: string }): Promise<void> {
     setSecurityHeaders(res, { hsts: config.hsts });
     const method = req.method ?? 'GET';
@@ -211,6 +256,10 @@ export function createApp(opts: AppOptions): App {
     if (!hostAllowed(req.headers.host, config.allowedHosts)) return fail(res, 403, 'host_not_allowed');
     if (method !== 'GET' && method !== 'HEAD' && !originAllowed(req.headers.origin, config.allowedHosts)) {
       return fail(res, 403, 'origin_not_allowed');
+    }
+    if (rawPath === '/tracker' || rawPath === '/tracker.rss' || rawPath === TRACKER_CSS_ROUTE) {
+      note.route = rawPath;
+      return serveTracker(req, res, rawPath, method);
     }
     if (hosted !== undefined && (await hosted.handle(req, res, rawPath, note))) return;
     const m = router.match(method, rawPath);

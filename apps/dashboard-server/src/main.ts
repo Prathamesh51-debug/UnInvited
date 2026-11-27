@@ -62,6 +62,7 @@ async function main(): Promise<void> {
   // Tracker: hosted mode only, and only with a non-empty TRACKER_SERVERS list. A bad entry stops startup.
   let tracker: TrackerHandle | undefined;
   let trackerStore: TrackerHistoryStore | undefined;
+  let trackerServers: { alias: string }[] | undefined;
   if (config.hosted !== undefined) {
     let trackerConfig;
     try {
@@ -80,11 +81,18 @@ async function main(): Promise<void> {
         process.stderr.write('config error: DATA_DIR: cannot open the tracker history\n');
         process.exit(1);
       }
+      trackerServers = trackerConfig.servers.map((s) => ({ alias: s.alias }));
       tracker = startTracker({ config: trackerConfig, store: trackerStore, connector: createHostedConnector() });
     }
   }
 
-  const app = createApp({ config, registry, scenarios: SCENARIOS, ...(hosted === undefined ? {} : { hosted }) });
+  const app = createApp({
+    config,
+    registry,
+    scenarios: SCENARIOS,
+    ...(hosted === undefined ? {} : { hosted }),
+    ...(trackerStore === undefined || trackerServers === undefined ? {} : { tracker: { servers: trackerServers, store: trackerStore } }),
+  });
   await new Promise<void>((resolve, reject) => {
     app.server.once('error', reject);
     app.server.listen(config.port, config.host, resolve);

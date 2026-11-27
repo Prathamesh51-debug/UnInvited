@@ -16,6 +16,8 @@ export interface GroupLimit {
 export const DEFAULT_GROUPS: Readonly<Record<string, GroupLimit>> = {
   create: { capacity: 5, refillPerMinute: 5 },
   run: { capacity: 10, refillPerMinute: 10 },
+  /** Public tracker page, feed and stylesheet (read-only, unauthenticated). */
+  tracker: { capacity: 30, refillPerMinute: 30 },
 };
 
 export type TakeResult = { ok: true } | { ok: false; retryAfterSeconds: number };
