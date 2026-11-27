@@ -277,14 +277,16 @@ describe('createWorkspaceGateways', () => {
       await waitPending(a.id);
       const before = gateways.approvals(a.id);
       gateways.invalidate(a.id);
-      // The gateway closing also tears down the in-flight HTTP exchange, so the client may never see the
-      // deny text; the audit line is the proof that the hold was denied and nothing was forwarded.
-      call.catch(() => undefined);
-      let lines: string[] = [];
-      for (let i = 0; i < 100 && !lines.some((l) => l.includes('"kind":"call"')); i++) {
-        await new Promise((r) => setTimeout(r, 20));
-        lines = await store.scope(a.id).audit.recent(20);
-      }
+      // Closing drains in-flight calls first, so the client receives the deny instead of a hang.
+      let timer: NodeJS.Timeout | undefined;
+      const timeout = new Promise<never>((_, rej) => {
+        timer = setTimeout(() => rej(new Error('client call hung after invalidate')), 4000);
+      });
+      const res = await Promise.race([call, timeout]).finally(() => clearTimeout(timer));
+      expect(res.isError).toBe(true);
+      // deniedText for approval_unavailable; the audit line below carries the reason code.
+      expect(JSON.stringify(res.content)).toContain('approval is unavailable');
+      const lines = await store.scope(a.id).audit.recent(20);
       const callLine = lines.find((l) => l.includes('"kind":"call"'))!;
       expect(callLine).toContain('"verdict":"DENY"');
       expect(callLine).toContain('approval_unavailable');

@@ -111,6 +111,8 @@ export function deniedText(
   return `UnInvited denied ${name} (${reasons.find((r) => r !== 'ok') ?? reasons[0] ?? 'method_denied'})`;
 }
 
+/** Longest close() waits for in-flight calls to finish with their deny before it forces the connection closed. */
+const CLOSE_DRAIN_MS = 2000;
 export function createGateway(opts: GatewayOptions): Gateway {
   const { config } = opts;
   const connector = opts.connector ?? defaultConnector;
@@ -127,6 +129,8 @@ export function createGateway(opts: GatewayOptions): Gateway {
   const upstreams = new Map<string, Upstream>();
   let agent: Server | undefined;
   const pending = new Set<Promise<void>>();
+  /** tools/call handlers still running; `close()` lets them finish with their deny before the connection drops. */
+  const inflight = new Set<Promise<unknown>>();
 
   const events = opts.events ?? createGatewayEvents();
 
@@ -413,7 +417,13 @@ export function createGateway(opts: GatewayOptions): Gateway {
       server.setRequestHandler('tools/call', ((
         request: { params: { name: string; arguments?: unknown } },
         ctx?: { mcpReq?: { signal?: AbortSignal } },
-      ) => handleCall(request.params.name, request.params.arguments, ctx?.mcpReq?.signal)) as never);
+      ) => {
+        const run = handleCall(request.params.name, request.params.arguments, ctx?.mcpReq?.signal);
+        inflight.add(run);
+        const done = (): void => void inflight.delete(run);
+        run.then(done, done);
+        return run;
+      }) as never);
       server.fallbackRequestHandler = async (request) => {
         await emit({ kind: 'method', verdict: 'DENY', reasons: ['method_denied'] });
         throw new ProtocolError(ProtocolErrorCode.MethodNotFound, `Method not found: ${request.method}`);
@@ -427,6 +437,19 @@ export function createGateway(opts: GatewayOptions): Gateway {
         await opts.approvalGate?.close();
       } catch {
         // best effort
+      }
+      // Held calls now end with their deny; give the client's response time to be written (bounded).
+      if (inflight.size > 0) {
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([
+          Promise.allSettled([...inflight]),
+          new Promise<void>((r) => {
+            timer = setTimeout(r, CLOSE_DRAIN_MS);
+          }),
+        ]);
+        clearTimeout(timer);
+        // The server sends each handler's result after its promise settles; let that write go out.
+        await new Promise<void>((r) => setImmediate(r));
       }
       await agent?.close();
       agent = undefined;
