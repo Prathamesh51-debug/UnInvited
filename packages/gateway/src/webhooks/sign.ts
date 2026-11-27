@@ -5,7 +5,7 @@ export const SIGNATURE_HEADER = 'X-UnInvited-Signature';
 export const TIMESTAMP_HEADER = 'X-UnInvited-Timestamp';
 
 const SIGNATURE_VERSION = 'v1';
-const SIGNATURE_PATTERN = /^v1=([0-9a-fA-F]{64})$/;
+const SIGNATURE_PATTERN = /^v1=([0-9a-f]{64})$/;
 // Canonical decimal seconds: no sign, no leading zeros, at most 15 digits (safe integer range).
 const TIMESTAMP_PATTERN = /^(?:0|[1-9][0-9]{0,14})$/;
 

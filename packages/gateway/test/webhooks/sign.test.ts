@@ -23,9 +23,9 @@ describe('verifySignature', () => {
   const verify = (header: string, nowSeconds = now, window = 300, b = body, t = ts, s = secret) =>
     verifySignature(s, b, t, header, nowSeconds, window);
 
-  it('accepts the matching signature, including uppercase hex', () => {
+  it('accepts the matching lowercase signature and rejects uppercase hex', () => {
     expect(verify(good)).toBe(true);
-    expect(verify(`v1=${good.slice(3).toUpperCase()}`)).toBe(true);
+    expect(verify(`v1=${good.slice(3).toUpperCase()}`)).toBe(false);
   });
 
   it('rejects a changed body, timestamp, or secret', () => {
