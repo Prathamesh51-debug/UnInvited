@@ -44,8 +44,18 @@ const RANK: Record<RiskSeverity, number> = { low: 1, medium: 2, high: 3 };
 
 // Format characters (zero-width, bidi controls, tag characters U+E0000-E007F, BOM), control characters
 // other than tab/newline/CR, and line/paragraph separators.
-const INVISIBLE_RUN_RE = /[\p{Cf}\p{Cc}\p{Zl}\p{Zp}\u180E]+/gu;
+const INVISIBLE_RUN_RE = /[\p{Cf}\p{Cc}\p{Zl}\p{Zp}\u180E\u{E0000}-\u{E007F}]+/gu;
 const INVISIBLE_ALLOWED_RE = /^[\t\n\r]+$/;
+// Tag characters and bidi override/embedding/isolate controls can hide or reorder text: high.
+const INVISIBLE_HIGH_RE = /[\u{E0000}-\u{E007F}\u202A-\u202E\u2066-\u2069]/u;
+// Zero-width characters and BOM only: medium. Any other run stays high.
+const INVISIBLE_MEDIUM_ONLY_RE = /^[\u200B\u200C\u200D\u2060\uFEFF]+$/u;
+
+/** Severity of one invisible run. A mixed run is the highest of its parts. */
+function invisibleRunSeverity(run: string): RiskSeverity {
+  if (INVISIBLE_HIGH_RE.test(run)) return 'high';
+  return INVISIBLE_MEDIUM_ONLY_RE.test(run) ? 'medium' : 'high';
+}
 
 const INSTRUCTION_RE = new RegExp(
   [
@@ -121,8 +131,14 @@ function safeField(path: string): string {
   return out;
 }
 
-function make(rule: RiskRuleId, field: string, value: string, index: number): RiskFinding {
-  return { rule, severity: SEVERITY[rule], field: safeField(field), excerpt: excerptAround(value, index) };
+function make(
+  rule: RiskRuleId,
+  field: string,
+  value: string,
+  index: number,
+  severity: RiskSeverity = SEVERITY[rule],
+): RiskFinding {
+  return { rule, severity, field: safeField(field), excerpt: excerptAround(value, index) };
 }
 
 /** Pattern-matches one string. Work is bounded by MAX_SCAN_CHARS. */
@@ -133,7 +149,7 @@ export function scanString(value: string, field: string): RiskFinding[] {
   let runs = 0;
   for (const m of text.matchAll(INVISIBLE_RUN_RE)) {
     if (INVISIBLE_ALLOWED_RE.test(m[0])) continue;
-    out.push(make('invisible_char', field, text, m.index));
+    out.push(make('invisible_char', field, text, m.index, invisibleRunSeverity(m[0])));
     if (++runs >= MAX_INVISIBLE_RUNS_PER_STRING) break;
   }
   const instruction = INSTRUCTION_RE.exec(text);

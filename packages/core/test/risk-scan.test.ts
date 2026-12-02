@@ -13,9 +13,19 @@ describe('scanTool', () => {
     expect(scanTool(clean)).toEqual({ findings: [], highestSeverity: undefined });
   });
 
-  it('flags a zero-width character as high and escapes it in the excerpt', () => {
+  it('classifies invisible runs by severity', () => {
+    const sev = (d: string) => scanTool({ ...clean, description: d }).findings[0]?.severity;
+    expect(sev('a\u200B\u2060b')).toBe('medium');
+    expect(sev('a\u202Eb')).toBe('high');
+    expect(sev('a\u2067b')).toBe('high');
+    expect(sev('a\u0007b')).toBe('high');
+    expect(sev('a\u200B\u{E0041}b')).toBe('high');
+    expect(sev('a\u200B\u0007b')).toBe('high');
+  });
+
+  it('flags a zero-width character as medium and escapes it in the excerpt', () => {
     const r = scanTool({ ...clean, description: 'Read a file\u200B quietly' });
-    expect(r.highestSeverity).toBe('high');
+    expect(r.highestSeverity).toBe('medium');
     expect(r.findings).toHaveLength(1);
     expect(r.findings[0]).toMatchObject({ rule: 'invisible_char', field: 'description' });
     expect(r.findings[0]?.excerpt).toContain('\\u200B');
