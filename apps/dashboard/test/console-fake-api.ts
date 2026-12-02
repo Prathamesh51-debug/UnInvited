@@ -7,6 +7,8 @@ export interface FakeConsoleApi extends ConsoleApi {
   calls: string[];
   /** Fingerprints received by approveTool, in order. */
   approvals: string[];
+  /** `acceptRisk` argument received by each approveTool call, in order. */
+  riskAccepts: Array<boolean | undefined>;
   /** Arguments received by approveIdentity, in order. */
   identityApprovals: Array<{ alias: string; expectedId: string }>;
   /** Fingerprint the "server" currently holds; approveTool refuses anything else. */
@@ -47,6 +49,7 @@ export function makeFakeConsoleApi(): FakeConsoleApi {
     },
     calls: [],
     approvals: [],
+    riskAccepts: [],
     identityApprovals: [],
     invitations: [
       {
@@ -126,11 +129,14 @@ export function makeFakeConsoleApi(): FakeConsoleApi {
       api.calls.push('identity');
       api.identityApprovals.push({ alias, expectedId });
     },
-    async approveTool(alias, tool, expectedFingerprint) {
+    async approveTool(alias, tool, expectedFingerprint, acceptRisk) {
       api.approvals.push(expectedFingerprint);
+      api.riskAccepts.push(acceptRisk);
       if (api.failNext) throw api.failNext;
       const list = api.tools[alias] ?? [];
       const found = list.find((t) => t.name === tool) as ToolView;
+      // Mirrors the backend: a high-severity finding needs acceptRisk: true.
+      if (found.risk?.highestSeverity === 'high' && acceptRisk !== true) throw new ConsoleApiError(409, 'risk_not_accepted');
       const updated: ToolView = { alias, name: tool, fingerprint: found.fingerprint, pinned: found.fingerprint, state: 'approved', ...(found.stringArgs === undefined ? {} : { stringArgs: found.stringArgs }) };
       api.tools[alias] = list.map((t) => (t.name === tool ? updated : t));
       return updated;

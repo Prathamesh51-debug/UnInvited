@@ -1,5 +1,5 @@
 import { Client } from '@modelcontextprotocol/client';
-import { canonicalize, fingerprintTool } from '@uninvited/core';
+import { canonicalize, fingerprintTool, scanTool } from '@uninvited/core';
 import type { FieldChange, ToolDefinition } from '@uninvited/core';
 import type { GatewayConfig } from '../../config.js';
 import type { ToolPin } from '../../lockfile.js';
@@ -25,7 +25,8 @@ export interface ToolsDeps {
 export interface ToolsModule {
   listTools(alias: string): Promise<ToolView[]>;
   approveIdentity(alias: string, expectedId: string): Promise<void>;
-  approveTool(alias: string, tool: string, expectedFingerprint: string): Promise<ToolView>;
+  /** Throws `risk_not_accepted` (409) for a high-severity finding unless `acceptRisk` is exactly `true`. */
+  approveTool(alias: string, tool: string, expectedFingerprint: string, acceptRisk?: boolean): Promise<ToolView>;
 }
 
 function cut(value: unknown): string {
@@ -103,6 +104,8 @@ export function createToolsModule(deps: ToolsDeps): ToolsModule {
     const diff = toDiff(ev.diff);
     if (diff !== undefined) out.diff = diff;
     out.stringArgs = stringArgsOf(tool.inputSchema);
+    const scan = scanTool(tool);
+    if (scan.highestSeverity !== undefined) out.risk = { findings: scan.findings, highestSeverity: scan.highestSeverity };
     return out;
   }
 
@@ -127,7 +130,7 @@ export function createToolsModule(deps: ToolsDeps): ToolsModule {
       });
     },
 
-    async approveTool(alias, tool, expectedFingerprint) {
+    async approveTool(alias, tool, expectedFingerprint, acceptRisk) {
       const { config, server, idOut, entry } = await context(alias);
       if (evaluateIdentity(entry?.identity, idOut.id).state !== 'approved') throw new ConsoleError('identity_not_approved', 409);
       const tools = await fetchTools(deps.connector, server, config.baseDir);
@@ -135,6 +138,8 @@ export function createToolsModule(deps: ToolsDeps): ToolsModule {
       if (current === undefined || fingerprintTool(current) !== expectedFingerprint) {
         throw new ConsoleError('changed_since_viewed', 409);
       }
+      // Server-side gate: the UI confirm is a convenience, this check is the enforcement.
+      if (scanTool(current).highestSeverity === 'high' && acceptRisk !== true) throw new ConsoleError('risk_not_accepted', 409);
       return lockPort.exclusive(async () => {
         const lock = await lockPort.read(config.lockfile);
         const next = approveServer(lock, alias, idOut.id, tools, tool, now());

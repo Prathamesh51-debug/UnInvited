@@ -46,7 +46,8 @@ export interface ConsoleApi {
   setResourceMapping(alias: string, tool: string, arg: string): Promise<ResourceMapping>;
   removeResourceMapping(alias: string, tool: string): Promise<void>;
   approveIdentity(alias: string, expectedId: string): Promise<void>;
-  approveTool(alias: string, tool: string, expectedFingerprint: string): Promise<ToolView>;
+  /** `acceptRisk` is sent as `acceptRisk: true` only after the operator confirms a high-severity finding. */
+  approveTool(alias: string, tool: string, expectedFingerprint: string, acceptRisk?: boolean): Promise<ToolView>;
   listInvitations(): Promise<InvitationView[]>;
   /** The only calls whose result carries token text. The caller must not store it. */
   createInvitation(input: CreateInvitation): Promise<CreatedInvitation>;
@@ -70,6 +71,7 @@ const MESSAGES: Record<string, string> = {
   upstream_unreachable: 'The upstream server could not be reached.',
   changed_since_viewed: 'The tool changed after you looked at it. Review the new version and approve again.',
   identity_not_approved: "This server's identity is not approved yet. Approve it with the CLI first.",
+  risk_not_accepted: 'This tool has a high-severity risk finding. Confirm the risk to approve it.',
   key_unavailable: 'The authority key could not be loaded.',
   registry_unreadable: 'The invitation registry could not be read.',
   usage_unreadable: 'The usage store could not be read.',
@@ -191,8 +193,11 @@ export function createConsoleApi(options: HttpApiOptions): ConsoleApi {
     removeResourceMapping: (alias, tool) => call('DELETE', `/api/servers/${enc(alias)}/resources/${enc(tool)}`),
     approveIdentity: (alias, expectedId) =>
       call('POST', `/api/servers/${enc(alias)}/identity/approve`, { expectedId }),
-    approveTool: (alias, tool, expectedFingerprint) =>
-      call('POST', `/api/servers/${enc(alias)}/tools/${enc(tool)}/approve`, { expectedFingerprint }),
+    approveTool: (alias, tool, expectedFingerprint, acceptRisk) =>
+      call('POST', `/api/servers/${enc(alias)}/tools/${enc(tool)}/approve`, {
+        expectedFingerprint,
+        ...(acceptRisk === true ? { acceptRisk: true } : {}),
+      }),
     listInvitations: () => call('GET', '/api/invitations'),
     createInvitation: (input) => call('POST', '/api/invitations', input),
     narrowInvitation: (input) => call('POST', `/api/invitations/${enc(input.parentId)}/narrow`, input),

@@ -484,13 +484,13 @@ export function createHostedBackend(o: HostedBackendOptions): HostedBackend {
       await tools.approveIdentity(alias, expectedId);
       changed();
     },
-    async approveTool(alias, tool, expectedFingerprint) {
+    async approveTool(alias, tool, expectedFingerprint, acceptRisk) {
       real(alias);
       const lock = await lockPort.read('');
       let approved = 0;
       for (const s of Object.values(lock.servers)) for (const t of Object.values(s.tools)) if (t.state === 'approved') approved++;
       if (approved >= quotas.tools && lock.servers[alias]?.tools[tool]?.state !== 'approved') throw tooMany();
-      const view = await tools.approveTool(alias, tool, expectedFingerprint);
+      const view = await tools.approveTool(alias, tool, expectedFingerprint, acceptRisk);
       changed();
       return view;
     },

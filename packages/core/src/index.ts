@@ -2,6 +2,8 @@ export { canonicalize, CanonicalizeError } from './canonicalize.js';
 export type { Json } from './canonicalize.js';
 export { fingerprintTool, diffTools, FINGERPRINT_FIELDS } from './fingerprint.js';
 export type { Fingerprint, FingerprintField, FieldChange, ToolDefinition } from './fingerprint.js';
+export { scanTool, scanString, walkJson, MAX_DESCRIPTION_LENGTH, MAX_EXCERPT_LENGTH } from './risk-scan.js';
+export type { RiskSeverity, RiskRuleId, RiskFinding, ScanResult } from './risk-scan.js';
 export { serverIdentity } from './server-identity.js';
 export type {
   FileDigest,

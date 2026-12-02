@@ -194,6 +194,32 @@ describe('console routes', () => {
     expect(fake.calls).toEqual([]);
   });
 
+  it('validates acceptRisk strictly and passes it to the backend only when exactly true', async () => {
+    const fake = fakeBackend();
+    const { s, session } = await boot(fake);
+    const url = '/api/servers/a/tools/t/approve';
+    for (const body of [
+      { expectedFingerprint: 'f', acceptRisk: 'true' },
+      { expectedFingerprint: 'f', acceptRisk: 1 },
+      { expectedFingerprint: 'f', acceptRisk: null },
+      { expectedFingerprint: 'f', extra: true },
+    ]) {
+      const r = await send(s, 'POST', url, { session, body });
+      expect([r.status, r.text]).toEqual([400, '{"error":"invalid_input"}']);
+    }
+    expect(fake.calls).toEqual([]);
+
+    await send(s, 'POST', url, { session, body: { expectedFingerprint: 'f', acceptRisk: true } });
+    expect(fake.calls[0]).toEqual(['approveTool', ['a', 't', 'f', true]]);
+    fake.calls.length = 0;
+    await send(s, 'POST', url, { session, body: { expectedFingerprint: 'f', acceptRisk: false } });
+    expect(fake.calls[0]).toEqual(['approveTool', ['a', 't', 'f']]);
+
+    fake.failWith = new ConsoleError('risk_not_accepted', 409);
+    const refused = await send(s, 'POST', url, { session, body: { expectedFingerprint: 'f' } });
+    expect([refused.status, refused.text]).toEqual([409, '{"error":"risk_not_accepted"}']);
+  });
+
   it('maps ConsoleError codes to statuses in one table and hides other errors', async () => {
     const fake = fakeBackend();
     const { s, session } = await boot(fake);

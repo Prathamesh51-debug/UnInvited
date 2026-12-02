@@ -125,7 +125,7 @@ export async function createLocalBackend(o: LocalBackendOptions): Promise<Consol
     setResourceMapping: (alias, tool, arg) => servers.setResourceMapping(alias, tool, arg),
     removeResourceMapping: (alias, tool) => servers.removeResourceMapping(alias, tool),
     approveIdentity: (alias, expectedId) => tools.approveIdentity(alias, expectedId),
-    approveTool: (alias, tool, expectedFingerprint) => tools.approveTool(alias, tool, expectedFingerprint),
+    approveTool: (alias, tool, expectedFingerprint, acceptRisk) => tools.approveTool(alias, tool, expectedFingerprint, acceptRisk),
     listInvitations: () => invitations.list(),
     createInvitation: (input) => invitations.create(input),
     narrowInvitation: (input) => invitations.narrow(input),

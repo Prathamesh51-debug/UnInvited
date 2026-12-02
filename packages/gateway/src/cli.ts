@@ -14,6 +14,9 @@
  *   2  bad input: unknown command, alias, or tool; bad config; corrupt lock; `approve <alias> <tool>`
  *      on an unapproved identity; identity cannot be computed. Nothing on stdout, one stderr line.
  *   3  upstream cannot connect or list. The lock is not written.
+ *   approve and diff print scanner findings as `! <tool> <severity> <rule> <field>: <excerpt>`. approve refuses
+ *   (exit 2, findings and a fixed message on stderr) a tool with a high-severity finding unless `--accept-risk`.
+ *   diff --ci adds a "Risk findings" table; findings never change its exit code.
  * `uninvited invite|narrow|check ...`, each with `[--key-dir <path>]` (default `~/.uninvited`):
  *   invite --tools a__x,b__y --prefix /p/ [--prefix ...] --expires 1h [--session ID] [--fingerprint a__x=sha256:...]
  *     prints the token and a newline on stdout (nothing else). Loads or creates the root key.
@@ -54,7 +57,7 @@ import {
   parseNameValue,
   parseWindow,
 } from './invitation-spec.js';
-import { canonicalize, diffTools, fingerprintTool } from '@uninvited/core';
+import { canonicalize, diffTools, fingerprintTool, scanTool } from '@uninvited/core';
 import type { ToolDefinition } from '@uninvited/core';
 import { loadConfig } from './config.js';
 import type { GatewayConfig } from './config.js';
@@ -198,8 +201,27 @@ function changeLines(before: ToolDefinition, after: ToolDefinition): string[] {
   return diffTools(before, after).map((c) => `~ ${c.field}: ${show(c.before)} -> ${show(c.after)}`);
 }
 
+const RISK_REFUSAL = 'refusing to approve: a tool has a high-severity risk finding; review it, then re-run with --accept-risk to approve anyway';
+
+/** One line per scanner finding. Excerpts and fields are already escaped by the scanner. */
+function riskLines(t: ToolDefinition): string[] {
+  return scanTool(t).findings.map((f) => `! ${t.name} ${f.severity} ${f.rule} ${f.field}: ${f.excerpt}`);
+}
+
 const mdCell = (s: string): string => s.replace(/[\r\n]+/g, ' ').replace(/\|/g, '\\|').replace(/`/g, "'");
 const mdCode = (s: string): string => `\`${mdCell(s)}\``;
+
+/** Markdown table of every scanner finding for these tools, or '' when there are none. */
+function riskSection(tools: readonly ToolDefinition[]): string {
+  const rows: string[] = [];
+  for (const t of tools) {
+    for (const f of scanTool(t).findings) {
+      rows.push(`| ${mdCode(t.name)} | ${f.severity} | ${mdCode(f.rule)} | ${mdCode(f.field)} | ${mdCode(f.excerpt)} |`);
+    }
+  }
+  if (rows.length === 0) return '';
+  return ['**Risk findings**\n', '| Tool | Severity | Rule | Field | Excerpt |', '|---|---|---|---|---|', ...rows, ''].join('\n');
+}
 
 /**
  * `diff --ci`: compares every configured server with the lock. Exit 1 iff a tool is added (or still
@@ -254,8 +276,10 @@ export async function runDiffCi(
     const removed = Object.entries(entry?.tools ?? {})
       .filter(([name, pin]) => !live.has(name) && pin.state !== 'pending')
       .map(([name]) => name);
+    // Findings are informational: they never change the exit code the identity and fingerprint checks set.
+    const risk = riskSection(tools);
     if (added.length + changed.length + removed.length === 0) {
-      sections.push(`${head}No differences (${tools.length} tools).\n`);
+      sections.push(`${head}No differences (${tools.length} tools).\n${risk}`);
       continue;
     }
     anyChange = true;
@@ -278,6 +302,7 @@ export async function runDiffCi(
       for (const n of removed) out.push(`| ${mdCode(n)} |`);
       out.push('');
     }
+    if (risk !== '') out.push(risk);
     sections.push(out.join('\n'));
   }
   const title = anyChange ? 'UnInvited change watch: changes found' : 'UnInvited change watch: no changes';
@@ -288,9 +313,13 @@ async function runPinning(argv: readonly string[], io: CliIo, deps: CliDeps): Pr
   const args: string[] = [];
   let configArg = 'uninvited.config.json';
   let ci = false;
+  let acceptRisk = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
-    if (a === '--config') {
+    if (a === '--accept-risk') {
+      if (acceptRisk) throw new BadInput('--accept-risk given twice');
+      acceptRisk = true;
+    } else if (a === '--config') {
       const v = argv[++i];
       if (v === undefined) throw new BadInput('--config needs a path');
       configArg = v;
@@ -318,6 +347,7 @@ async function runPinning(argv: readonly string[], io: CliIo, deps: CliDeps): Pr
     return result.exitCode;
   }
   const [command, alias, tool, ...extra] = args;
+  if (acceptRisk && command !== 'approve') throw new BadInput('--accept-risk only applies to approve');
   const max = command === 'status' ? 1 : 3;
   if (args.length > max || extra.length > 0 || (command !== 'status' && alias === undefined)) throw new BadInput(PINNING_USAGE);
 
@@ -378,6 +408,7 @@ async function runPinning(argv: readonly string[], io: CliIo, deps: CliDeps): Pr
       if (ev.state === 'approved') continue;
       lines.push(`${t.name}: ${ev.state}`);
       for (const c of ev.diff ?? []) lines.push(`~ ${c.field}: ${show(c.before)} -> ${show(c.after)}`);
+      lines.push(...riskLines(t));
     }
     if (lines.length === 0) return 0;
     io.stdout(`${lines.join('\n')}\n`);
@@ -392,6 +423,12 @@ async function runPinning(argv: readonly string[], io: CliIo, deps: CliDeps): Pr
   if (tool !== undefined && !tools.some((t) => t.name === tool)) throw new BadInput(`unknown tool: ${alias}/${tool}`);
   const next = approveServer(lock, server.alias, idOut.id, tools, tool, (deps.now ?? (() => new Date()))());
   const chosen = tools.filter((t) => tool === undefined || t.name === tool);
+  // Scan before anything is written: a high-severity finding refuses the whole approval.
+  const riskOut: string[] = chosen.flatMap((t) => riskLines(t));
+  if (!acceptRisk && chosen.some((t) => scanTool(t).highestSeverity === 'high')) {
+    io.stderr(riskOut.length > 0 ? `${riskOut.join('\n')}\n` : '');
+    throw new BadInput(RISK_REFUSAL);
+  }
   const lines: string[] = [];
   if (tool === undefined) lines.push(`approved ${alias}: identity ${idOut.id} and ${chosen.length} tools`);
   else lines.push(`approved ${alias}/${tool}`);
@@ -400,6 +437,7 @@ async function runPinning(argv: readonly string[], io: CliIo, deps: CliDeps): Pr
     const old = entry?.tools[t.name]?.definition;
     if (old !== undefined) for (const l of changeLines(old, t)) lines.push(`  ${l}`);
   }
+  lines.push(...riskOut);
   await writeLockAtomic(config.lockfile, next);
   io.stdout(`${lines.join('\n')}\n`);
   return 0;

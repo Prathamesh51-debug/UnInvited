@@ -23,6 +23,7 @@ const STATUS_BY_CODE: Readonly<Partial<Record<ErrorCode, number>>> = {
   conflict: 409,
   changed_since_viewed: 409,
   identity_not_approved: 409,
+  risk_not_accepted: 409,
   policy_denied: 403,
   upstream_unreachable: 502,
   config_invalid: 500,
@@ -253,8 +254,14 @@ export function createRoutes(deps: RouteDeps): RouteDef[] {
       method: 'POST',
       pattern: '/api/servers/:alias/tools/:tool/approve',
       async handler(c) {
-        const fp = str(obj(c.body), 'expectedFingerprint');
-        return json(await c.backend.approveTool(c.params['alias'] as string, c.params['tool'] as string, fp));
+        const o = obj(c.body);
+        // Strict body: only these two keys, and acceptRisk must be a boolean when present.
+        if (!Object.keys(o).every((k) => k === 'expectedFingerprint' || k === 'acceptRisk')) throw bad();
+        const fp = str(o, 'expectedFingerprint');
+        const accept = o['acceptRisk'];
+        if (accept !== undefined && typeof accept !== 'boolean') throw bad();
+        const params = [c.params['alias'] as string, c.params['tool'] as string, fp] as const;
+        return json(await (accept === true ? c.backend.approveTool(...params, true) : c.backend.approveTool(...params)));
       },
     },
     { method: 'GET', pattern: '/api/invitations', handler: async (c) => json(await c.backend.listInvitations()) },

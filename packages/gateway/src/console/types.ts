@@ -16,6 +16,8 @@ export type ErrorCode =
   | 'upstream_unreachable'
   | 'changed_since_viewed'
   | 'identity_not_approved'
+  /** The tool has a high-severity risk finding and the approval did not set `acceptRisk: true`. */
+  | 'risk_not_accepted'
   | 'key_unavailable'
   | 'registry_unreadable'
   | 'usage_unreadable'
@@ -138,6 +140,27 @@ export interface ToolDiffEntry {
   after: string;
 }
 
+/** Structurally identical to `RiskFinding` in `@uninvited/core`; re-declared so this file stays import-free. */
+export interface RiskFindingView {
+  rule: 'invisible_char' | 'instruction_phrase' | 'tool_or_secret_reference' | 'excessive_length' | 'encoded_blob';
+  severity: 'low' | 'medium' | 'high';
+  /** Dot/bracket path starting at `name`, `description`, or `inputSchema`. */
+  field: string;
+  /** Escaped, at most 80 characters, never a raw control or invisible character. */
+  excerpt: string;
+}
+
+export interface ToolRiskView {
+  findings: RiskFindingView[];
+  highestSeverity: 'low' | 'medium' | 'high';
+}
+
+/** Body of the tool approval request. `acceptRisk` must be exactly `true` to approve a high-severity tool. */
+export interface ApproveToolRequest {
+  expectedFingerprint: string;
+  acceptRisk?: boolean;
+}
+
 export interface ToolView {
   alias: string;
   name: string;
@@ -147,6 +170,8 @@ export interface ToolView {
   diff?: ToolDiffEntry[];
   /** Names of the top-level string properties of the tool's input schema, for choosing a resource argument. Absent when the schema was not read. */
   stringArgs?: string[];
+  /** Scanner findings for the tool's current definition. Absent when there are none or the definition was not read. */
+  risk?: ToolRiskView;
 }
 
 /** Which argument of a tool holds the resource path the authority check matches. Without one the tool is denied (`tool_unmapped`). */
