@@ -8,6 +8,7 @@ import { axeViolations, setWidth } from './console-axe';
 import { makeFakeConsoleApi } from './console-fake-api';
 import { makeFakeApprovalsApi } from './console-approvals-fake';
 import { fakeHostedApi, KEY, memoryStorage } from './hosted-fake';
+import { openMoreTab } from './console-more';
 
 afterEach(cleanup);
 
@@ -39,7 +40,7 @@ describe('hosted shell', () => {
     render(
       <HostedApp storage={storage} api={fakeHostedApi()} makeConsoleApi={() => makeFakeConsoleApi()} makeApprovals={() => makeFakeApprovalsApi()} />,
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Approvals' }));
+    await openMoreTab('Approvals');
     await screen.findByText('Nothing is waiting for approval.');
   });
 

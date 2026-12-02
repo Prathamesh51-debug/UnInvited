@@ -5,6 +5,7 @@ import { ConsoleApp } from '../src/console/ConsoleApp';
 import { ConsoleApiError } from '../src/console/consoleApi';
 import { axeViolations, setWidth } from './console-axe';
 import { FAKE_TOKEN, makeFakeConsoleApi } from './console-fake-api';
+import { openMoreTab } from './console-more';
 
 afterEach(() => {
   cleanup();
@@ -100,7 +101,7 @@ describe('Invitations view', () => {
 
   it('drops the token when the user leaves the view', async () => {
     const { container } = await createOne();
-    fireEvent.click(screen.getByRole('button', { name: 'Usage' }));
+    await openMoreTab('Usage');
     await screen.findByText(/calls used/);
     fireEvent.click(screen.getByRole('button', { name: 'Invitations' }));
     await screen.findByRole('heading', { name: 'study access' });

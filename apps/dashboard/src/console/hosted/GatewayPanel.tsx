@@ -72,7 +72,7 @@ function DemoControls({
 }
 
 /** The personal gateway URL, the Kiro mcp.json entry, and the demo controls. */
-export function GatewayPanel({ api, demo }: { api: ConsoleApi; demo?: DemoApi | undefined }) {
+export function GatewayPanel({ api, demo, onCopied }: { api: ConsoleApi; demo?: DemoApi | undefined; onCopied?: (() => void) | undefined }) {
   const [info, setInfo] = useState<WorkspaceInfo | null>(null);
   const [entries, setEntries] = useState<ConnectEntries | null>(null);
   const [error, setError] = useState('');
@@ -120,7 +120,7 @@ export function GatewayPanel({ api, demo }: { api: ConsoleApi; demo?: DemoApi | 
       )}
       {entries !== null && (
         <>
-          <ConnectEntriesPanel entries={entries} />
+          <ConnectEntriesPanel entries={entries} onCopied={onCopied} />
           <p className="cap">
             Replace <code>&lt;invitation&gt;</code> with an invitation from the Invitations view. UnInvited never writes{' '}
             <code>.kiro/settings/</code>, so you paste this entry into your Kiro <code>mcp.json</code> yourself.

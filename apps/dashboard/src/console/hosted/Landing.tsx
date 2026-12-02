@@ -8,8 +8,11 @@ export function Landing({
   onCreated,
   onAccepted,
   note,
+  tracker = false,
 }: {
   api: HostedApi;
+  /** Show the tracker link; true only when the status reports configured tracker servers. */
+  tracker?: boolean;
   onCreated: (created: { id: string; key: string }) => void;
   onAccepted: (key: string) => void;
   note?: string;
@@ -51,6 +54,11 @@ export function Landing({
             <a className="plain-btn" href={HOSTED_ROUTES.watch}>
               Watch the demo
             </a>
+            {tracker && (
+              <a className="plain-btn" href={HOSTED_ROUTES.tracker}>
+                Tool change tracker
+              </a>
+            )}
           </div>
           {error !== '' && (
             <p className="notice" role="alert">

@@ -105,7 +105,7 @@ async function callDemo(id: string, token: string, path: string): Promise<boolea
 describe('hosted client against the real hosted server', () => {
   it('runs create, info, demo, approve, map, invite, live, changeling and rotate through the client modules', async () => {
     const hosted = createHostedApi(toServer);
-    expect(await hosted.status()).toEqual({ hosted: true, ephemeral: true });
+    expect(await hosted.status()).toEqual({ hosted: true, ephemeral: true, tracker: false });
 
     const { id, key } = await hosted.createWorkspace();
     expect(await hosted.checkKey(key)).toBe(true);

@@ -8,6 +8,7 @@ import { HostedApp } from '../src/console/hosted/HostedApp';
 import { axeViolations, setWidth } from './console-axe';
 import { FAKE_TOKEN, makeFakeConsoleApi, type FakeConsoleApi } from './console-fake-api';
 import { fakeHostedApi, KEY, memoryStorage } from './hosted-fake';
+import { openMoreTab } from './console-more';
 
 afterEach(cleanup);
 
@@ -41,7 +42,7 @@ function fakeDemo(): DemoApi & { calls: string[] } {
   };
 }
 
-function open(fake: FakeConsoleApi, demo: DemoApi = fakeDemo(), status = { hosted: true, ephemeral: false }) {
+function open(fake: FakeConsoleApi, demo: DemoApi = fakeDemo(), status = { hosted: true, ephemeral: false, tracker: false }) {
   const storage = memoryStorage();
   storage.setItem(KEY_STORAGE_KEY, KEY);
   return render(
@@ -62,13 +63,13 @@ describe('ephemeral banner', () => {
   });
 
   it('is absent when the workspace reports persistent storage', async () => {
-    open(hostedFake(false), fakeDemo(), { hosted: true, ephemeral: true });
+    open(hostedFake(false), fakeDemo(), { hosted: true, ephemeral: true, tracker: false });
     await screen.findByText('Add an http server');
     await waitFor(() => expect(screen.queryByTestId('ephemeral-banner')).toBeNull());
   });
 
   it('falls back to the public status when the workspace says nothing', async () => {
-    open(makeFakeConsoleApi(), fakeDemo(), { hosted: true, ephemeral: true });
+    open(makeFakeConsoleApi(), fakeDemo(), { hosted: true, ephemeral: true, tracker: false });
     await screen.findByTestId('ephemeral-banner');
   });
 });
@@ -167,7 +168,7 @@ describe('live in hosted mode', () => {
         })}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Live' }));
+    await openMoreTab('Live');
     await screen.findByRole('heading', { name: 'Live' });
     expect(screen.queryByText('Gateway to watch')).toBeNull();
   });

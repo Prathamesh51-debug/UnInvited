@@ -7,7 +7,7 @@ import { ConsoleApiError } from '../consoleApi';
 export const HOSTED_ROUTES = {
   /** POST, public, no body. 201 `{ id, key }`; 429 rate limited; 503 capacity. */
   create: '/api/workspaces',
-  /** GET, public. 200 `{ hosted: boolean, ephemeral: boolean }`. */
+  /** GET, public. 200 `{ hosted: boolean, ephemeral: boolean, tracker: boolean }`. */
   status: '/api/hosted/status',
   /** Prefix for the console routes, authenticated by the workspace key as a bearer. */
   consoleBase: '/api/ws',
@@ -23,6 +23,8 @@ export const HOSTED_ROUTES = {
   live: '/api/ws/live',
   /** Page path of the scripted scenario dashboard. */
   watch: '/watch',
+  /** Page path of the public tracker. Linked only when the status reports `tracker: true`. */
+  tracker: '/tracker',
 } as const;
 
 /** The workspace key lives in localStorage and travels only in an Authorization header. */
@@ -37,6 +39,8 @@ export interface KeyStorage {
 export interface HostedStatus {
   hosted: boolean;
   ephemeral: boolean;
+  /** True when the operator configured at least one tracker server. */
+  tracker: boolean;
 }
 
 export interface CreatedWorkspace {
@@ -73,7 +77,8 @@ export function createHostedApi(doFetch: typeof fetch = (...a) => fetch(...a)): 
     async status() {
       const res = await get(HOSTED_ROUTES.status);
       if (!res.ok) throw await failure(res);
-      return (await res.json()) as HostedStatus;
+      const body = (await res.json()) as Partial<Record<keyof HostedStatus, unknown>>;
+      return { hosted: body.hosted === true, ephemeral: body.ephemeral === true, tracker: body.tracker === true };
     },
     async createWorkspace() {
       const res = await doFetch(HOSTED_ROUTES.create, {

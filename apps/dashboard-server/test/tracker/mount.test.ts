@@ -28,6 +28,17 @@ describe('tracker routes mounted', () => {
     expect(css.headers['content-type']).toBe('text/css; charset=utf-8');
   });
 
+  it('reports tracker presence on the hosted status endpoint', async () => {
+    h = await startHarness();
+    expect((await send(h, 'GET', '/api/hosted/status')).text).toContain('"tracker":false');
+    await h.close();
+    h = await startHarness({ app: { tracker: { servers: [], store: createMemoryTrackerStore() } } });
+    expect((await send(h, 'GET', '/api/hosted/status')).text).toContain('"tracker":false');
+    await h.close();
+    h = await startHarness({ app: { tracker: { servers: [{ alias: 'demo' }], store: createMemoryTrackerStore() } } });
+    expect((await send(h, 'GET', '/api/hosted/status')).text).toContain('"tracker":true');
+  });
+
   it('renders stored history and absolute feed links from the Host header', async () => {
     const store = createMemoryTrackerStore();
     await store.appendHistory('demo', {

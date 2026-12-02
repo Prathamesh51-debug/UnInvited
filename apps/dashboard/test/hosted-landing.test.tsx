@@ -16,6 +16,25 @@ describe('landing', () => {
     expect(screen.getByRole('link', { name: 'Watch the demo' }).getAttribute('href')).toBe(HOSTED_ROUTES.watch);
   });
 
+  it('omits the tracker link when the status says tracker is false', async () => {
+    render(<HostedApp storage={memoryStorage()} api={fakeHostedApi()} makeConsoleApi={() => makeFakeConsoleApi()} />);
+    await screen.findByRole('button', { name: 'Create workspace' });
+    expect(screen.queryByRole('link', { name: 'Tool change tracker' })).toBeNull();
+  });
+
+  it('shows the tracker link on the landing page and after sign-in when the status says tracker is true', async () => {
+    const api = fakeHostedApi({ status: async () => ({ hosted: true, ephemeral: false, tracker: true }) });
+    const storage = memoryStorage();
+    const { unmount } = render(<HostedApp storage={storage} api={api} makeConsoleApi={() => makeFakeConsoleApi()} />);
+    const link = await screen.findByRole('link', { name: 'Tool change tracker' });
+    expect(link.getAttribute('href')).toBe(HOSTED_ROUTES.tracker);
+    unmount();
+    storage.setItem(KEY_STORAGE_KEY, KEY);
+    render(<HostedApp storage={storage} api={api} makeConsoleApi={() => makeFakeConsoleApi()} />);
+    const nav = await screen.findByRole('link', { name: 'Tracker' });
+    expect(nav.getAttribute('href')).toBe(HOSTED_ROUTES.tracker);
+  });
+
   it('shows the new key once with a warning, stores it, and drops it from the DOM after the dialog closes', async () => {
     const storage = memoryStorage();
     render(<HostedApp storage={storage} api={fakeHostedApi()} makeConsoleApi={() => makeFakeConsoleApi()} />);

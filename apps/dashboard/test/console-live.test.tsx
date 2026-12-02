@@ -11,6 +11,7 @@ import { LiveView } from '../src/console/LiveView';
 import { MAX_NOTES, createFrameParser, parseLiveEvent } from '../src/console/liveModel';
 import { axeViolations, setWidth } from './console-axe';
 import { makeFakeConsoleApi } from './console-fake-api';
+import { openMoreTab } from './console-more';
 
 afterEach(() => {
   cleanup();
@@ -169,7 +170,7 @@ describe('Live view', () => {
 
   it('is a tab of the console shell when a live api is given', async () => {
     render(<ConsoleApp api={makeFakeConsoleApi()} live={makeFakeLive()} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Live' }));
+    await openMoreTab('Live');
     await screen.findByRole('heading', { name: 'Live' });
   });
 });

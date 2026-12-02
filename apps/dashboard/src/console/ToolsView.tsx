@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ServerView, ToolState, ToolView } from '@uninvited/gateway/console-types';
 import { DiffTable } from '../components/DiffTable';
+import { QuarantineStamp } from './QuarantineStamp';
 import { describeError, ConsoleApiError, type ConsoleApi } from './consoleApi';
 
 const STATE_TEXT: Record<ToolState, string> = {
@@ -101,11 +102,20 @@ export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias
     }
   };
 
-  const approve = async (tool: ToolView) => {
+  /** Name of the high-risk tool whose second confirm is showing. */
+  const [confirming, setConfirming] = useState('');
+
+  const approve = async (tool: ToolView, acceptRisk = false) => {
     setError('');
+    // A high-severity finding needs a second, explicit confirm. The backend enforces this too.
+    if (tool.risk?.highestSeverity === 'high' && !acceptRisk) {
+      setConfirming(tool.name);
+      return;
+    }
+    setConfirming('');
     try {
       // Send the fingerprint the user is looking at, so a change since then is refused.
-      const updated = await api.approveTool(tool.alias, tool.name, tool.fingerprint);
+      const updated = await api.approveTool(tool.alias, tool.name, tool.fingerprint, acceptRisk ? true : undefined);
       setTools((cur) => (cur ?? []).map((t) => (t.name === tool.name ? updated : t)));
     } catch (err) {
       setError(describeError(err));
@@ -175,6 +185,7 @@ export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias
               </p>
               {(t.state === 'changed' || t.state === 'quarantined') && (
                 <>
+                  <QuarantineStamp tool={t.name} alias={t.alias} reason={t.state === 'changed' ? 'tool_changed' : 'tool_quarantined'} />
                   {t.pinned !== undefined && (
                     <p>
                       Invited fingerprint: <code>{t.pinned}</code>
@@ -182,6 +193,18 @@ export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias
                   )}
                   {t.diff !== undefined && t.diff.length > 0 && <DiffTable rows={t.diff} />}
                 </>
+              )}
+              {t.risk !== undefined && t.risk.findings.length > 0 && (
+                <div className="risk" role="group" aria-label={`Risk findings for ${t.name}`}>
+                  <p className={t.risk.highestSeverity === 'high' ? 'status bad' : 'status'}>Risk: {t.risk.highestSeverity}</p>
+                  <ul>
+                    {t.risk.findings.map((f, i) => (
+                      <li key={`${f.rule}-${f.field}-${i}`}>
+                        <strong>{f.severity}</strong> {f.rule} at <code>{f.field}</code>: <code>{f.excerpt}</code>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
               {(t.stringArgs !== undefined || mapped[t.name] !== undefined) && (
                 <label className="pick">
@@ -200,6 +223,17 @@ export function ToolsView({ api, initialAlias }: { api: ConsoleApi; initialAlias
                 <div className="form-actions">
                   <button type="button" className="plain-btn primary" onClick={() => void approve(t)}>
                     Approve {t.name}
+                  </button>
+                </div>
+              )}
+              {t.state !== 'approved' && confirming === t.name && (
+                <div className="form-actions" role="group" aria-label={`Confirm risk for ${t.name}`}>
+                  <p className="notice">This tool has a high-severity risk finding. Approve it anyway?</p>
+                  <button type="button" className="plain-btn primary" onClick={() => void approve(t, true)}>
+                    Approve {t.name} anyway
+                  </button>
+                  <button type="button" className="plain-btn" onClick={() => setConfirming('')}>
+                    Cancel
                   </button>
                 </div>
               )}

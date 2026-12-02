@@ -14,7 +14,7 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({ text, label, onCopied }: { text: string; label: string; onCopied?: (() => void) | undefined }) {
   const [note, setNote] = useState('');
   return (
     <>
@@ -22,7 +22,10 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
         type="button"
         className="plain-btn"
         onClick={() => {
-          void copyText(text).then((ok) => setNote(ok ? 'Copied.' : 'Copy failed. Select the text and copy it by hand.'));
+          void copyText(text).then((ok) => {
+            setNote(ok ? 'Copied.' : 'Copy failed. Select the text and copy it by hand.');
+            if (ok) onCopied?.();
+          });
         }}
       >
         {label}
@@ -34,7 +37,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
   );
 }
 
-function EntryBlock({ entry, kind, token }: { entry: McpEntry; kind: string; token?: string }) {
+function EntryBlock({ entry, kind, token, onCopied }: { entry: McpEntry; kind: string; token?: string; onCopied?: (() => void) | undefined }) {
   // The fill happens here, in browser memory only. The server only ever sends the placeholder.
   const json = token === undefined ? entry.json : entry.json.split(PLACEHOLDER).join(token);
   const textId = `entry-${kind}`;
@@ -48,23 +51,23 @@ function EntryBlock({ entry, kind, token }: { entry: McpEntry; kind: string; tok
       </label>
       <textarea id={textId} className="entry-text" readOnly rows={8} value={json} spellCheck={false} />
       <div className="form-actions">
-        <CopyButton text={json} label={`Copy ${kind} entry`} />
+        <CopyButton text={json} label={`Copy ${kind} entry`} onCopied={onCopied} />
       </div>
     </div>
   );
 }
 
 /** The two entries. With `token`, the placeholder is replaced in memory for display and copying. */
-export function ConnectEntriesPanel({ entries, token }: { entries: ConnectEntries; token?: string }) {
+export function ConnectEntriesPanel({ entries, token, onCopied }: { entries: ConnectEntries; token?: string; onCopied?: (() => void) | undefined }) {
   return (
     <>
-      {entries.stdio !== undefined && <EntryBlock entry={entries.stdio} kind="stdio" {...(token === undefined ? {} : { token })} />}
-      <EntryBlock entry={entries.http} kind="http" {...(token === undefined ? {} : { token })} />
+      {entries.stdio !== undefined && <EntryBlock entry={entries.stdio} kind="stdio" onCopied={onCopied} {...(token === undefined ? {} : { token })} />}
+      <EntryBlock entry={entries.http} kind="http" onCopied={onCopied} {...(token === undefined ? {} : { token })} />
     </>
   );
 }
 
-export function ConnectView({ api }: { api: ConsoleApi }) {
+export function ConnectView({ api, onCopied }: { api: ConsoleApi; onCopied?: (() => void) | undefined }) {
   const [entries, setEntries] = useState<ConnectEntries | null>(null);
   const [error, setError] = useState('');
 
@@ -95,7 +98,7 @@ export function ConnectView({ api }: { api: ConsoleApi }) {
           {error}
         </p>
       )}
-      {entries === null ? error === '' && <p className="cap">Loading entries…</p> : <ConnectEntriesPanel entries={entries} />}
+      {entries === null ? error === '' && <p className="cap">Loading entries…</p> : <ConnectEntriesPanel entries={entries} onCopied={onCopied} />}
     </section>
   );
 }

@@ -5,6 +5,7 @@ import { ConsoleApp } from '../src/console/ConsoleApp';
 import { ConsoleApiError } from '../src/console/consoleApi';
 import { axeViolations, setWidth } from './console-axe';
 import { FAKE_WEBHOOK_SECRET, makeFakeConsoleApi } from './console-fake-api';
+import { openMoreTab } from './console-more';
 
 afterEach(() => {
   cleanup();
@@ -15,7 +16,7 @@ afterEach(() => {
 
 async function openWebhooks(api = makeFakeConsoleApi(), hosted = false) {
   const view = render(<ConsoleApp api={api} hosted={hosted} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Webhooks' }));
+  await openMoreTab('Webhooks');
   await screen.findByRole('heading', { name: 'Webhooks' });
   return { api, ...view };
 }

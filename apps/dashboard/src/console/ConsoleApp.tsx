@@ -13,20 +13,25 @@ import { ApprovalRulesView } from './ApprovalRulesView';
 import { createApprovalsApi, type ApprovalsApi } from './approvalsApi';
 import { GatewayPanel } from './hosted/GatewayPanel';
 import type { DemoApi } from './hosted/hostedApi';
+import { FirstRunChecklist } from './FirstRunChecklist';
 
-const VIEWS = [
+const PRIMARY_VIEWS = [
   { id: 'servers', label: 'Servers' },
   { id: 'tools', label: 'Tools' },
   { id: 'invitations', label: 'Invitations' },
-  { id: 'webhooks', label: 'Webhooks' },
   { id: 'connect', label: 'Connect' },
   { id: 'gateway', label: 'Gateway' },
-  { id: 'approvals', label: 'Approvals' },
-  { id: 'live', label: 'Live' },
-  { id: 'usage', label: 'Usage' },
 ] as const;
 
-type ViewId = (typeof VIEWS)[number]['id'];
+/** Advanced views, kept under the More disclosure. */
+const MORE_VIEWS = [
+  { id: 'approvals', label: 'Approvals' },
+  { id: 'webhooks', label: 'Webhooks' },
+  { id: 'usage', label: 'Usage' },
+  { id: 'live', label: 'Live' },
+] as const;
+
+type ViewId = (typeof PRIMARY_VIEWS)[number]['id'] | (typeof MORE_VIEWS)[number]['id'];
 
 /** The console shell: masthead, view switcher, and the active view. */
 export function ConsoleApp({
@@ -54,6 +59,9 @@ export function ConsoleApp({
   const [view, setView] = useState<ViewId>('servers');
   const [alias, setAlias] = useState<string | undefined>(undefined);
   const [approvalSignal, setApprovalSignal] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [copySignal, setCopySignal] = useState(0);
+  const onCopied = () => setCopySignal((n) => n + 1);
 
   // Refetch pending approvals as soon as the gateway reports an approval_ event. The view's own timer is the fallback.
   useEffect(() => {
@@ -71,6 +79,22 @@ export function ConsoleApp({
     return () => ctl.abort();
   }, [live, approvals]);
 
+  const moreViews = MORE_VIEWS.filter(
+    (v) => (v.id !== 'live' || live !== undefined) && (v.id !== 'approvals' || approvals !== undefined),
+  );
+  const moreActive = moreViews.some((v) => v.id === view);
+  const tab = (v: { id: ViewId; label: string }) => (
+    <button
+      key={v.id}
+      type="button"
+      className={v.id === view ? 'view-tab on' : 'view-tab'}
+      aria-current={v.id === view ? 'page' : undefined}
+      onClick={() => setView(v.id)}
+    >
+      {v.label}
+    </button>
+  );
+
   return (
     <div className="app page console">
       <header className="top">
@@ -81,20 +105,25 @@ export function ConsoleApp({
         {actions}
       </header>
       <nav aria-label="Console views" className="views">
-        {VIEWS.filter((v) => (v.id !== 'live' || live !== undefined) && (v.id !== 'gateway' || hosted) && (v.id !== 'approvals' || approvals !== undefined)).map((v) => (
+        {PRIMARY_VIEWS.filter((v) => v.id !== 'gateway' || hosted).map(tab)}
+        {moreViews.length > 0 && (
           <button
-            key={v.id}
             type="button"
-            className={v.id === view ? 'view-tab on' : 'view-tab'}
-            aria-current={v.id === view ? 'page' : undefined}
-            onClick={() => setView(v.id)}
+            className={moreOpen || moreActive ? 'view-tab more on' : 'view-tab more'}
+            aria-expanded={moreOpen || moreActive}
+            aria-controls="more-views"
+            onClick={() => setMoreOpen(!(moreOpen || moreActive))}
           >
-            {v.label}
+            More
           </button>
-        ))}
+        )}
+        <div id="more-views" className="more-views" hidden={!(moreOpen || moreActive)}>
+          {moreViews.map(tab)}
+        </div>
       </nav>
       <main className="console-main">
         {banner}
+        <FirstRunChecklist api={api} hosted={hosted} refreshKey={view} copySignal={copySignal} />
         {view === 'servers' && (
           <ServersView
             api={api}
@@ -108,8 +137,8 @@ export function ConsoleApp({
         {view === 'tools' && <ToolsView api={api} initialAlias={alias} />}
         {view === 'invitations' && <InvitationsView api={api} />}
         {view === 'webhooks' && <WebhooksView api={api} />}
-        {view === 'connect' && <ConnectView api={api} />}
-        {view === 'gateway' && hosted && <GatewayPanel api={api} demo={demo} />}
+        {view === 'connect' && <ConnectView api={api} onCopied={onCopied} />}
+        {view === 'gateway' && hosted && <GatewayPanel api={api} demo={demo} onCopied={onCopied} />}
         {view === 'approvals' && approvals !== undefined && (
           <>
             <ApprovalsView api={approvals} refreshSignal={approvalSignal} />

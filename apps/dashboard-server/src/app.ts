@@ -124,7 +124,11 @@ export function createApp(opts: AppOptions): App {
       pattern: '/api/hosted/status',
       value: {
         handler: ({ res }) =>
-          sendJson(res, 200, { hosted: config.hosted !== undefined, ephemeral: config.hosted !== undefined && !config.hosted.persistent }),
+          sendJson(res, 200, {
+            hosted: config.hosted !== undefined,
+            ephemeral: config.hosted !== undefined && !config.hosted.persistent,
+            tracker: opts.tracker !== undefined && opts.tracker.servers.length > 0,
+          }),
       },
     },
     {

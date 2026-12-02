@@ -8,6 +8,7 @@ import { makeFakeConsoleApi } from './console-fake-api';
 import { makeFakeApprovalsApi } from './console-approvals-fake';
 import type { LiveApi } from '../src/console/liveApi';
 import { createApprovalsApi } from '../src/console/approvalsApi';
+import { openMoreTab } from './console-more';
 
 afterEach(() => {
   cleanup();
@@ -165,7 +166,7 @@ describe('Approvals tab', () => {
     expect(screen.queryByRole('button', { name: 'Approvals' })).toBeNull();
     unmount();
     render(<ConsoleApp api={makeFakeConsoleApi()} approvals={makeFakeApprovalsApi([pending])} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Approvals' }));
+    await openMoreTab('Approvals');
     await screen.findByRole('heading', { name: 'crypt/read_file' });
   });
 
@@ -179,7 +180,7 @@ describe('Approvals tab', () => {
     } as unknown as LiveApi;
     const approvals = makeFakeApprovalsApi();
     render(<ConsoleApp api={makeFakeConsoleApi()} live={live} approvals={approvals} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Approvals' }));
+    await openMoreTab('Approvals');
     await screen.findByText('Nothing is waiting for approval.');
     approvals.pending = [pending];
     act(() => emit('call_allowed'));
@@ -204,7 +205,7 @@ describe('Approvals tab', () => {
     const { container } = render(
       <ConsoleApp api={makeFakeConsoleApi()} approvals={makeFakeApprovalsApi([pending])} />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Approvals' }));
+    await openMoreTab('Approvals');
     await screen.findByRole('heading', { name: 'crypt/read_file' });
     await screen.findByRole('heading', { name: /rules/i });
     expect(await axeViolations(container)).toEqual([]);

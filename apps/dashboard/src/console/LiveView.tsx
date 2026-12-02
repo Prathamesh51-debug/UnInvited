@@ -16,6 +16,11 @@ import {
   type Note,
 } from './liveModel';
 
+import { QuarantineStamp, isStampedEvent } from './QuarantineStamp';
+
+/** Most stamped cards shown above the corkboard. */
+const MAX_STAMPS = 3;
+
 export type StreamStatus = 'idle' | 'connecting' | 'connected' | 'disconnected' | 'unauthorized';
 
 const STATUS_TEXT: Record<StreamStatus, string> = {
@@ -204,6 +209,7 @@ export function LiveView({ live, hosted = false }: { live: LiveApi; hosted?: boo
   };
 
   const shown = useMemo(() => filterNotes(notes, filters), [notes, filters]);
+  const stamped = useMemo(() => shown.filter((n) => isStampedEvent(n.kind, n.reason)).slice(0, MAX_STAMPS), [shown]);
   const status = effectiveStatus(stream, source);
   const setFilter = (key: keyof Filters) => (v: string) => setFilters((f) => ({ ...f, [key]: v }));
 
@@ -284,6 +290,13 @@ export function LiveView({ live, hosted = false }: { live: LiveApi; hosted?: boo
         <p className="cap">No events match yet.</p>
       ) : (
         <>
+          {stamped.length > 0 && (
+            <div className="stamp-list" role="group" aria-label="Calls stopped because the tool is not who you invited">
+              {stamped.map((n) => (
+                <QuarantineStamp key={n.id} alias={n.alias} tool={n.tool} reason={n.reason} />
+              ))}
+            </div>
+          )}
           <Board notes={shown} />
           <table className="live-table">
             <caption>

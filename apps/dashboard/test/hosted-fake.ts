@@ -14,7 +14,7 @@ export function memoryStorage() {
 
 export function fakeHostedApi(overrides: Partial<HostedApi> = {}): HostedApi {
   return {
-    status: async () => ({ hosted: true, ephemeral: true }),
+    status: async () => ({ hosted: true, ephemeral: true, tracker: false }),
     createWorkspace: async () => ({ id: 'abc', key: KEY }),
     checkKey: async (k) => k === KEY,
     rotateKey: async () => 'uiw1.abc.NEWNEWNEW',

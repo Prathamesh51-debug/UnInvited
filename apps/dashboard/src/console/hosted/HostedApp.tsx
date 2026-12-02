@@ -90,11 +90,16 @@ export function HostedApp({
 
   // Ephemeral storage: the workspace's own report wins; the public status is the fallback.
   const [statusEphemeral, setStatusEphemeral] = useState(false);
+  const [trackerEnabled, setTrackerEnabled] = useState(false);
   const [infoEphemeral, setInfoEphemeral] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     let alive = true;
     api.status().then(
-      (s) => alive && setStatusEphemeral(s.ephemeral),
+      (s) => {
+        if (!alive) return;
+        setStatusEphemeral(s.ephemeral);
+        setTrackerEnabled(s.tracker);
+      },
       () => undefined,
     );
     return () => {
@@ -119,6 +124,7 @@ export function HostedApp({
     return (
       <Landing
         api={api}
+        tracker={trackerEnabled}
         {...(note !== undefined ? { note } : {})}
         onCreated={(created) => {
           signIn(created.key);
@@ -143,15 +149,22 @@ export function HostedApp({
         </>
       }
       actions={
-        <KeyControls
-          api={api}
-          workspaceKey={key}
-          onForget={() => signOut()}
-          onRotated={(next) => {
-            signIn(next);
-            setReveal({ secret: next, title: 'Your new workspace key' });
-          }}
-        />
+        <>
+          {trackerEnabled && (
+            <a className="plain-btn" href={HOSTED_ROUTES.tracker}>
+              Tracker
+            </a>
+          )}
+          <KeyControls
+            api={api}
+            workspaceKey={key}
+            onForget={() => signOut()}
+            onRotated={(next) => {
+              signIn(next);
+              setReveal({ secret: next, title: 'Your new workspace key' });
+            }}
+          />
+        </>
       }
     />
   );

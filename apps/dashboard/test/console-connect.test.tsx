@@ -5,6 +5,7 @@ import { ConsoleApp } from '../src/console/ConsoleApp';
 import { ConsoleApiError } from '../src/console/consoleApi';
 import { axeViolations, setWidth } from './console-axe';
 import { makeFakeConsoleApi } from './console-fake-api';
+import { openMoreTab } from './console-more';
 
 afterEach(() => {
   cleanup();
@@ -13,7 +14,8 @@ afterEach(() => {
 
 async function open(name: string, api = makeFakeConsoleApi()) {
   const view = render(<ConsoleApp api={api} />);
-  fireEvent.click(await screen.findByRole('button', { name }));
+  if (name === 'Usage') await openMoreTab(name);
+  else fireEvent.click(await screen.findByRole('button', { name }));
   return { api, ...view };
 }
 
