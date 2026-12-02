@@ -16,7 +16,11 @@ const banned = [
 ];
 
 // echo-http.ts is the one deliberate network server (loopback test upstream), so it may use node:http and node:net.
-const networkAllowed = new Map([['echo-http.ts', ['node:http', 'node:net']]]);
+// filesystem-like.ts reads and writes files under its confined root, so it may use node:fs.
+const networkAllowed = new Map([
+  ['echo-http.ts', ['node:http', 'node:net']],
+  ['filesystem-like.ts', ['node:fs']],
+]);
 
 describe('src hygiene', () => {
   it('uses no I/O modules, fetch, or stdout writes', () => {

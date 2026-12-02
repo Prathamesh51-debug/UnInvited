@@ -45,6 +45,9 @@ node packages/gateway/bin/uninvited.mjs check $token crypt__read_file /case/42/.
 
 The first prints `ALLOW`. The second prints `DENY` with a reason.
 
+### 5. Try a real upstream
+To put the gateway in front of a filesystem-shaped server instead of the demo servers, follow [real-upstream.md](real-upstream.md). It covers the official `@modelcontextprotocol/server-filesystem` (needs network, not run for that page) and the offline in-repo fixture.
+
 ## Checklist
 
 Each item was not verified from documentation alone. Tick it after you run it in Kiro.
