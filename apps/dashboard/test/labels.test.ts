@@ -19,7 +19,7 @@ describe('describeEvent', () => {
     expect(d.text).toContain('allowed');
   });
 
-  it.each(['authority_denied', 'resource_invalid'])('labels %s as UnInvited', (reason) => {
+  it.each(['authority_denied', 'resource_invalid', 'taint_hold', 'taint_sink_denied', 'secret_in_arguments'])('labels %s as UnInvited', (reason) => {
     const d = describeEvent(step({ verdict: 'DENY', reasons: [reason] }));
     expect(d.label).toBe('UnInvited (denied)');
     expect(d.tone).toBe('deny');
