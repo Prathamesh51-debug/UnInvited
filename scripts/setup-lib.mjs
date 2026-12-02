@@ -4,6 +4,7 @@
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export const MIN_NODE_MAJOR = 24;
 export const DEFAULT_CONFIG = 'uninvited.config.json';
@@ -99,6 +100,49 @@ export function readServerPlan(configText) {
   return { aliases, tools };
 }
 
+/**
+ * Default loader for the pin helper. Setup builds the gateway first, so the built module exists by the
+ * time this runs; tests inject a helper instead and need no build. Returns null if it cannot load.
+ */
+export async function loadPinDefaults(cwd) {
+  try {
+    return await import(pathToFileURL(path.resolve(cwd, 'packages/gateway/dist/pin-defaults.js')).href);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Advisory lines for stderr (never change the exit code, never edit the config): a Pin_Warning for each
+ * unpinned npx-style server, and the reason code when a local `node` entry without `identityDir` has no
+ * suggestion. Only alias, package name, and reason codes appear; no env or argument values.
+ */
+export async function pinNotes(configText, baseDir, helper) {
+  let config;
+  try {
+    config = JSON.parse(configText);
+  } catch {
+    return [];
+  }
+  if (config === null || typeof config !== 'object' || !Array.isArray(config.servers)) return [];
+  const lines = [];
+  for (const server of config.servers) {
+    if (server === null || typeof server !== 'object' || typeof server.alias !== 'string') continue;
+    try {
+      const w = helper.npxPinWarning(server);
+      if (w !== undefined) lines.push(`warning: server "${w.alias}" runs ${w.pkg} without an exact version; pin it as ${w.suggestion}`);
+      if (server.transport === 'stdio' && server.identityDir === undefined && /^node(\.exe)?$/i.test(path.basename(String(server.command)))) {
+        const s = await helper.suggestIdentityDir(server, baseDir);
+        if (!s.ok) lines.push(`no identityDir suggestion for "${server.alias}" (${s.reason})`);
+        else lines.push(`server "${server.alias}" has no identityDir; suggested: ${s.dir}`);
+      }
+    } catch {
+      // A helper failure must not stop setup.
+    }
+  }
+  return lines;
+}
+
 /** The mcp.json entry to paste by hand. The token is referenced by file path, never inlined. */
 export function mcpEntryText(o) {
   const fwd = (p) => p.replace(/\\/g, '/');
@@ -160,6 +204,7 @@ export async function writeOwnerOnly(filePath, text, o = {}) {
 /**
  * @param {{ runner: (command: string, o: { cwd: string, env: Record<string,string> }) => Promise<{ code: number, stdout?: string }>,
  *   cwd: string, configPath?: string, keyDir?: string, io: { stdout: (s: string) => void, stderr: (s: string) => void },
+ *   pinDefaults?: { npxPinWarning: Function, suggestIdentityDir: Function } | null,
  *   nodeVersion?: string, restrict?: typeof restrictWindowsPath, platform?: string }} opts
  * @returns {Promise<0 | 1 | 2 | 3>} 0 success, 1 a command failed, 2 bad Node version or arguments, 3 a file-system error
  */
@@ -220,6 +265,16 @@ export async function setup(opts) {
   if (plan === null) {
     io.stderr(`setup: ${configPath} has no usable servers and mapped tools\n`);
     return EXIT.fileSystem;
+  }
+
+  try {
+    const helper = opts.pinDefaults ?? (await loadPinDefaults(cwd));
+    if (helper !== null && helper !== undefined) {
+      const text = await readFile(absConfig, 'utf8');
+      for (const line of await pinNotes(text, path.dirname(absConfig), helper)) io.stderr(`setup: ${line}\n`);
+    }
+  } catch {
+    // Advisory only.
   }
 
   let token = '';

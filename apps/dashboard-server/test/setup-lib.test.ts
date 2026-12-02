@@ -229,3 +229,39 @@ describe('setup secrecy', () => {
     expect(acl).not.toMatch(/Everyone|BUILTIN\\Users|Authenticated Users/i);
   });
 });
+
+describe('setup pin notes', () => {
+  const NPX_CONFIG = JSON.stringify({
+    servers: [
+      { alias: 'crypt-files', transport: 'stdio', command: 'npx', args: ['-y', 'some-pkg'], env: { API_KEY: 'super-secret-env-value' } },
+    ],
+    resources: { 'crypt-files': { read_file: {} } },
+  });
+  const pinDefaults = {
+    npxPinWarning: (s: { alias: string; command?: string }) =>
+      s.command === 'npx' ? { alias: s.alias, pkg: 'some-pkg', suggestion: 'some-pkg@<exact version>' } : undefined,
+    suggestIdentityDir: async () => ({ ok: false, reason: 'not_node' }),
+  };
+
+  it('prints the warning on stderr, keeps the exit code, and never edits an existing config (10.6, 11.6, 11.7)', async () => {
+    writeFileSync(path.join(dir, DEFAULT_CONFIG), NPX_CONFIG);
+    const h = harness();
+    expect(await h.run({ pinDefaults })).toBe(EXIT.ok);
+    expect(h.err.join('')).toContain('some-pkg');
+    expect(h.out.join('')).not.toContain('some-pkg@<exact version>');
+    expect((h.err.join('') + h.out.join(''))).not.toContain('super-secret-env-value');
+    expect(h.commands.some((c) => c.includes(' init '))).toBe(false);
+    expect(readFileSync(path.join(dir, DEFAULT_CONFIG), 'utf8')).toBe(NPX_CONFIG);
+  });
+
+  it('a throwing helper does not change the exit code', async () => {
+    const h = harness();
+    const bad = {
+      npxPinWarning: () => {
+        throw new Error('boom');
+      },
+      suggestIdentityDir: async () => ({ ok: false, reason: 'unreadable' }),
+    };
+    expect(await h.run({ pinDefaults: bad })).toBe(EXIT.ok);
+  });
+});

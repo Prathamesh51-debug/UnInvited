@@ -9,6 +9,9 @@
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { HttpServerConfig, StdioServerConfig } from './config.js';
+import { npxPinWarning, suggestIdentityDir } from './pin-defaults.js';
+import type { PinWarning } from './pin-defaults.js';
 
 export interface InitIo {
   stdout: (s: string) => void;
@@ -62,6 +65,36 @@ export function starterConfigText(): string {
   return `${JSON.stringify(config, null, 2)}\n`;
 }
 
+/**
+ * Fill `identityDir` in each new local `node <path>` entry from suggestIdentityDir. When there is no
+ * suggestion, print the reason code on stderr and keep the starter value (the entry stays pinned, and
+ * the config loader still fails loudly if that directory is missing). Pin_Warnings go to stderr too.
+ */
+async function withSuggestedIdentityDirs(text: string, baseDir: string, io: InitIo): Promise<string> {
+  const config = JSON.parse(text) as { servers: Array<StdioServerConfig | HttpServerConfig> };
+  for (const server of config.servers) {
+    if (server.transport === 'stdio' && baseNameIsNode(server.command)) {
+      const { identityDir: starter, ...probe } = server;
+      const suggestion = await suggestIdentityDir(probe, baseDir);
+      if (suggestion.ok) server.identityDir = suggestion.dir;
+      else io.stderr(`no identityDir suggestion for "${server.alias}" (${suggestion.reason}); keeping ${starter ?? 'none'}\n`);
+    }
+    const warning = npxPinWarning(server);
+    if (warning !== undefined) io.stderr(formatPinWarning(warning));
+  }
+  return `${JSON.stringify(config, null, 2)}\n`;
+}
+
+function baseNameIsNode(command: string): boolean {
+  const name = (command.split(/[\\/]/).pop() ?? '').toLowerCase();
+  return name === 'node' || name === 'node.exe';
+}
+
+/** One stderr line for a Pin_Warning; names the alias and package only. */
+export function formatPinWarning(w: PinWarning): string {
+  return `warning: server "${w.alias}" runs ${w.pkg} without an exact version; pin it as ${w.suggestion}\n`;
+}
+
 function forwardSlashes(p: string): string {
   return p.replace(/\\/g, '/');
 }
@@ -108,9 +141,12 @@ export async function runInit(args: readonly string[], io: InitIo, deps: InitDep
   }
 
   const configPath = path.resolve(deps.cwd, configArg ?? DEFAULT_CONFIG);
+  // Suggestions are computed for the new entries only. An existing config is never read or edited here:
+  // the write below is exclusive unless --force, and --force replaces the whole starter file.
+  const text = await withSuggestedIdentityDirs(starterConfigText(), path.dirname(configPath), io);
   try {
     await mkdir(path.dirname(configPath), { recursive: true });
-    await writeFile(configPath, starterConfigText(), { flag: force ? 'w' : 'wx' });
+    await writeFile(configPath, text, { flag: force ? 'w' : 'wx' });
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'EEXIST') {
       io.stderr(`${forwardSlashes(configPath)} already exists; use --force to overwrite it\n`);

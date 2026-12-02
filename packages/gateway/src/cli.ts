@@ -45,7 +45,8 @@ import { appendFile, readFile, stat } from 'node:fs/promises';
 import { Client } from '@modelcontextprotocol/client';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runInit } from './init.js';
+import { formatPinWarning, runInit } from './init.js';
+import { npxPinWarning } from './pin-defaults.js';
 import { runTask } from './task-token.js';
 import {
   SpecInputError as BadInput,
@@ -359,6 +360,11 @@ async function runPinning(argv: readonly string[], io: CliIo, deps: CliDeps): Pr
   if (command === 'status') {
     const lines: string[] = [];
     let allOk = true;
+    // Pin_Warnings are advisory: stderr only, no effect on the exit code.
+    for (const server of config.servers) {
+      const warning = npxPinWarning(server);
+      if (warning !== undefined) io.stderr(formatPinWarning(warning));
+    }
     for (const server of config.servers) {
       const idOut = await resolveIdentity(server, config.baseDir, connector);
       if (!idOut.ok) throw new BadInput(`cannot compute identity of "${server.alias}": ${idOut.detail}`);

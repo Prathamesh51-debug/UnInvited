@@ -30,7 +30,15 @@ export interface SetupDeps {
   nodeVersion?: string;
   restrict?: (target: string, isDir: boolean) => Promise<void>;
   platform?: string;
+  /** Injected pin helper (tests); default loads packages/gateway/dist/pin-defaults.js, skipped if absent. */
+  pinDefaults?: PinDefaults | null;
 }
+export interface PinDefaults {
+  npxPinWarning(server: unknown): { alias: string; pkg: string; suggestion: string } | undefined;
+  suggestIdentityDir(server: unknown, baseDir: string): Promise<{ ok: true; dir: string } | { ok: false; reason: string }>;
+}
+export function loadPinDefaults(cwd: string): Promise<PinDefaults | null>;
+export function pinNotes(configText: string, baseDir: string, helper: PinDefaults): Promise<string[]>;
 export function checkNodeVersion(versionString: string, minMajor: number): { ok: boolean; detail: string };
 export function parseArgs(argv: string[]): ParsedArgs;
 export function planPrepareSteps(options: SetupOptions, configExists: boolean): SetupStep[];
