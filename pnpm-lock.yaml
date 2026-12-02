@@ -201,6 +201,9 @@ importers:
       '@uninvited/authority':
         specifier: workspace:*
         version: link:../authority
+      '@uninvited/core':
+        specifier: workspace:*
+        version: link:../core
       '@uninvited/demo-servers':
         specifier: workspace:*
         version: link:../demo-servers

@@ -10,6 +10,7 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "spike": "pnpm --filter @uninvited/spikes spike",
-    "scenario": "pnpm --filter @uninvited/scenarios build && node packages/scenarios/bin/scenario.mjs"
+    "scenario": "pnpm --filter @uninvited/scenarios build && node packages/scenarios/bin/scenario.mjs",
+    "attack-suite": "pnpm --filter @uninvited/scenarios build && node packages/scenarios/bin/attack-suite.mjs"
   }
 }

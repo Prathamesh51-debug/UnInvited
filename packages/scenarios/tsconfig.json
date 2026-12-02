@@ -6,6 +6,7 @@
       "@uninvited/authority": ["../authority/src/index.ts"],
       "@uninvited/core": ["../core/src/index.ts"],
       "@uninvited/demo-servers": ["../demo-servers/src/index.ts"],
+      "@uninvited/gateway/attack-support": ["../gateway/src/attack-support.ts"],
       "@uninvited/gateway": ["../gateway/src/index.ts"]
     }
   },

@@ -22,6 +22,7 @@
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "@uninvited/authority": "workspace:*",
+    "@uninvited/core": "workspace:*",
     "@uninvited/demo-servers": "workspace:*",
     "@uninvited/gateway": "workspace:*"
   },
