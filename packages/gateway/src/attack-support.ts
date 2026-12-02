@@ -10,5 +10,7 @@ export type { HttpsRequestImpl } from './hosted/connector.js';
 export { createHostedPolicy } from './hosted/policy.js';
 export { classifyAddress } from './hosted/ssrf.js';
 export { createMemoryWorkspaceStore } from './hosted/memory-store.js';
+export { npxPinWarning } from './pin-defaults.js';
+export type { PinWarning } from './pin-defaults.js';
 export { createWebhookDispatcher } from './webhooks/dispatcher.js';
 export type { WebhookDefinition } from './webhooks/types.js';

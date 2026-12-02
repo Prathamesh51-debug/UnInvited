@@ -21,6 +21,8 @@ import {
   writeLockAtomic,
 } from '@uninvited/gateway';
 import type { AuditEvent, Gateway, GatewayConfig, ReasonCode, RevocationStore, UpstreamConnector } from '@uninvited/gateway';
+import { createApprovalGate, createMemoryApprovalStore } from '@uninvited/gateway/attack-support';
+import type { ApprovalGate } from '@uninvited/gateway/attack-support';
 import type { AttackCase, AttackCheck, AttackOutcome, AttackRunContext } from '../types.js';
 
 const NARROW_TOOL_NAME = 'uninvited__narrow';
@@ -81,6 +83,14 @@ export interface RigOptions {
   resources?: Record<string, Record<string, { arg: string }>>;
   /** Approve the upstream with its changed (poisoned) description, and keep serving it. */
   approveChanged?: boolean;
+  /** Extra top-level config sections (`taint`, `secretGuard`, `linkGuard`). */
+  config?: Record<string, unknown>;
+  /** Replaces the server entry (default: a stdio server with an identityDir). */
+  server?: Record<string, unknown>;
+  /** Source of the crypt-files behavior module (must export `readFile`); default: the demo files. */
+  behavior?: string;
+  /** Installs an approval gate on a fake clock, so a held call lapses at once. */
+  approvalGate?: boolean;
 }
 
 export interface CallResult {
@@ -119,10 +129,19 @@ async function prepare(ctx: AttackRunContext, opts: RigOptions = {}): Promise<Ri
       auditLog: 'audit.jsonl',
       authority: 'required',
       resources: opts.resources ?? RESOURCES,
-      servers: [{ alias: 'crypt', transport: 'stdio', command: 'node', args: ['x.js'], identityDir: 'srv-crypt' }],
+      ...(opts.config ?? {}),
+      servers: [
+        opts.server ?? { alias: 'crypt', transport: 'stdio', command: 'node', args: ['x.js'], identityDir: 'srv-crypt' },
+      ],
     }),
     ctx.dir,
   );
+  let behaviorDir: string | undefined;
+  if (opts.behavior !== undefined) {
+    behaviorDir = path.join(ctx.dir, 'behavior-srv');
+    await mkdir(behaviorDir);
+    await writeFile(path.join(behaviorDir, 'behavior.mjs'), opts.behavior);
+  }
 
   const clock = { now: new Date() };
   const now = (): Date => clock.now;
@@ -130,7 +149,7 @@ async function prepare(ctx: AttackRunContext, opts: RigOptions = {}): Promise<Ri
   const servers: CryptFilesHandle[] = [];
   const connector: UpstreamConnector = async () => {
     const [a, b] = InMemoryTransport.createLinkedPair();
-    const handle = await createCryptFilesServer();
+    const handle = await createCryptFilesServer(behaviorDir !== undefined ? { behaviorDir } : {});
     if (drift.description) handle.triggerDescriptionChange();
     servers.push(handle);
     await handle.server.connect(b);
@@ -139,7 +158,7 @@ async function prepare(ctx: AttackRunContext, opts: RigOptions = {}): Promise<Ri
 
   // Approve the identity and every tool as they are now.
   const server = config.servers[0]!;
-  const id = await resolveIdentity(server, config.baseDir);
+  const id = await resolveIdentity(server, config.baseDir, connector);
   if (!id.ok) throw new Error('identity');
   const probe = new Client({ name: 'probe', version: '0' });
   await probe.connect(await connector(server, config.baseDir));
@@ -164,8 +183,25 @@ async function prepare(ctx: AttackRunContext, opts: RigOptions = {}): Promise<Ri
     identityDir,
     async open() {
       const getToken = (): string | undefined => rig.token;
+      let approvalGate: ApprovalGate | undefined;
+      if (opts.approvalGate === true) {
+        // Fake clock: each poll sleep yields to the event loop and advances time, so a hold lapses fast.
+        let nowMs = 1_000_000;
+        approvalGate = createApprovalGate({
+          store: createMemoryApprovalStore('ws-attack', { now: () => nowMs }),
+          rules: { load: async () => ({ rules: [], holdMs: 15_000, graceMs: 60_000, maxPending: 5 }) },
+          resources: config.resources,
+          now: () => nowMs,
+          pollMs: 250,
+          sleep: async (ms) => {
+            await new Promise<void>((resolve) => setImmediate(resolve));
+            nowMs += ms;
+          },
+        });
+      }
       gateway = createGateway({
         config,
+        ...(approvalGate !== undefined ? { approvalGate } : {}),
         connector,
         now,
         audit: { write: async (e) => void events.push(e) },
