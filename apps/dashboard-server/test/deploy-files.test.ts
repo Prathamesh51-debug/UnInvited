@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const root = new URL('../../../', import.meta.url);
@@ -36,17 +36,29 @@ describe('deploy files', () => {
     }
   });
 
-  it('README links the live URL early and has the limitations section', () => {
+  it('README links the live URL early, links the limits doc, and summarizes the attack suite', () => {
     const readme = read('README.md');
     const head = readme.split('\n').slice(0, 10).join('\n');
     expect(head).toContain('](https://uninvited.onrender.com)');
-    expect(readme).toMatch(/^## Non-goals and limitations$/m);
-    for (const phrase of ['information-flow', 'not pinned', '`shell` is not protected', 'argv', 'scripted agents']) {
-      expect(readme).toContain(phrase);
-    }
-    expect(readme.indexOf('## Non-goals and limitations')).toBeLessThan(readme.indexOf('\n## Kiro\n'));
+    expect(readme).toContain('](docs/limits.md)');
+    expect(readme).toContain('](docs/attack-results.md)');
+    expect(readme).toMatch(/attack suite runs \d+ named cases/);
   });
 
+  it('every docs/*.md link in the README resolves to an existing file', () => {
+    const readme = read('README.md');
+    const targets = [...readme.matchAll(/\]\((docs\/[^)#\s]+\.md)(?:#[^)]*)?\)/g)].map((m) => m[1] as string);
+    expect(targets.length).toBeGreaterThan(0);
+    expect(targets.filter((t) => !existsSync(new URL(t, root)))).toEqual([]);
+  });
+
+  it('docs/limits.md has the limitations section', () => {
+    const limits = read('docs/limits.md');
+    expect(limits).toMatch(/^# Non-goals and limitations$/m);
+    for (const phrase of ['information-flow', 'not pinned', '`shell` is not protected', 'argv', 'scripted agents']) {
+      expect(limits).toContain(phrase);
+    }
+  });
   it('ci.yml builds the image with read-only permissions', () => {
     const ci = read('.github/workflows/ci.yml');
     expect(ci).toContain('docker build -t uninvited-dashboard:ci .');

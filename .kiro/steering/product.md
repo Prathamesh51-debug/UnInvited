@@ -56,26 +56,45 @@ Terms added by the human-approval spec:
 
 The UI shows both labels, for example "Invitation (Biscuit token)".
 
-## Gateway survey
+## Honest positioning
 
-Ratings are Yes, Partial, No, or Unclear. Unclear means the 30-minute survey box ended without an answer. A rated column means:
+Several parts of what UnInvited does are now common, and some related research covers the same ground as the capability-token idea. This section states what is shared, what is related, and what UnInvited adds. Sources were summarized, not quoted, and were not independently re-tested.
 
-- Runtime enforcement: sits in the call path and can block an individual `tools/call`.
-- Tool pinning: records an approved tool definition and detects or blocks later changes.
-- Delegation: lets one agent pass part of its authority to another agent.
-- Narrowing tokens: capability tokens that holders can attenuate (Biscuit, macaroons, or similar).
+### What is now common
 
-| Product | Summary | Runtime enforcement | Tool pinning | Delegation | Narrowing tokens | Notes | Sources |
-|---|---|---|---|---|---|---|---|
-| Docker MCP Gateway | Docker CLI plugin that runs catalog MCP servers in containers behind one gateway. | Partial | Partial | No | No | Runs per-profile tool allow/disable lists and interceptors; pinning covers server image digests and signatures, not tool definitions. | [README](https://github.com/docker/mcp-gateway), [security doc](https://github.com/docker/mcp-gateway/blob/main/docs/security.md) |
-| Microsoft mcp-gateway | Kubernetes reverse proxy that routes and manages MCP servers with Entra ID authorization. | Partial | No | Unclear | No | Entra bearer tokens and app roles gate adapters and tools; its agent-to-subagent call is not authority passing. | [README](https://github.com/microsoft/mcp-gateway) |
-| ToolHive (Stacklok) | Runs MCP servers and applies Cedar policies to each authenticated request. | Yes | Unclear | Partial | No | Cedar policies cover tool calls; no tool-definition pinning found. Delegation is admin namespace-level only. Tokens are OIDC and exchange scopes. | [Cedar policies](https://docs.stacklok.com/toolhive/concepts/cedar-policies), [namespace delegation](https://docs.stacklok.com/platform/enterprise-authz/namespace-self-service), [token exchange](https://stacklok.com/blog/using-token-exchange-with-toolhive-and-okta-for-mcp-server-to-graphql-authentication/) |
-| Snyk Agent Scan | Scanner (formerly Invariant Labs mcp-scan) for agent configs, MCP servers, and skills. | No | Unclear | No | No | Rename confirmed by task brief. Current README documents scan and inspect only, no proxy mode; a local proxy there only injects Snyk credentials. | [README](https://github.com/snyk/agent-scan), [CLI reference](https://github.com/snyk/agent-scan/blob/main/docs/cli-reference.md) |
+Pinning an approved tool definition and flagging a later change (a "rug pull") is widely described as a standard gateway control. [This MCP gateway versus registry guide](https://nhimg.org/mcp-gateway-vs-mcp-registry-guide) is one example. UnInvited's identity check is in that family, and it does not claim to be the first. Per-call policy, allow lists, and approval prompts are also common gateway features.
 
-### Where UnInvited differs
+### Related research and direction
 
-ToolHive is the only product in the table with a documented per-call policy on tool calls, and Docker and Microsoft offer partial tool-level controls. None of the four uses tokens that holders can narrow: ToolHive and Microsoft rely on OIDC or Entra identity tokens. Docker pins server images by digest, but no surveyed product was found to pin tool definitions as `uninvited.lock` does. UnInvited combines a fingerprint check with a narrowable Biscuit invitation on every `tools/call`; the Unclear cells mean that combination was not confirmed or ruled out elsewhere.
+- **AIP** ([arXiv 2603.24775](https://arxiv.org/pdf/2603.24775)) and **AgentCap** ([arXiv 2611.00729](https://arxiv.org/html/2611.00729)) are papers on agent capabilities that holders can attenuate when delegating. They cover the same broad idea as the invitation. UnInvited is a shipped MCP gateway, not a protocol proposal, and it does not claim the idea is new.
+- **MCP roadmap direction.** [One roadmap commentary](https://aminrj.com/posts/mcp-agent-identity-not-the-agent/) describes the expected path as token exchange, DPoP (proof-of-possession tokens), and workload identity. Those approaches usually need an authorization server. UnInvited does not implement them and does not replace them.
 
+### What UnInvited adds
+
+- It is shipped and property-tested: the claim that a narrowed invitation never allows more than its parent is checked by fast-check properties, not only by examples.
+- Attenuation is offline. A holder narrows a Biscuit invitation locally, and no authorization server is involved.
+- An invitation is bound to approved tool fingerprints. A call must pass both the identity check and the authority check.
+- Narrowing is available in-band: an agent calls the gateway's reserved `uninvited__narrow` tool over its existing MCP connection and gets back a narrower invitation.
+- A tool-description risk scan runs at approval time and refuses high-severity findings unless the approver overrides it.
+- Kiro per-task scoping mints an invitation limited to the files one spec task is expected to write.
+- An attack suite runs named cases against a real in-process gateway, with a published results table that includes the misses.
+
+### What it does not do
+
+The non-goals below apply. It is not a sandbox, it does not guard Kiro's shell tool, it does not judge prompts or model output, and it is not an identity provider. An allowed call can still leak data the invitation lets it read, and the attack table lists that as a miss. It does not replace OAuth, token exchange, or workload identity for the people who need them.
+
+## Frankenstein parts
+
+UnInvited is stitched together from separate technologies:
+
+- **Biscuit Datalog**: the invitation format and its policy language, with request values passed as template parameters.
+- **MCP SDK v2**: the server and client libraries the gateway proxies through.
+- **RFC 8785 canonical JSON**: the form hashed to produce tool fingerprints.
+- **SQLite through `node:sqlite`**: hosted-mode storage.
+- **AES-256-GCM**: sealing of hosted root keys, header values, and webhook secrets.
+- **Kiro specs, steering, hooks, and the Power**: how the project was built and how it plugs into Kiro.
+- **The v02 corkboard UI**: the console and dashboard look.
+- **Vampire folklore**: a vampire cannot enter unless invited and can go only where the invitation allows.
 ## Non-goals
 
 - Not a sandbox or container runtime; not an OS-level shell guard.

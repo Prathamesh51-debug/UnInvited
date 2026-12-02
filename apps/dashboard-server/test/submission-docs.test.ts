@@ -85,7 +85,7 @@ describe('README', () => {
         }
       }
       if (words[0] === 'run') words.shift();
-      const script = words[0];
+      const script = words[0]?.replace(/;+$/, '');
       if (!script || script.startsWith('-') || script.startsWith('<') || PNPM_BUILTINS.has(script)) continue;
       if (/^[a-z]+:$/.test(script) || /^\d/.test(script)) continue; // prose such as "pnpm 10.34.9"
       checked += 1;
@@ -116,10 +116,10 @@ describe('write-up', () => {
   });
 
   // Skipped without .git, and on shallow clones (CI checkout depth 1) where cited commits are absent.
-  it.skipIf(!existsSync(join(root, '.git')) || isShallowClone())('cites only commits that exist in git log', () => {
+  it.skipIf(!existsSync(join(root, '.git')) || isShallowClone())('cites only commits reachable from main', () => {
     const cited = new Set([...writeup.matchAll(/`([0-9a-f]{7,40})`/g)].map((m) => m[1] as string));
     expect(cited.size).toBeGreaterThan(0);
-    const log = execFileSync('git', ['log', '--all', '--format=%H'], { cwd: root, encoding: 'utf8' })
+    const log = execFileSync('git', ['log', 'main', '--format=%H'], { cwd: root, encoding: 'utf8' })
       .split(/\r?\n/)
       .filter(Boolean);
     const unknown = [...cited].filter((hash) => !log.some((full) => full.startsWith(hash)));
