@@ -1,0 +1,501 @@
+{
+  "pbtResults": {
+    "1.8 Write property test for scanner severity classes": {
+      "status": "passed",
+      "lastRunTimestamp": 1796192440530
+    },
+    "2.3 Write tests for the pin helper": {
+      "status": "passed",
+      "lastRunTimestamp": 1796192736840
+    },
+    "3.4 Write property test for classification": {
+      "status": "passed",
+      "lastRunTimestamp": 1796193078984
+    },
+    "3.5 Write property test for guard config validation": {
+      "status": "passed",
+      "lastRunTimestamp": 1796193372615
+    },
+    "4.6 Write tests for the secret guard, result guards, and fingerprints": {
+      "status": "passed",
+      "lastRunTimestamp": 1796194149591
+    }
+  },
+  "executionHistory": {
+    "1.1 Implement the secret detector": [
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192219269
+      },
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192372398
+      }
+    ],
+    "1.2 Implement the hidden-text stripper and deep string mapper": [
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192219384
+      },
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192372958
+      }
+    ],
+    "1.3 Implement the link defuser": [
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192219737
+      },
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192373438
+      }
+    ],
+    "1.4 Classify invisible runs by severity in the risk scanner": [
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192220142
+      },
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192373990
+      }
+    ],
+    "1.5 Export the new functions from the core index": [
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192374445
+      },
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192463905
+      }
+    ],
+    "1.6 Write property tests for the secret detector": [
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192379261
+      },
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192464404
+      }
+    ],
+    "1.7 Write property tests for the stripper and deep mapper": [
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192379327
+      },
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192464958
+      }
+    ],
+    "1.8 Write property test for scanner severity classes": [
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192379780
+      },
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192465519
+      }
+    ],
+    "1.9 Write property tests for the link defuser": [
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192380016
+      },
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192465970
+      }
+    ],
+    "1. Core pure functions": [
+      {
+        "executionId": "0840c3fd-9f5a-4cf6-a69e-4e639244b786",
+        "chatSessionId": "sess_f6d39e27-b9c1-4fe6-90ce-b0e194a999d0",
+        "timestamp": 1796192466031
+      }
+    ],
+    "2.1 Implement the pin helper": [
+      {
+        "executionId": "ad264b4d-6c5e-4947-9153-d09f2951a860",
+        "chatSessionId": "sess_fdcda32d-dd0b-4e2a-9a0a-78836f83e624",
+        "timestamp": 1796192551162
+      },
+      {
+        "executionId": "ad264b4d-6c5e-4947-9153-d09f2951a860",
+        "chatSessionId": "sess_fdcda32d-dd0b-4e2a-9a0a-78836f83e624",
+        "timestamp": 1796192634267
+      }
+    ],
+    "2.2 Use the helper in `init`, setup, and `status`": [
+      {
+        "executionId": "ad264b4d-6c5e-4947-9153-d09f2951a860",
+        "chatSessionId": "sess_fdcda32d-dd0b-4e2a-9a0a-78836f83e624",
+        "timestamp": 1796192657321
+      },
+      {
+        "executionId": "ad264b4d-6c5e-4947-9153-d09f2951a860",
+        "chatSessionId": "sess_fdcda32d-dd0b-4e2a-9a0a-78836f83e624",
+        "timestamp": 1796192817175
+      }
+    ],
+    "2.3 Write tests for the pin helper": [
+      {
+        "executionId": "ad264b4d-6c5e-4947-9153-d09f2951a860",
+        "chatSessionId": "sess_fdcda32d-dd0b-4e2a-9a0a-78836f83e624",
+        "timestamp": 1796192657440
+      },
+      {
+        "executionId": "ad264b4d-6c5e-4947-9153-d09f2951a860",
+        "chatSessionId": "sess_fdcda32d-dd0b-4e2a-9a0a-78836f83e624",
+        "timestamp": 1796192817720
+      }
+    ],
+    "2. Default code pinning and the npx warning": [
+      {
+        "executionId": "ad264b4d-6c5e-4947-9153-d09f2951a860",
+        "chatSessionId": "sess_fdcda32d-dd0b-4e2a-9a0a-78836f83e624",
+        "timestamp": 1796192817765
+      }
+    ],
+    "3.1 Parse the `taint`, `secretGuard`, and `linkGuard` sections": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192843804
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193196264
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193305309
+      }
+    ],
+    "3.2 Add the new reason codes to every list": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192843837
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192882893
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193019793
+      }
+    ],
+    "3.3 Implement taint classification, tracker, and presets": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192843898
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192883165
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193020686
+      }
+    ],
+    "3.4 Write property test for classification": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192843927
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193030969
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193191472
+      }
+    ],
+    "3.5 Write property test for guard config validation": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192843959
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193310592
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193575034
+      }
+    ],
+    "4.1 Let the approval gate hold on request": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192843988
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193031232
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193144914
+      }
+    ],
+    "4.2 Add the guard steps to `decideCall` and write the result guards": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192844020
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193196626
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193305669
+      }
+    ],
+    "4.3 Wire the guards into `createGateway`": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192844057
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193310766
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193827772
+      }
+    ],
+    "4.4 Wire local, HTTP, hosted, and the starter config": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192844110
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193853444
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193973686
+      }
+    ],
+    "4.5 Write property tests for taint behavior": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192844137
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193983804
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194318250
+      }
+    ],
+    "4.6 Write tests for the secret guard, result guards, and fingerprints": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192844168
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193984714
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194318370
+      }
+    ],
+    "5.1 Add the attack cases": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192844198
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193985414
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194319351
+      }
+    ],
+    "5.2 Register the cases and update the counts": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192844226
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194329115
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194606779
+      }
+    ],
+    "6.1 Write `docs/where-it-fits.md`": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192844254
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193986707
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194320126
+      }
+    ],
+    "6.2 Write the guards reference and update limits and non-goals": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192844293
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193986791
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194320366
+      }
+    ],
+    "6.3 Link the docs and update the counts": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192844337
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194613318
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194711219
+      }
+    ],
+    "7. Final checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796192844374
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194717614
+      },
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796196721172
+      }
+    ],
+    "3. Config, reason codes, and taint classification": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796193575118
+      }
+    ],
+    "4. Gateway wiring": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194318438
+      }
+    ],
+    "5. Attack suite and scenarios": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194606841
+      }
+    ],
+    "6. Documentation": [
+      {
+        "executionId": "674f5877-6457-45aa-8d44-b715d3b1e462",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796194711283
+      }
+    ]
+  }
+}
