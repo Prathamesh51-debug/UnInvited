@@ -99,7 +99,7 @@ UnInvited is stitched together from separate technologies:
 
 - Not a sandbox or container runtime; not an OS-level shell guard.
 - Does not protect Kiro's shell tool; the PreToolUse hook guards write only.
-- Does not inspect prompts or model output for prompt injection.
+- Does not judge prompts or model output for prompt injection. Results are now modified for tag characters and images (see `docs/response-guards.md`), but their meaning is not judged.
 - Proxies tool traffic only; no MCP resources, prompts, sampling, or elicitation.
 - The local `uninvited ui` console is single-user. Hosted mode (`HOSTED_MODE=1`) gives each visitor an isolated workspace behind a bearer key, with https-only remote upstreams, no stdio, and no accounts, recovery, or multi-instance deployment. Its data is lost on restart unless the operator mounts a disk. Not an identity provider. The gateway can serve HTTP and connect to remote upstreams, with the limits in the README (no TLS, no private-address blocklist).
 

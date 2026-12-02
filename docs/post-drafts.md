@@ -25,7 +25,7 @@ Three additions make it easier to check:
 
 - **In-band narrowing.** An agent calls the gateway's reserved `uninvited__narrow` tool over its existing MCP connection and gets back a narrower invitation. It never gets a wider one.
 - **A risk scan at approval time.** Before you approve a tool, the gateway scans its name, description, and schema for invisible characters, instruction-like phrases, secret references, very long text, and encoded blobs. `approve` refuses a high-severity finding unless you pass `--accept-risk`.
-- **An attack suite.** `pnpm attack-suite` runs 39 named cases against the real gateway code with no network. 35 are blocked, 1 is an allowed control, and 3 are documented expected misses: an allowed read that leaks data downstream, a shell command that bypasses the write hook, and a tool approved after a person accepted a scanner finding. All 39 match their declared result. The table is in `docs/attack-results.md`.
+- **An attack suite.** `pnpm attack-suite` runs 49 named cases against the real gateway code with no network. 42 are blocked, 2 are allowed controls, and 5 are documented expected misses: an allowed read that leaks data downstream, a shell command that bypasses the write hook, a tool approved after a person accepted a scanner finding, a base64-encoded secret, and a link the model writes itself. All 49 match their declared result. The table is in `docs/attack-results.md`.
 
 ### What is live and what is local
 
@@ -56,5 +56,5 @@ TODO(author): add the repository link after the repo is public.
 TODO(author): add your own voice if you want it. Any edit must keep the post at 279 characters or fewer (this draft is under 280 and includes the live URL), starting with the hashtag.
 
 ```text
-#KiroweenHackathon26 UnInvited, an MCP gateway: a tool call is blocked if the tool changed since approval or the invitation doesn't cover it. Attack suite: 39 cases, 35 blocked, 3 documented misses. https://uninvited.onrender.com
+#KiroweenHackathon26 UnInvited, an MCP gateway: a tool call is blocked if the tool changed since approval or the invitation doesn't cover it. Attack suite: 49 cases, 42 blocked, 5 documented misses. https://uninvited.onrender.com
 ```

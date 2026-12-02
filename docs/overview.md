@@ -16,7 +16,7 @@ Both checks run on every `tools/call`. A call that fails either one, or that the
 - **Revocation.** `revoke` denies a token and every token narrowed from it.
 - **Transports.** `serve` speaks stdio. `serve --http` serves `POST /mcp` and a `GET /events` stream. Remote `http` upstreams are supported, with no TLS and no private-address blocklist.
 - **Console.** `uninvited ui` manages one local workspace: servers, tool approvals, invitations, usage, and live events.
-- **Limits.** It guards tool traffic only, not shell commands, prompts, or model output. See [Non-goals and limitations](limits.md).
+- **Limits.** It guards tool traffic only, not shell commands, prompts, or model output. Partial response guards are described in [Response guards](response-guards.md), and [Where it fits](where-it-fits.md) has the diagrams. See [Non-goals and limitations](limits.md).
 
 ## Try it
 

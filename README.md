@@ -10,7 +10,7 @@ In folklore, a vampire can't enter your home unless you invite it, and it can on
 
 Every `tools/call` must pass two checks: tool identity (fingerprint and server match `uninvited.lock`) and authority (a Biscuit invitation that covers the tool and resource). Anything else is denied.
 
-The attack suite runs 39 named cases against the real gateway code with no network: 39 match their declared result and 0 mismatch. Categories include identity (4), authority (9), session (5), SSRF (6), narrowing (2), budget (2), and malformed input (3). Three cases are documented expected misses that the gateway does not stop (an allowed read that leaks data downstream, a shell command that bypasses the write hook, a tool approved after a person accepted a scanner finding). Full table: [docs/attack-results.md](docs/attack-results.md).
+The attack suite runs 49 named cases against the real gateway code with no network: 49 match their declared result and 0 mismatch. 42 are blocked, 2 are allowed controls, and 5 are documented expected misses that the gateway does not stop (an allowed read that leaks data downstream, a shell command that bypasses the write hook, a tool approved after a person accepted a scanner finding, a base64-encoded secret, a link the model writes itself). Full table: [docs/attack-results.md](docs/attack-results.md).
 
 ## Try it
 
@@ -47,6 +47,8 @@ All limits: [docs/limits.md](docs/limits.md).
 | Scripted scenarios and dashboard | [docs/scenarios.md](docs/scenarios.md) |
 | Webhooks, `diff --ci`, tracker | [docs/change-watch.md](docs/change-watch.md) |
 | Non-goals and limitations | [docs/limits.md](docs/limits.md) |
+| Where it fits (diagrams) | [docs/where-it-fits.md](docs/where-it-fits.md) |
+| Response guards (taint, secrets, hidden text, links) | [docs/response-guards.md](docs/response-guards.md) |
 | Real upstream (filesystem server) | [docs/real-upstream.md](docs/real-upstream.md) |
 | Deploy (Docker, Fly.io, Render) | [docs/deploy.md](docs/deploy.md) |
 | Kiro demo and manual checklist | [docs/kiro-demo.md](docs/kiro-demo.md) |

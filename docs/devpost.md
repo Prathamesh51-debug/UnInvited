@@ -26,7 +26,8 @@ UnInvited sits between an agent and its MCP tool servers and runs two checks on 
 Around those checks:
 
 - A risk scan at approval time flags invisible characters, instruction-like phrases, secret references, very long text, and encoded blobs in a tool's name, description, and schema. `approve` refuses a high-severity finding unless `--accept-risk` is given.
-- An attack suite runs 39 named cases against the real gateway code with no network: 35 blocked, 1 allowed control, and 3 documented expected misses (an allowed read that leaks data downstream, a shell command that bypasses the write hook, a tool approved after a person accepted a scanner finding). All 39 match their declared result. The table is in `docs/attack-results.md`.
+- An attack suite runs 49 named cases against the real gateway code with no network: 42 blocked, 2 allowed controls, and 5 documented expected misses (an allowed read that leaks data downstream, a shell command that bypasses the write hook, a tool approved after a person accepted a scanner finding, a base64-encoded secret, a link the model writes itself). All 49 match their declared result. The table is in `docs/attack-results.md`.
+- Response guards for calls that pass both checks. A taint rule holds or denies a sink call after a source call, but only for tools you configure. A secret guard blocks careless leaks of common key formats, not encoded ones. Hidden Unicode tag text and image links are stripped from results, and links the model writes itself are not covered.
 - A human approval gate, signed change-watch webhooks, `diff --ci` with a GitHub Action, a local console (`uninvited ui`), an opt-in hosted mode, and per-task Kiro invitations.
 
 The live site at https://uninvited.onrender.com is a scripted replay of five scenarios. The agents there are scripted; the gateway, invitations, and demo servers are real code. The free instance may take a minute to wake.
