@@ -13,10 +13,12 @@ import type {
   ApprovalReason,
   ApprovalSettings,
   ApprovalStore,
+  GateCheckOptions,
   GateResult,
   PendingRecord,
   RulesSource,
 } from './types.js';
+import { APPROVAL_LIMITS } from './types.js';
 
 export type ApprovalAuditState = 'requested' | 'released' | 'denied' | 'lapsed' | 'aborted';
 
@@ -188,7 +190,7 @@ export function createApprovalGate(deps: ApprovalGateDeps): ApprovalGate {
     return { kind: 'release', id: e.rec.id, fingerprint: e.rec.fingerprint };
   };
 
-  async function check(ctx: CallContext, signal?: AbortSignal): Promise<GateResult> {
+  async function check(ctx: CallContext, signal?: AbortSignal, opts?: GateCheckOptions): Promise<GateResult> {
     let settings: ApprovalSettings;
     try {
       settings = await rules.load();
@@ -196,8 +198,15 @@ export function createApprovalGate(deps: ApprovalGateDeps): ApprovalGate {
       return refuse(ctx, 'approval_unavailable');
     }
     const resource = resourceOf(ctx, resources);
-    const rule = matchRule(settings.rules, ctx.alias, ctx.tool, resource);
-    if (rule === undefined) return { kind: 'none' };
+    let rule = matchRule(settings.rules, ctx.alias, ctx.tool, resource);
+    let requestReason: ReasonCode | undefined;
+    if (rule === undefined) {
+      if (opts?.forceHold !== true) return { kind: 'none' };
+      // Taint hold: synthetic rule, default times, no preview.
+      rule = { tool: `${ctx.alias}/${ctx.tool}` };
+      settings = { ...settings, holdMs: APPROVAL_LIMITS.holdMs.default, graceMs: APPROVAL_LIMITS.graceMs.default };
+      requestReason = 'taint_hold';
+    }
     if (closed) return refuse(ctx, 'approval_unavailable');
     if (signal?.aborted === true) return refuse(ctx, 'approval_aborted');
 
@@ -219,8 +228,8 @@ export function createApprovalGate(deps: ApprovalGateDeps): ApprovalGate {
         if ((await store.create(rec, settings.maxPending)) === 'full') return refuse(ctx, 'approval_queue_full');
         e = { rec, settings, waiters: 0, consumed: false };
         byKey.set(key, e);
-        emit('approval_requested', ctx);
-        await record(ctx, 'requested', rec.id);
+        emit('approval_requested', ctx, requestReason);
+        await record(ctx, 'requested', rec.id, requestReason);
       } else if (e.rec.state === 'lapsed') {
         // Reuse a lapsed request: hold again, or release at once if an Allow arrived meanwhile.
         const t = now();

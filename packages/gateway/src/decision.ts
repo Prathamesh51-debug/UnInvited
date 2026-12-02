@@ -29,7 +29,10 @@ export type ReasonCode =
   | 'approval_queue_full'
   | 'approval_unavailable'
   | 'approval_aborted'
-  | 'approval_stale';
+  | 'approval_stale'
+  | 'taint_hold'
+  | 'taint_sink_denied'
+  | 'secret_in_arguments';
 
 /** `args` reach checks but are never logged. */
 export interface CallContext {
@@ -60,6 +63,16 @@ export interface CheckResult {
 
 export type Check = (ctx: CallContext) => CheckResult | Promise<CheckResult>;
 
+/**
+ * Optional response-guard steps for decideCall. `secret` returns findings for the call (rule and
+ * argument name only, never values); any finding denies. `taint` is set for a sink call made while
+ * tainted: `deny` denies, `hold` forces the approval gate to hold the call.
+ */
+export interface CallGuards {
+  secret?: (ctx: CallContext) => ReadonlyArray<unknown>;
+  taint?: 'deny' | 'hold' | undefined;
+}
+
 /** The Biscuit authority check (check 2). Every check must ALLOW. */
 export type AuthorityCheck = Check;
 
@@ -83,6 +96,7 @@ export async function decideCall(
   authority?: AuthorityCheck,
   gate?: ApprovalGate,
   signal?: AbortSignal,
+  guards?: CallGuards,
 ): Promise<CheckResult> {
   const results = [await run(identity, ctx, 'identity_error')];
   if (authority !== undefined) {
@@ -100,10 +114,30 @@ export async function decideCall(
   if (diff !== undefined) out.diff = diff;
   let detail = results.find((r) => r.authority !== undefined)?.authority;
   let released = false;
+  if (out.verdict === 'ALLOW' && guards?.secret !== undefined) {
+    let found: boolean;
+    try {
+      found = guards.secret(ctx).length > 0;
+    } catch {
+      found = true; // fail closed
+    }
+    if (found) {
+      out.verdict = 'DENY';
+      out.reasons = ['secret_in_arguments'];
+    }
+  }
+  if (out.verdict === 'ALLOW' && guards?.taint === 'deny') {
+    out.verdict = 'DENY';
+    out.reasons = ['taint_sink_denied'];
+  }
+  if (out.verdict === 'ALLOW' && guards?.taint === 'hold' && gate === undefined) {
+    out.verdict = 'DENY';
+    out.reasons = ['approval_unavailable'];
+  }
   if (out.verdict === 'ALLOW' && gate !== undefined) {
     let g: GateResult;
     try {
-      g = await gate.check(ctx, signal);
+      g = await gate.check(ctx, signal, guards?.taint === 'hold' ? { forceHold: true } : undefined);
     } catch {
       g = { kind: 'deny', reason: 'approval_unavailable' };
     }

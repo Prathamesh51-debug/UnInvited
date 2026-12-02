@@ -88,8 +88,17 @@ export type GateResult =
   | { kind: 'deny'; reason: ApprovalReason; id?: string }
   | { kind: 'release'; id: string; fingerprint: string };
 
+export interface GateCheckOptions {
+  forceHold?: boolean;
+}
+
 export interface ApprovalGate {
-  check(ctx: CallContext, signal?: AbortSignal): Promise<GateResult>;
+  /**
+   * `forceHold` holds the call even when no rule matches (taint guard): a synthetic rule for the
+   * call's `alias/tool` with default hold and grace times and no preview. Without it, behavior is
+   * unchanged.
+   */
+  check(ctx: CallContext, signal?: AbortSignal, opts?: GateCheckOptions): Promise<GateResult>;
   close(): Promise<void>;
 }
 

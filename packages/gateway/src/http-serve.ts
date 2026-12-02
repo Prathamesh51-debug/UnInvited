@@ -257,6 +257,8 @@ export async function startHttpServe(opts: HttpServeOptions): Promise<HttpServeH
   let eventClients = 0;
 
   // Build the /mcp handler once, reuse for every request on that path.
+  // Taint is shared across clients: one `serve --http` process has one gateway and one taint tracker,
+  // so a source call by any client taints the sinks for every client of that process.
   const mcpHandler = createMcpHandler({ gateway: opts.gateway, allowed, maxBodyBytes: maxBody, rateOk, getToken: tokenOf });
 
   /** Streams events to one client. Returns a Response only when it refuses; undefined once it owns es. */

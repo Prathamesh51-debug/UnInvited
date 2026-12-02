@@ -31,7 +31,7 @@ export interface LocalApprovalGateOptions {
 /**
  * Builds the local approval gate: file store in `config.approvalDir` (scope 'local', the one the
  * console port uses), rules re-read from the config file. Returns undefined when the config file has
- * no `approvals` section, so the gateway behaves as before.
+ * no `approvals` section and `taint.mode` is not `approve`, so the gateway behaves as before.
  */
 export async function createLocalApprovalGate(
   config: GatewayConfig,
@@ -40,7 +40,9 @@ export async function createLocalApprovalGate(
 ): Promise<ApprovalGate | undefined> {
   const file = resolve(configPath);
   const raw: unknown = JSON.parse(await readFile(file, 'utf8'));
-  if (typeof raw !== 'object' || raw === null || !Object.hasOwn(raw, 'approvals')) return undefined;
+  const hasApprovals = typeof raw === 'object' && raw !== null && Object.hasOwn(raw, 'approvals');
+  // Taint in `approve` mode holds calls through the gate even when the config has no `approvals` key.
+  if (!hasApprovals && config.taint?.mode !== 'approve') return undefined;
   const store = await createFileApprovalStore(LOCAL_APPROVAL_SCOPE, { dir: config.approvalDir ?? '' });
   return createApprovalGate({
     store,

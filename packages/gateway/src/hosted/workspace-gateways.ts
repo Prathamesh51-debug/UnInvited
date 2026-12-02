@@ -38,6 +38,10 @@ import type { WebhookDispatcherDeps } from '../webhooks/dispatcher.js';
 export const DEFAULT_MAX_LIVE_GATEWAYS = 32;
 export const DEFAULT_MAX_EVENT_BUSES = 256;
 
+/** Hosted guard constants passed into every workspace gateway's config (taint stays off). */
+const HOSTED_SECRET_GUARD = { enabled: true, allowTools: [] as string[] };
+const HOSTED_LINK_GUARD = { mode: 'images' as const, allowHosts: [] as string[] };
+
 export interface WorkspaceGatewaysOptions {
   store: WorkspaceStore;
   keys: Subkeys;
@@ -166,6 +170,9 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
       resources: stored.resources,
       servers: stored.servers.map((s) => ({ alias: s.alias, transport: 'http' as const, url: s.url })),
       baseDir: '/uninvited-hosted',
+      // Hosted guards are constants: secret guard on, images removed, taint off (no `taint` key).
+      secretGuard: HOSTED_SECRET_GUARD,
+      linkGuard: HOSTED_LINK_GUARD,
     };
     const b = o.authority.biscuit;
     const hex = rec.rootPublic.startsWith('ed25519/') ? rec.rootPublic.slice('ed25519/'.length) : rec.rootPublic;

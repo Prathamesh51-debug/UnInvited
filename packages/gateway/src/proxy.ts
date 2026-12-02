@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/client';
 import type { Transport } from '@modelcontextprotocol/client';
 import { ProtocolError, ProtocolErrorCode, Server } from '@modelcontextprotocol/server';
-import { fingerprintTool } from '@uninvited/core';
+import { detectSecrets, fingerprintTool } from '@uninvited/core';
 import type { FieldChange, ToolDefinition } from '@uninvited/core';
 import { APPROVAL_REASONS } from './approval/types.js';
 import type { ApprovalGate } from './approval/types.js';
@@ -12,13 +12,15 @@ import type { GatewayConfig } from './config.js';
 import { createGatewayEvents } from './events.js';
 import type { GatewayEvent, GatewayEventKind, GatewayEvents } from './events.js';
 import { decideCall } from './decision.js';
-import type { AuthorityCheck, CallContext, CheckResult, ReasonCode } from './decision.js';
+import type { AuthorityCheck, CallContext, CallGuards, CheckResult, ReasonCode } from './decision.js';
 import { LockError, readLock, serializeLock, writeLockAtomic } from './lockfile.js';
 import type { LockFile } from './lockfile.js';
 import { prefixName, splitName } from './names.js';
 import { handleNarrow, NARROW_TOOL, NARROW_TOOL_DEFINITION } from './reserved-narrow.js';
 import type { NarrowDeps } from './reserved-narrow.js';
 import { evaluateIdentity, evaluateTool, recordObservation } from './pins.js';
+import { guardResult, guardTool } from './result-guards.js';
+import { classifyTool, createTaintTracker, isRiskyServer } from './taint.js';
 import { defaultConnector, listAllTools, resolveIdentity } from './upstream.js';
 import type { UpstreamConnector } from './upstream.js';
 
@@ -102,6 +104,15 @@ export function deniedText(
         return `UnInvited denied ${name}: approval is unavailable`;
     }
   }
+  if (reasons.includes('taint_sink_denied')) {
+    return `UnInvited denied ${name}: this session already read from a source tool, so a sink tool is blocked`;
+  }
+  if (reasons.includes('secret_in_arguments')) {
+    return `UnInvited denied ${name}: the arguments look like they contain a secret`;
+  }
+  if (reasons.includes('taint_hold')) {
+    return `UnInvited held ${name}${approvalId !== undefined ? ` (request ${approvalId})` : ''}: this session already read from a source tool. Allow the request in the console, then retry the call.`;
+  }
   if (reasons.includes('identity_mismatch')) {
     return `Not who you invited: server "${alias}" changed since you approved it. Run: uninvited diff ${alias}`;
   }
@@ -130,6 +141,8 @@ export function createGateway(opts: GatewayOptions): Gateway {
     write: (l) => writeLockAtomic(config.lockfile, l),
   };
   const digest = createArgsDigester();
+  // One taint tracker per gateway: shared by every client of this gateway, never cleared.
+  const taintTracker = createTaintTracker();
   const upstreams = new Map<string, Upstream>();
   let agent: Server | undefined;
   const pending = new Set<Promise<void>>();
@@ -289,8 +302,14 @@ export function createGateway(opts: GatewayOptions): Gateway {
         const state = evaluateTool(ok, current.servers[up.alias]?.tools[tool.name], tool).state;
         // The reserved name belongs to the gateway; an upstream tool of that name is never listed.
         if (prefixed === NARROW_TOOL) hidden += 1;
-        else if (state === 'approved' && prefixed !== undefined) out.push({ ...(tool as unknown as Record<string, unknown>), name: prefixed });
-        else hidden += 1;
+        else if (state === 'approved' && prefixed !== undefined) {
+          // Guard only the outgoing copy; the pins above saw the original definition.
+          try {
+            out.push({ ...(guardTool(tool) as unknown as Record<string, unknown>), name: prefixed });
+          } catch {
+            hidden += 1;
+          }
+        } else hidden += 1;
       }
     }
     await persist(lock, current);
@@ -371,7 +390,7 @@ export function createGateway(opts: GatewayOptions): Gateway {
     const client = up.client;
     // One pass: dirty check, re-list (catches a definition changed without list_changed), fresh lock,
     // then both checks and, on pass 1 only, the approval gate.
-    const pass = async (gate?: ApprovalGate): Promise<{ decision: CheckResult; fingerprint?: string }> => {
+    const pass = async (gate?: ApprovalGate, second = false): Promise<{ decision: CheckResult; fingerprint?: string; role?: { source: boolean } }> => {
       // 2. A pending list_changed refresh: deny until it finishes.
       if (up.dirty) return { decision: { verdict: 'DENY', reasons: ['relist_required'] } };
       let listed: ToolDefinition[];
@@ -394,11 +413,36 @@ export function createGateway(opts: GatewayOptions): Gateway {
         return r;
       };
       const ctx: CallContext = { alias, tool, args, fingerprint };
-      const decision = await decideCall(ctx, identityCheck, authorityCheck, gate, signal);
+      let guards: CallGuards | undefined;
+      let role: { source: boolean } | undefined;
+      try {
+        const taintCfg = config.taint;
+        if (taintCfg !== undefined) {
+          const server = config.servers.find((s) => s.alias === alias);
+          const pinned = lock?.servers[alias]?.identity?.state === 'approved';
+          const r = classifyTool(taintCfg, alias, tool, server === undefined ? true : isRiskyServer(server, pinned));
+          role = { source: r.source };
+          if (r.sink && !r.exempt && taintTracker.tainted) {
+            // After a release the call was already approved: only a deny-mode taint applies again.
+            const t = taintCfg.mode === 'deny' ? 'deny' : second ? undefined : 'hold';
+            guards = { taint: t };
+          }
+        }
+        const sg = config.secretGuard;
+        if (sg?.enabled === true && !sg.allowTools.includes(`${alias}/${tool}`) && !sg.allowTools.includes(`${alias}/*`)) {
+          guards = { ...guards, secret: (c) => detectSecrets(c.args) };
+        }
+      } catch {
+        // A throwing guard denies the call (fail closed).
+        return { decision: { verdict: 'DENY', reasons: ['authority_error'] }, fingerprint };
+      }
+      const decision = await decideCall(ctx, identityCheck, authorityCheck, gate, signal, guards);
       if (lock !== undefined && next !== undefined) await persist(lock, next);
-      return { decision, fingerprint };
+      return { decision, fingerprint, ...(role !== undefined ? { role } : {}) };
     };
-    let { decision, fingerprint } = await pass(opts.approvalGate);
+    const first = await pass(opts.approvalGate);
+    let { decision, fingerprint } = first;
+    let role = first.role;
     if (fingerprint === undefined) return finish(alias, tool, decision);
     let approvalId = decision.approvalId;
     if (decision.verdict === 'ALLOW' && decision.approval !== undefined) {
@@ -406,12 +450,13 @@ export function createGateway(opts: GatewayOptions): Gateway {
       // fingerprint is the one that was held.
       const held = decision.approval;
       approvalId = held.id;
-      const second = await pass();
+      const second = await pass(undefined, true);
       if (second.decision.verdict === 'ALLOW' && second.fingerprint !== held.fingerprint) {
         return finish(alias, tool, { verdict: 'DENY', reasons: ['approval_stale'], approvalId: held.id }, second.fingerprint);
       }
       decision = second.decision;
       fingerprint = second.fingerprint;
+      role = second.role;
       if (fingerprint === undefined) return finish(alias, tool, { ...decision, approvalId: held.id });
     }
     // 5. DENY: audit and return the error result. ALLOW: forward and return the result unchanged.
@@ -429,6 +474,14 @@ export function createGateway(opts: GatewayOptions): Gateway {
         fingerprint,
       );
     }
+    // The source call returned: the session is tainted from now on (even if the guard below denies).
+    if (role?.source === true) taintTracker.mark();
+    let guarded: Record<string, unknown>;
+    try {
+      guarded = guardResult(result, config.linkGuard);
+    } catch {
+      return finish(alias, tool, { verdict: 'DENY', reasons: ['authority_error'] }, fingerprint);
+    }
     await emit({
       kind: 'call',
       alias,
@@ -440,7 +493,7 @@ export function createGateway(opts: GatewayOptions): Gateway {
       ...(approvalId !== undefined ? { approvalId } : {}),
       ...(decision.authority !== undefined ? { authority: decision.authority } : {}),
     });
-    return result;
+    return guarded;
   }
 
   return {

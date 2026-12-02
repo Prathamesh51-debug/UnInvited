@@ -33,6 +33,8 @@ export function starterConfigText(): string {
     lockfile: 'uninvited.lock',
     auditLog: '.uninvited/audit.jsonl',
     authority: 'required',
+    secretGuard: { enabled: true },
+    linkGuard: { mode: 'images' },
     resources: {
       crypt: {
         read_file: { arg: 'path' },
