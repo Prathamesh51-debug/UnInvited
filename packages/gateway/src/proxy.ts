@@ -16,6 +16,8 @@ import type { AuthorityCheck, CallContext, CheckResult, ReasonCode } from './dec
 import { LockError, readLock, serializeLock, writeLockAtomic } from './lockfile.js';
 import type { LockFile } from './lockfile.js';
 import { prefixName, splitName } from './names.js';
+import { handleNarrow, NARROW_TOOL, NARROW_TOOL_DEFINITION } from './reserved-narrow.js';
+import type { NarrowDeps } from './reserved-narrow.js';
 import { evaluateIdentity, evaluateTool, recordObservation } from './pins.js';
 import { defaultConnector, listAllTools, resolveIdentity } from './upstream.js';
 import type { UpstreamConnector } from './upstream.js';
@@ -34,6 +36,8 @@ export interface GatewayOptions {
   lockStore?: LockStore;
   /** Human approval gate. Absent: no hold, behavior unchanged. Closed by `close()`. */
   approvalGate?: ApprovalGate;
+  /** Backs the reserved `uninvited__narrow` tool. Absent while authority is on: the tool denies every call. */
+  narrow?: NarrowDeps;
 }
 
 /** Reads and writes the pin lock. Mirrors `readLock`/`writeLockAtomic`; a read error fails closed. */
@@ -283,16 +287,48 @@ export function createGateway(opts: GatewayOptions): Gateway {
       for (const tool of tools) {
         const prefixed = prefixName(up.alias, tool.name);
         const state = evaluateTool(ok, current.servers[up.alias]?.tools[tool.name], tool).state;
-        if (state === 'approved' && prefixed !== undefined) out.push({ ...(tool as unknown as Record<string, unknown>), name: prefixed });
+        // The reserved name belongs to the gateway; an upstream tool of that name is never listed.
+        if (prefixed === NARROW_TOOL) hidden += 1;
+        else if (state === 'approved' && prefixed !== undefined) out.push({ ...(tool as unknown as Record<string, unknown>), name: prefixed });
         else hidden += 1;
       }
     }
     await persist(lock, current);
     await emit({ kind: 'list', verdict: 'ALLOW', reasons: ['ok'], listed: out.length, hidden });
+    if (config.authority !== 'off') out.push({ ...NARROW_TOOL_DEFINITION });
     return { tools: out };
   }
 
+  /** The reserved narrowing tool: answered here, never forwarded, audited without token text. */
+  async function handleNarrowCall(args: unknown): Promise<Record<string, unknown>> {
+    const argsDigest = digest(args);
+    const alias = 'uninvited';
+    const tool = 'narrow';
+    let result: Awaited<ReturnType<typeof handleNarrow>>;
+    if (config.authority === 'off') result = { ok: false, reason: 'tool_unknown' };
+    else if (opts.narrow === undefined) result = { ok: false, reason: 'authority_unavailable' };
+    else {
+      try {
+        result = await handleNarrow(opts.narrow, { alias, tool, args });
+      } catch {
+        result = { ok: false, reason: 'authority_error' };
+      }
+    }
+    const detail = (verdict: 'ALLOW' | 'DENY', reason: ReasonCode): NonNullable<AuditEvent['authority']> => ({
+      verdict,
+      reason,
+      ...(result.blocks === undefined ? {} : { blocks: result.blocks }),
+    });
+    if (result.ok) {
+      await emit({ kind: 'call', alias, tool, verdict: 'ALLOW', reasons: ['ok'], argsDigest, authority: detail('ALLOW', 'ok') });
+      return { content: [{ type: 'text', text: result.invitation }] };
+    }
+    await emit({ kind: 'call', alias, tool, verdict: 'DENY', reasons: [result.reason], argsDigest, authority: detail('DENY', result.reason) });
+    return denied(deniedText(alias, tool, [result.reason]));
+  }
+
   async function handleCall(name: string, args: unknown, signal?: AbortSignal): Promise<Record<string, unknown>> {
+    if (name === NARROW_TOOL) return handleNarrowCall(args);
     const argsDigest = digest(args);
     const parts = splitName(name);
     const up = parts === undefined ? undefined : upstreams.get(parts.alias);

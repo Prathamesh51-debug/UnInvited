@@ -12,6 +12,7 @@ import type { RevocationStore } from './revocation-store.js';
 import { createFileUsageStore } from './usage-store.js';
 import type { UsageStore } from './usage-store.js';
 import type { AuthorityCheck, CallContext, CheckResult, ReasonCode } from './decision.js';
+import type { NarrowDeps } from './reserved-narrow.js';
 
 export const MAX_TOKEN_BYTES = 16 * 1024;
 const SESSION_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -189,7 +190,9 @@ export function denyAllAuthority(reason: 'authority_unavailable'): AuthorityChec
 export async function setupAuthority(
   config: GatewayConfig,
   o: { env: NodeJS.ProcessEnv; keyDir: string; now?: () => Date; getToken?: () => string | undefined },
-): Promise<{ check: AuthorityCheck; session: string; authorizeEvents: (token: string) => Promise<boolean> } | undefined> {
+): Promise<
+  { check: AuthorityCheck; session: string; authorizeEvents: (token: string) => Promise<boolean>; narrow?: NarrowDeps } | undefined
+> {
   if (config.authority === 'off') return undefined;
 
   const fromEnv = o.env['UNINVITED_SESSION'];
@@ -213,7 +216,16 @@ export async function setupAuthority(
       now,
     });
     const authorizeEvents = createEventsAuthorizer({ authority, rootPublicKey, session, now, revocationStore });
-    return { check, session, authorizeEvents };
+    const narrow: NarrowDeps = {
+      authority,
+      rootPublicKey,
+      getToken: o.getToken ?? (() => token),
+      session,
+      now,
+      usageStore,
+      revocationStore,
+    };
+    return { check, session, authorizeEvents, narrow };
   } catch {
     process.stderr.write('uninvited: authority unavailable (cannot load Biscuit or the root public key); denying all calls\n');
     return { check: denyAllAuthority('authority_unavailable'), session, authorizeEvents: async () => false };

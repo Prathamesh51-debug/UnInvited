@@ -43,7 +43,11 @@ class List implements fc.AsyncCommand<Model, Real> {
   }
   async run(model: Model, real: Real): Promise<void> {
     const listed = (await real.agent.listTools()).tools.map((t) => t.name).sort();
-    const expected = TOOLS.filter((t) => model.approved[t] === model.current[t]).map((t) => `up__${t}`);
+    // Authority is on in this harness, so the gateway-owned reserved tool is always listed, never an upstream one.
+    const expected = [
+      'uninvited__narrow',
+      ...TOOLS.filter((t) => model.approved[t] === model.current[t]).map((t) => `up__${t}`),
+    ].sort();
     expect(listed).toEqual(expected);
   }
   toString(): string {

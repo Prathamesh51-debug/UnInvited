@@ -155,6 +155,7 @@ export async function runServe(args: readonly string[], io: ServeIo = {}): Promi
       events,
       audit,
       ...(authority === undefined ? {} : { authority: authority.check }),
+      ...(authority?.narrow === undefined ? {} : { narrow: authority.narrow }),
       ...(approvalGate === undefined ? {} : { approvalGate }),
     });
     await gateway.start();
@@ -236,6 +237,7 @@ async function runServeHttp(parsed: ServeArgs, http: NonNullable<ServeArgs['http
       events,
       audit,
       ...(authority === undefined ? {} : { authority: authority.check }),
+      ...(authority?.narrow === undefined ? {} : { narrow: authority.narrow }),
       ...(approvalGate === undefined ? {} : { approvalGate }),
     });
     await gateway.start();

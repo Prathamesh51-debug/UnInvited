@@ -204,6 +204,15 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
       events,
       approvalGate,
       now,
+      narrow: {
+        authority: o.authority,
+        rootPublicKey,
+        getToken: currentBearerToken,
+        session: rec.session,
+        now,
+        usageStore: data.usage,
+        revocationStore: data.revocations,
+      },
       authority: createAuthorityCheck({
         authority: o.authority,
         rootPublicKey,
