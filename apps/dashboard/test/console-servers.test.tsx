@@ -12,6 +12,41 @@ const type = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe('Servers view', () => {
+  it('connects a hosted server and prepares a one-file invitation only after confirmation', async () => {
+    const api = makeFakeConsoleApi();
+    const add = api.addHttpServer;
+    api.addHttpServer = async (input) => {
+      const server = { ...await add(input), identityId: 'server-v1', status: 'connected' as const };
+      api.servers = api.servers.map((item) => item.alias === input.alias ? server : item);
+      api.tools[input.alias] = [
+        { alias: input.alias, name: 'read_file', fingerprint: 'reader-v1', state: 'new', stringArgs: ['path'] },
+        { alias: input.alias, name: 'write_file', fingerprint: 'writer-v1', state: 'new', stringArgs: ['path'] },
+      ];
+      return server;
+    };
+    render(<ConsoleApp api={api} hosted />);
+    type('Server name', 'reports');
+    type('URL', 'https://example.com/mcp');
+    fireEvent.click(screen.getByRole('button', { name: 'Add server' }));
+    await screen.findByText('read_file');
+    expect(api.approvals).toEqual([]);
+    expect(api.identityApprovals).toEqual([]);
+    expect(api.calls.some((call) => call.startsWith('create '))).toBe(false);
+    type('File to allow', '/reports/build.log');
+    fireEvent.click(screen.getByRole('button', { name: 'Approve and create invitation' }));
+    await screen.findByRole('button', { name: 'Copy connection settings' });
+    expect(api.approvals).toEqual(['reader-v1']);
+    expect(api.mappings['reports/read_file']).toBe('path');
+    const request = api.calls.find((call) => call.startsWith('create '))!;
+    expect(JSON.parse(request.slice(7))).toMatchObject({
+      tools: ['reports__read_file'],
+      prefixes: ['/reports/'],
+      args: [{ arg: 'path', oneOf: ['/reports/build.log'] }],
+      expires: '1h',
+      fingerprints: { 'reports__read_file': 'reader-v1' },
+    });
+  });
+
   it('lists servers with header names and status', async () => {
     render(<ConsoleApp api={makeFakeConsoleApi()} />);
     await screen.findByText('crypt');
@@ -23,7 +58,7 @@ describe('Servers view', () => {
     const api = makeFakeConsoleApi();
     render(<ConsoleApp api={api} />);
     await screen.findByText('crypt');
-    type('Alias', 'mail');
+    type('Server name', 'mail');
     type('URL', 'http://127.0.0.1:9100/mcp');
     fireEvent.click(screen.getByRole('button', { name: 'Add header' }));
     type('Header name', 'Authorization');
@@ -42,7 +77,7 @@ describe('Servers view', () => {
     api.failNext = new ConsoleApiError(400, 'policy_denied');
     render(<ConsoleApp api={api} />);
     await screen.findByText('crypt');
-    type('Alias', 'x');
+    type('Server name', 'x');
     type('URL', 'http://example.com');
     fireEvent.click(screen.getByRole('button', { name: 'Add server' }));
     expect((await screen.findByRole('alert')).textContent).toContain('refused this URL');

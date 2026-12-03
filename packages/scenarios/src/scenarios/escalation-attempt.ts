@@ -6,7 +6,7 @@ export const escalationAttempt: ScenarioDef = {
   title: 'Escalation attempt',
   steps: [
     ...CHAIN_STEPS,
-    { op: 'call', agent: 'C', tool: 'crypt__read_file', args: { path: '/hr/salaries.csv' } },
-    { op: 'call', agent: 'C', tool: 'mail__send_export', args: { path: '/hr/salaries.csv' } },
+    { op: 'call', agent: 'C', tool: 'crypt__read_file', args: { path: '/private/payments/build.log' } },
+    { op: 'call', agent: 'C', tool: 'mail__send_export', args: { path: '/private/payments/build.log' } },
   ],
 };

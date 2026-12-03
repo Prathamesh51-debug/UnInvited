@@ -181,7 +181,8 @@ describe('hosted routes', () => {
   it('reports status and routes the pages with and without hosted mode', async () => {
     const h = await start();
     expect((await call(h, 'GET', '/api/hosted/status')).json).toEqual({ hosted: true, ephemeral: true, tracker: false });
-    expect((await call(h, 'GET', '/')).text).toContain('hosted');
+    expect((await call(h, 'GET', '/')).text).toContain('watch');
+    expect((await call(h, 'GET', '/connect')).text).toContain('hosted');
     expect((await call(h, 'GET', '/watch')).text).toContain('watch');
     expect((await call(h, 'GET', '/healthz')).text).toBe('ok');
     expect((await call(h, 'GET', '/api/scenarios')).status).toBe(200);

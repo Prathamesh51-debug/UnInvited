@@ -14,7 +14,7 @@ export const ROOM_LABEL: Record<RoomId, string> = {
  * refuses it.
  */
 export function roomOf(path: string): RoomId {
-  if (path.startsWith('/hr/')) return 'cellar';
-  if (path.startsWith('/case/42/')) return 'study';
+  if (path.startsWith('/hr/') || path.startsWith('/private/')) return 'cellar';
+  if (path.startsWith('/case/42/') || path.startsWith('/builds/checkout/')) return 'study';
   return 'cases';
 }

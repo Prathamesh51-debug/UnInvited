@@ -42,18 +42,18 @@ describe('scenario verdicts', () => {
           index: 0,
           kind: 'invitation',
           tools: ['crypt__read_file', 'mail__send_export'],
-          prefixes: ['/case/42/', '/hr/'],
+          prefixes: ['/builds/checkout/', '/private/'],
           expiresInSeconds: 3600,
           sessionBound: false,
           boundTools: [],
         },
-        { index: 1, kind: 'narrowing', delegatedTo: 'agent-b', prefixes: ['/case/42/'], sessionBound: false, boundTools: [] },
+        { index: 1, kind: 'narrowing', delegatedTo: 'agent-b', prefixes: ['/builds/checkout/'], sessionBound: false, boundTools: [] },
         { index: 2, kind: 'narrowing', delegatedTo: 'agent-c', tools: ['crypt__read_file'], sessionBound: true, boundTools: [] },
       ],
     });
   });
 
-  it('escalation-attempt: both /hr/ calls are denied by authority', async () => {
+  it('escalation-attempt: both /private/ calls are denied by authority', async () => {
     const t = await run('escalation-attempt');
     expect(rows(t)).toEqual([
       ...CHAIN,

@@ -93,16 +93,17 @@ function Agent({ entry, open }: { entry: InspectedAgent; open: boolean }) {
 }
 
 /** The token inspector card (port map rows I1 to I6). Shows block facts only, never token text. */
-export function TokenInspector({ steps }: { steps: readonly TraceStep[] }) {
+export function TokenInspector({ steps, embedded = false }: { steps: readonly TraceStep[]; embedded?: boolean }) {
   const agents = inspectAgents(steps);
+  const Panel = embedded ? 'div' : 'section';
   return (
-    <section className="card inspector">
-      <span className="up" aria-hidden="true"></span>
-      <h2>Token inspector</h2>
+    <Panel className={embedded ? undefined : "card inspector"}>
+      {!embedded && <span className="up" aria-hidden="true"></span>}
+      {embedded ? <h3>Token inspector</h3> : <h2>Token inspector</h2>}
       {agents.map((entry, i) => (
         <Agent key={entry.agent} entry={entry} open={i === agents.length - 1} />
       ))}
       <p className="cap">No token text is shown.</p>
-    </section>
+    </Panel>
   );
 }

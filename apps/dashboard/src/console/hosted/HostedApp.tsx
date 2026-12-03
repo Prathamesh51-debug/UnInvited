@@ -62,13 +62,13 @@ export function HostedApp({
 
   const consoleApi = useMemo(() => {
     if (key === null) return null;
-    const drop = () => signOut('That key is no longer valid. Enter another key or create a new workspace.');
+    const drop = () => signOut('This workspace is no longer available. Enter another key or create a new workspace.');
     return makeConsoleApi
       ? makeConsoleApi(key, drop)
       : createConsoleApi({ session: key, base: HOSTED_ROUTES.consoleBase, onUnauthorized: drop });
   }, [key, makeConsoleApi]);
 
-  const drop = () => signOut('That key is no longer valid. Enter another key or create a new workspace.');
+  const drop = () => signOut('This workspace is no longer available. Enter another key or create a new workspace.');
   const live = useMemo(() => {
     if (key === null) return undefined;
     if (makeLive) return makeLive(key, drop);
@@ -155,7 +155,9 @@ export function HostedApp({
               Tracker
             </a>
           )}
-          <KeyControls
+          <details className="workspace-settings">
+            <summary>Workspace settings</summary>
+              <KeyControls
             api={api}
             workspaceKey={key}
             onForget={() => signOut()}
@@ -163,7 +165,8 @@ export function HostedApp({
               signIn(next);
               setReveal({ secret: next, title: 'Your new workspace key' });
             }}
-          />
+            />
+          </details>
         </>
       }
     />

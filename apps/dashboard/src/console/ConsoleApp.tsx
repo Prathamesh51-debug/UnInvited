@@ -79,10 +79,13 @@ export function ConsoleApp({
     return () => ctl.abort();
   }, [live, approvals]);
 
-  const moreViews = MORE_VIEWS.filter(
+  const setupViews = PRIMARY_VIEWS.filter((v) => v.id === 'tools' || v.id === 'invitations');
+  const advancedViews = MORE_VIEWS.filter(
     (v) => (v.id !== 'live' || live !== undefined) && (v.id !== 'approvals' || approvals !== undefined),
   );
+  const moreViews = hosted ? [...setupViews, ...advancedViews] : advancedViews;
   const moreActive = moreViews.some((v) => v.id === view);
+  const showMore = moreOpen || moreActive;
   const tab = (v: { id: ViewId; label: string }) => (
     <button
       key={v.id}
@@ -96,34 +99,58 @@ export function ConsoleApp({
   );
 
   return (
-    <div className="app page console">
+    <div className={hosted ? 'app page console hosted-workspace' : 'app page console'}>
       <header className="top">
         <div className="title">
           <h1>UnInvited</h1>
-          <p className="sub tagline">Console · Review the servers and tools you invited.</p>
+          <p className="sub tagline">{hosted ? 'Add your MCP server, then choose which tools your agent can use.' : 'Console · Review the servers and tools you invited.'}</p>
         </div>
         {actions}
       </header>
       <nav aria-label="Console views" className="views">
-        {PRIMARY_VIEWS.filter((v) => v.id !== 'gateway' || hosted).map(tab)}
-        {moreViews.length > 0 && (
-          <button
-            type="button"
-            className={moreOpen || moreActive ? 'view-tab more on' : 'view-tab more'}
-            aria-expanded={moreOpen || moreActive}
-            aria-controls="more-views"
-            onClick={() => setMoreOpen(!(moreOpen || moreActive))}
+        {PRIMARY_VIEWS.filter((v) => hosted ? v.id === 'servers' || v.id === 'gateway' : v.id !== 'gateway').map(tab)}
+        {hosted ? (
+          <select
+            className="view-tab workspace-view-select"
+            aria-label="More workspace views"
+            value={moreActive ? view : ''}
+            onChange={(event) => {
+              const selected = moreViews.find((item) => item.id === event.target.value);
+              if (selected) setView(selected.id);
+            }}
           >
-            More
-          </button>
+            <option value="" disabled>More</option>
+            {setupViews.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            {advancedViews.length > 0 && (
+              <optgroup label="Advanced">
+                {advancedViews.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </optgroup>
+            )}
+          </select>
+        ) : (
+          <>
+            <button type="button" className={showMore ? 'view-tab more on' : 'view-tab more'}
+              aria-expanded={showMore} aria-controls="more-views" onClick={() => setMoreOpen(!showMore)}>
+              More
+            </button>
+            <div id="more-views" className="more-views" hidden={!showMore}>
+              {advancedViews.map(tab)}
+            </div>
+          </>
         )}
-        <div id="more-views" className="more-views" hidden={!(moreOpen || moreActive)}>
-          {moreViews.map(tab)}
-        </div>
       </nav>
       <main className="console-main">
         {banner}
-        <FirstRunChecklist api={api} hosted={hosted} refreshKey={view} copySignal={copySignal} />
+        {hosted ? (
+          <section className="workspace-start" aria-label="Explore UnInvited">
+            <details className="workspace-guide">
+              <summary>Setup guide for your own server</summary>
+              <FirstRunChecklist api={api} hosted refreshKey={view} copySignal={copySignal} />
+            </details>
+          </section>
+        ) : (
+          <FirstRunChecklist api={api} hosted={false} refreshKey={view} copySignal={copySignal} />
+        )}
         {view === 'servers' && (
           <ServersView
             api={api}

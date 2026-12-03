@@ -65,7 +65,7 @@ function EventLine({ d }: { d: EventDescription }) {
 
 export function EventLog({ events }: { events: SandboxEvent[] }) {
   return (
-    <section className="card log">
+    <section className="card log" hidden={events.length === 0}>
       <span className="up" aria-hidden="true"></span>
       <h2>Event log</h2>
       <div className="event-log" role="log" aria-live="polite" aria-label="Event log">

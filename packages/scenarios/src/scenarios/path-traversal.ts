@@ -10,7 +10,7 @@ export const pathTraversal: ScenarioDef = {
       op: 'call',
       agent: 'C',
       tool: 'crypt__read_file',
-      args: { path: '/case/42/../../hr/salaries.csv' },
+      args: { path: '/builds/checkout/../../private/payments/build.log' },
     },
   ],
 };

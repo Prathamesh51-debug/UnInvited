@@ -35,7 +35,7 @@ describe('accessibility (axe in jsdom)', () => {
     const result = await axe.run(container, AXE_OPTIONS);
     expect(describeViolations(result.violations)).toEqual([]);
     // Guard against a vacuous pass: axe must have evaluated the page's controls and ARIA.
-    expect(result.passes.map((p) => p.id)).toEqual(expect.arrayContaining(['button-name', 'summary-name', 'aria-allowed-role']));
+    expect(result.passes.map((p) => p.id)).toEqual(expect.arrayContaining(['button-name', 'aria-allowed-role']));
   });
 });
 

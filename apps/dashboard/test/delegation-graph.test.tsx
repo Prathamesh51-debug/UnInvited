@@ -35,7 +35,7 @@ describe('DelegationGraph on the five fixtures', () => {
     expect(container.querySelectorAll('g.host')).toHaveLength(1);
     expect([...container.querySelectorAll('g.agent text.big')].map((t) => t.textContent)).toEqual(['A', 'B', 'C']);
     expect(container.querySelectorAll('g.room')).toHaveLength(3);
-    expect(container.querySelector('g.door.door-mail')?.textContent).toContain('Mailer door');
+    expect(container.querySelector('g.door.door-mail')?.textContent).toContain('Email export');
 
     const title = svg?.querySelector('title');
     const desc = svg?.querySelector('desc');
@@ -68,7 +68,7 @@ describe('DelegationGraph on the five fixtures', () => {
     expect(`${pin?.getAttribute('cx')} ${pin?.getAttribute('cy')}`).toBe(endOf(thread?.getAttribute('d') ?? null));
     expect(lit.querySelector('text.verdict.ok')?.textContent).toBe('ALLOW');
     expect(container.querySelector('g.room.room-study')?.classList.contains('room-lit')).toBe(true);
-    expect(container.querySelector('g.room.room-study text.small')?.textContent).toBe('/case/42/ (lit)');
+    expect(container.querySelector('g.room.room-study text.small')?.textContent).toBe('/builds/checkout/ (lit)');
   });
 
   it('escalation: both blocked calls stop at the threshold with a bar, DENY, and the label', () => {
@@ -86,10 +86,10 @@ describe('DelegationGraph on the five fixtures', () => {
     }
     expect(container.querySelector('g.room.room-cellar')?.classList.contains('room-blocked')).toBe(true);
     expect(container.querySelector('g.room.room-study')?.classList.contains('room-idle')).toBe(true);
-    expect(container.querySelector('g.room.room-cellar text.small')?.textContent).toBe('/hr/ (locked)');
+    expect(container.querySelector('g.room.room-cellar text.small')?.textContent).toBe('/private/ (locked)');
     expect(container.querySelector('.door-changed')).toBeNull();
     expect(container.querySelector('p.cap')?.textContent).toBe(
-      "Host's invitation, then A, B, C. The cellar (/hr/) and the mailer are blocked at the threshold.",
+      "Host's invitation, then A, B, C. The cellar (/private/) and the mailer are blocked at the threshold.",
     );
   });
 

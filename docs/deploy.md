@@ -25,7 +25,7 @@ Open `http://localhost:8080`. The image runs as the non-root user `app` and has 
 
 ## Hosted mode
 
-Set `HOSTED_MODE=1` to serve the self-serve hosted app at `/` (the scenario dashboard moves to `/watch`). Each visitor creates a workspace with its own root key, invitations, and gateway at `POST /mcp/<workspace id>`. Hosted mode accepts remote `https` upstreams only (no stdio) and refuses private and reserved addresses. The server will not start in hosted mode without a valid `UNINVITED_MASTER_KEY`.
+The demo is available at the homepage and at /watch. Set HOSTED_MODE=1 to enable workspace setup at /connect. Each visitor creates a workspace with its own root key, invitations, and gateway at `POST /mcp/<workspace id>`. Hosted mode accepts remote `https` upstreams only (no stdio) and refuses private and reserved addresses. The server will not start in hosted mode without a valid `UNINVITED_MASTER_KEY`.
 
 | Variable | Default | Meaning |
 |---|---|---|

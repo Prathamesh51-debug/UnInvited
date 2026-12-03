@@ -25,12 +25,12 @@ describe('hosted shell', () => {
     await screen.findByText('Add an http server');
     expect(screen.queryByText(/local command/i)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Review command' })).toBeNull();
-    expect(screen.getByLabelText('Alias')).toBeTruthy();
+    expect(screen.getByLabelText('Server name')).toBeTruthy();
   });
 
   it('reuses the console views', async () => {
     signedIn();
-    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
+    await openMoreTab('Tools');
     await screen.findByText('Approve search');
   });
 
@@ -46,6 +46,7 @@ describe('hosted shell', () => {
 
   it('forgets the key only after a second click', async () => {
     const { storage } = signedIn();
+    (screen.getByText('Workspace settings').closest('details') as HTMLDetailsElement).open = true;
     fireEvent.click(screen.getByRole('button', { name: 'Forget key on this device' }));
     expect(storage.map.get(KEY_STORAGE_KEY)).toBe(KEY);
     fireEvent.click(screen.getByRole('button', { name: 'Confirm forget key' }));
@@ -55,6 +56,7 @@ describe('hosted shell', () => {
 
   it('rotates the key, shows the new one once, and stores it', async () => {
     const { storage } = signedIn();
+    (screen.getByText('Workspace settings').closest('details') as HTMLDetailsElement).open = true;
     fireEvent.click(screen.getByRole('button', { name: 'Rotate key' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm rotate key' }));
     await screen.findByRole('dialog');
@@ -81,10 +83,19 @@ describe('hosted shell', () => {
         })}
       />,
     );
-    await screen.findByText(/no longer valid/);
+    await screen.findByText(/workspace is no longer available/);
     expect(storage.map.size).toBe(0);
   });
 
+  it('returns to workspace setup when hosted workspace info reports a missing workspace', async () => {
+    const onUnauthorized = vi.fn();
+    const fetchFn = vi.fn(async () => new Response('{"error":"not_found"}', { status: 404 }));
+    const api = createConsoleApi({ session: KEY, base: HOSTED_ROUTES.consoleBase, fetch: fetchFn as typeof fetch, onUnauthorized });
+    await expect(api.listServers()).rejects.toThrow();
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    await expect(api.info()).rejects.toThrow();
+    expect(onUnauthorized).toHaveBeenCalledOnce();
+  });
   it('sends console calls under /api/ws with the bearer key and no cookies', async () => {
     const fetchFn = vi.fn(async () => new Response('[]', { status: 200 }));
     const api = createConsoleApi({ session: KEY, base: HOSTED_ROUTES.consoleBase, fetch: fetchFn as unknown as typeof fetch });
@@ -101,6 +112,7 @@ describe('hosted shell', () => {
     const { container } = signedIn();
     await screen.findByText('Target:', { exact: false });
     expect(await axeViolations(container)).toEqual([]);
+    (screen.getByText('Workspace settings').closest('details') as HTMLDetailsElement).open = true;
     fireEvent.click(screen.getByRole('button', { name: 'Rotate key' }));
     await waitFor(() => screen.getByRole('button', { name: 'Confirm rotate key' }));
     expect(await axeViolations(container)).toEqual([]);

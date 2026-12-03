@@ -89,6 +89,33 @@ h1 {
   font: italic 700 0.95rem/1.3 var(--font-body);
   color: var(--color-text);
 }
+.intro-copy {
+  max-width: 40ch;
+  margin: 10px 0 0;
+  color: var(--color-text);
+}
+.demo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.demo-actions button {
+  padding: 10px 16px;
+  border: 2px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-text);
+  color: var(--color-surface);
+  font: 700 0.9rem/1.3 var(--font-body);
+  cursor: pointer;
+}
+.demo-actions button:hover {
+  background: var(--color-text-muted);
+}
+.demo-actions button:focus-visible {
+  outline: 3px solid var(--color-border);
+  outline-offset: 3px;
+}
 .deco {
   order: 2;
   flex: 1 1 300px;
@@ -122,10 +149,15 @@ h1 {
   font: 700 19px var(--font-marker);
   fill: var(--color-text);
 }
+.deco .dhand.follow,
+.deco .dhand.red {
+  font-size: 15px;
+}
 .deco .dhand.red {
   fill: var(--color-deny);
 }
 .deco .dpin {
+  filter: drop-shadow(var(--shadow-pin-sm));
   stroke: var(--color-shadow);
   stroke-opacity: 0.35;
   stroke-width: 1;
@@ -213,9 +245,6 @@ h1 {
 }
 .card.diff {
   transform: rotate(1.9deg);
-}
-.card.log {
-  transform: rotate(-0.7deg);
 }
 
 /* Thread stubs above the cards in one column (row B8). */
@@ -589,6 +618,11 @@ h4 code {
 
 /* Event log: newspaper briefs (rows E1 to E5). Rules are border-bottom on every entry but
    the last, in place of v02's border-top plus .ev:nth-child(3). */
+.event-log {
+  margin-top: 12px;
+  padding: 0 12px;
+  border: 1px solid var(--color-rule);
+}
 ol.evs {
   list-style: none;
   padding: 0;
@@ -635,11 +669,25 @@ ol.evs {
 .note {
   display: none;
 }
+.note[hidden] {
+  display: none;
+}
 .note p {
   margin: 0;
 }
 .note .red {
   color: var(--color-deny);
+}
+
+.real-world-example {
+  margin-top: 2rem;
+}
+.real-world-example > :last-child {
+  margin-bottom: 0;
+}
+
+.scenario-side {
+  display: contents;
 }
 
 /* 1000px and wider: v02's 12-column collage (row M3). */
@@ -679,25 +727,20 @@ ol.evs {
     margin-top: auto;
     margin-bottom: auto;
   }
-  .card.inspector {
+  .scenario-side {
     grid-column: 8 / 13;
-    grid-row: 1 / 3;
+    grid-row: 1 / 4;
+    display: flex;
+    flex-direction: column;
+    gap: 84px;
+    min-width: 0;
+    align-self: start;
     margin-left: -14px;
-  }
-  .card.diff {
-    grid-column: 8 / 13;
-    grid-row: 3;
-    margin: -10px -6px 0 -20px;
   }
   .card.log {
     grid-column: 1 / 10;
     grid-row: 4;
     margin-right: -12px;
-  }
-  ol.evs {
-    columns: 2;
-    column-gap: 34px;
-    column-rule: 1px solid var(--color-rule);
   }
   .note {
     display: block;

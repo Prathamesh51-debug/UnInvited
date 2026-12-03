@@ -1,6 +1,6 @@
 # Hosted mode
 
-With `HOSTED_MODE=1`, the dashboard server serves a self-serve app at `/` and moves the scripted scenarios to `/watch`. A visitor gets an isolated workspace with no account. Each workspace has its own root key, lockfile, invitations, usage counters, revocations, audit rows, and gateway at `POST /mcp/<workspace id>`. Operator setup is in [docs/deploy.md](deploy.md).
+With HOSTED_MODE=1, the demo homepage links to the self-serve workspace app at /connect. The demo also works at /watch. A visitor gets an isolated workspace with no account. Each workspace has its own root key, lockfile, invitations, usage counters, revocations, audit rows, and gateway at `POST /mcp/<workspace id>`. Operator setup is in [docs/deploy.md](deploy.md).
 
 How to use it:
 1. Create a workspace. The page shows the workspace key once. Save it now. The server keeps only a keyed hash and cannot show it again.

@@ -43,6 +43,20 @@ async function settle(api: FakeConsoleApi): Promise<void> {
 }
 
 describe('first-run checklist', () => {
+  it('opens the hosted setup guide directly even after a prior dismissal', async () => {
+    window.localStorage.setItem(KEY + 'w', JSON.stringify({ dismissed: true, copied: false }));
+    const api = makeFakeConsoleApi();
+    render(<ConsoleApp api={api} hosted />);
+    const guide = screen.getByText('Setup guide for your own server').closest('details')!;
+    expect(guide.open).toBe(false);
+    fireEvent.click(guide.querySelector('summary')!);
+    expect(guide.open).toBe(true);
+    const panel = within(guide);
+    await panel.findByRole('heading', { name: 'Getting started' });
+    expect(panel.getAllByRole('listitem')).toHaveLength(5);
+    expect(panel.queryByRole('button', { name: 'Show setup guide' })).toBeNull();
+  });
+
   it('derives step progress from API state and marks the first open step as current', async () => {
     // Fake state: a server and an invitation exist; tools are not all approved; nothing is mapped; nothing copied.
     render(<FirstRunChecklist api={makeFakeConsoleApi()} hosted={false} refreshKey="servers" copySignal={0} storage={memoryStorage()} />);
@@ -127,7 +141,10 @@ describe('first-run checklist', () => {
     const sameApi = makeFakeConsoleApi();
     const same = render(<FirstRunChecklist api={sameApi} hosted={false} refreshKey="servers" copySignal={0} storage={storage} />);
     await settle(sameApi);
-    expect(same.container.textContent).toBe('');
+    expect(same.queryByRole('heading', { name: 'Getting started' })).toBeNull();
+    fireEvent.click(same.getByRole('button', { name: 'Show setup guide' }));
+    expect(same.getByRole('heading', { name: 'Getting started' })).toBeTruthy();
+    fireEvent.click(same.getByRole('button', { name: 'Dismiss checklist' }));
     same.unmount();
 
     // Another workspace is not affected.

@@ -278,8 +278,9 @@ export function createApp(opts: AppOptions): App {
       if (isApi) return fail(res, 404, 'not_found');
       if (method !== 'GET' && method !== 'HEAD') return fail(res, 405, 'method_not_allowed', { Allow: 'GET, HEAD' });
       note.route = 'static';
-      // Hosted: `/` is the hosted app. The scenario dashboard (index.html) is at `/watch`, and at `/` without hosted mode.
-      const filePath = rawPath === '/watch' ? '/index.html' : hosted !== undefined && rawPath === '/' ? '/app.html' : rawPath;
+      let filePath = rawPath;
+      if (rawPath === '/watch') filePath = '/index.html';
+      if (rawPath === '/connect') filePath = hosted === undefined ? '/connect-unavailable.html' : '/app.html';
       if (!(await serveStatic(config.dashboardDist, filePath, method === 'HEAD', res))) fail(res, 404, 'not_found');
       return;
     }

@@ -96,12 +96,12 @@ async function mountApp() {
 const graphHeading = (c: HTMLElement) => c.querySelector('.card.graph h2')?.textContent;
 
 describe('App visuals', () => {
-  it.each(SCENARIO_NAMES)('shows the graph, inspector, and diff for %s without style attributes', async (name) => {
+  it.each(SCENARIO_NAMES)('shows the graph, real-world example, and diff for %s without style attributes', async (name) => {
     const { container, play } = await mountApp();
     play(traceEvents(FIXTURES[name]));
     expect(graphHeading(container)).toBe(`Delegation graph: ${name}`);
     expect(container.querySelectorAll('.card.graph .edge').length).toBeGreaterThan(0);
-    expect(container.querySelectorAll('.card.inspector .inspector-block').length).toBeGreaterThan(0);
+    expect(container.querySelector('.card.inspector .real-world-example a')).not.toBeNull();
     expect(container.querySelector('.diff-table') !== null).toBe(name === 'changeling-swap');
     expect(container.querySelector('[style]')).toBeNull();
   });
@@ -120,7 +120,7 @@ describe('App visuals', () => {
     await waitFor(() => expect(container.querySelectorAll('.event-log li')).toHaveLength(0));
     expect(api.resets).toBe(1);
     expect(container.querySelectorAll('.card.graph .edge')).toHaveLength(0);
-    expect(container.querySelectorAll('.inspector-block')).toHaveLength(0);
+    expect(container.querySelector('.real-world-example')).toBeNull();
     expect(container.querySelector('.diff-table')).toBeNull();
     expect(container.querySelector('.note')?.textContent).toBe('Pick a scenario.');
   });
@@ -139,7 +139,7 @@ describe('App visuals', () => {
     const children = [...board.children];
     expect(children[0]?.matches('svg.threads')).toBe(true);
     expect(children.at(-1)?.matches('div.note')).toBe(true);
-    const cards = children.filter((el) => el.matches('section.card'));
+    const cards = children.flatMap((el) => el.matches('.scenario-side') ? [...el.children] : [el]).filter((el) => el.matches('section.card'));
     expect(cards.map((el) => [...el.classList].filter((c) => c !== 'card'))).toEqual([
       ['launcher'],
       ['graph'],

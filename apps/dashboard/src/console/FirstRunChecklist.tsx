@@ -139,23 +139,40 @@ export function FirstRunChecklist({
     });
   }, [copySignal, workspaceId, storage]);
 
-  if (workspaceId === null || progress === null || flags.dismissed) return null;
+  if (workspaceId === null || progress === null) {
+    return hosted ? (
+      <ol>
+        <li>Add your MCP server below.</li>
+        <li>Choose which tools your agent may use under More → Tools.</li>
+        <li>Create an invitation under More → Invitations, then open Gateway to connect your agent.</li>
+      </ol>
+    ) : null;
+  }
 
   const steps = [
-    { id: 'server', done: progress.server, text: hosted ? 'Add the demo server (Gateway tab)' : 'Add a server (Servers tab)' },
-    { id: 'approved', done: progress.approved, text: 'Approve its identity and tools (Tools tab)' },
+    { id: 'server', done: progress.server, text: hosted ? 'Add your MCP server' : 'Add a server (Servers tab)' },
+    { id: 'approved', done: progress.approved, text: hosted ? 'Approve the server’s tools (More → Tools)' : 'Approve its identity and tools (Tools tab)' },
     { id: 'mapped', done: progress.mapped, text: 'Map a resource argument to at least one tool (Tools tab)' },
-    { id: 'invited', done: progress.invited, text: 'Create an invitation (Invitations tab)' },
+    { id: 'invited', done: progress.invited, text: hosted ? 'Create an invitation (More → Invitations)' : 'Create an invitation (Invitations tab)' },
     { id: 'copied', done: flags.copied, text: `Copy the Kiro entry (${hosted ? 'Gateway' : 'Connect'} tab)` },
   ];
-  if (steps.every((s) => s.done)) return null;
+  if (!hosted && steps.every((s) => s.done)) return null;
   const next = steps.find((s) => !s.done)?.id;
 
-  const dismiss = () => {
-    const nextFlags = { ...flags, dismissed: true };
+  const setDismissed = (dismissed: boolean) => {
+    const nextFlags = { ...flags, dismissed };
     writeFlags(storage, workspaceId, nextFlags);
     setFlags(nextFlags);
   };
+
+  if (!hosted && flags.dismissed) {
+    return (
+      <button type="button" className="plain-btn" onClick={() => setDismissed(false)}>
+        Show setup guide
+      </button>
+    );
+  }
+
 
   return (
     <section className="card checklist" aria-labelledby="firstrun-h">
@@ -169,11 +186,13 @@ export function FirstRunChecklist({
           </li>
         ))}
       </ol>
-      <div className="form-actions">
-        <button type="button" className="plain-btn" onClick={dismiss}>
-          Dismiss checklist
-        </button>
-      </div>
+      {!hosted && (
+        <div className="form-actions">
+          <button type="button" className="plain-btn" onClick={() => setDismissed(true)}>
+            Dismiss checklist
+          </button>
+        </div>
+      )}
     </section>
   );
 }

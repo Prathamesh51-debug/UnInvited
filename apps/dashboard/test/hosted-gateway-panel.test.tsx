@@ -92,7 +92,7 @@ describe('gateway panel', () => {
   it('fills a new token into the entry only inside the creation dialog', async () => {
     const fake = hostedFake(true);
     open(fake);
-    fireEvent.click(screen.getByRole('button', { name: 'Invitations' }));
+    await openMoreTab('Invitations');
     await screen.findByText('Create an invitation');
     fireEvent.change(screen.getByLabelText('Label'), { target: { value: 'mine' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create invitation' }));

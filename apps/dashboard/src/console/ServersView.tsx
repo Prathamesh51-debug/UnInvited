@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ServerStatus, ServerView, StdioProposal } from '@uninvited/gateway/console-types';
 import { describeError, type ConsoleApi } from './consoleApi';
+import { GuidedInvitation } from './hosted/GuidedInvitation';
 
 const STATUS_TEXT: Record<ServerStatus, string> = {
   connected: 'Connected',
@@ -15,7 +16,7 @@ interface HeaderRow {
   envName: string;
 }
 
-function AddHttpForm({ api, onAdded, hosted }: { api: ConsoleApi; onAdded: () => void; hosted: boolean }) {
+function AddHttpForm({ api, onAdded, hosted }: { api: ConsoleApi; onAdded: (server: ServerView) => void; hosted: boolean }) {
   const [alias, setAlias] = useState('');
   const [url, setUrl] = useState('');
   const [rows, setRows] = useState<HeaderRow[]>([]);
@@ -30,11 +31,11 @@ function AddHttpForm({ api, onAdded, hosted }: { api: ConsoleApi; onAdded: () =>
     try {
       const headers: Record<string, string> = {};
       for (const r of rows) if (r.name.trim() !== '') headers[r.name.trim()] = hosted ? r.envName : `env:${r.envName.trim()}`;
-      await api.addHttpServer({ alias: alias.trim(), url: url.trim(), headers });
+      const server = await api.addHttpServer({ alias: alias.trim(), url: url.trim(), headers });
       setAlias('');
       setUrl('');
       setRows([]);
-      onAdded();
+      onAdded(server);
     } catch (err) {
       setError(describeError(err));
     } finally {
@@ -46,8 +47,8 @@ function AddHttpForm({ api, onAdded, hosted }: { api: ConsoleApi; onAdded: () =>
     <form className="console-form" onSubmit={submit} aria-labelledby="add-http-h">
       <h3 id="add-http-h">Add an http server</h3>
       <label>
-        Alias
-        <input value={alias} onChange={(e) => setAlias(e.target.value)} autoComplete="off" required />
+        Server name
+        <input value={alias} placeholder="e.g. support" onChange={(e) => setAlias(e.target.value)} autoComplete="off" required />
       </label>
       <label>
         URL
@@ -163,7 +164,7 @@ function AddStdioForm({ api, onAdded }: { api: ConsoleApi; onAdded: () => void }
           <h3 id="add-stdio-h">Add a local command (stdio)</h3>
           <label>
             Command alias
-            <input value={alias} onChange={(e) => setAlias(e.target.value)} autoComplete="off" required />
+            <input value={alias} placeholder="e.g. support" onChange={(e) => setAlias(e.target.value)} autoComplete="off" required />
           </label>
           <label>
             Command
@@ -238,6 +239,7 @@ export function ServersView({
   const [servers, setServers] = useState<ServerView[] | null>(null);
   const [error, setError] = useState('');
   const [removing, setRemoving] = useState<string | null>(null);
+  const [guided, setGuided] = useState<ServerView | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -290,6 +292,14 @@ export function ServersView({
                 </p>
                 <p className={s.status === 'connected' ? 'status ok' : 'status bad'}>Status: {STATUS_TEXT[s.status]}</p>
                 <div className="form-actions">
+                  {hosted && (
+                    <button type="button" className="plain-btn primary" onClick={() => {
+                      setGuided(s);
+                      requestAnimationFrame(() => document.getElementById('guided-invitation')?.scrollIntoView());
+                    }}>
+                      Review invitation
+                    </button>
+                  )}
                   <button type="button" className="plain-btn" onClick={() => onOpenTools(s.alias)}>
                     Tools of {s.alias}
                   </button>
@@ -325,10 +335,14 @@ export function ServersView({
         {!hosted && <p className="cap">A running gateway applies config changes after it restarts.</p>}
       </section>
       <section className="card servers" aria-labelledby="add-h">
-        <h2 id="add-h">Add a server</h2>
-        <AddHttpForm api={api} onAdded={() => void load()} hosted={hosted} />
+        <h2 id="add-h">Add your MCP server</h2>
+        <AddHttpForm api={api} hosted={hosted} onAdded={(server) => {
+          if (hosted) setGuided(server);
+          void load();
+        }} />
         {!hosted && <AddStdioForm api={api} onAdded={() => void load()} />}
       </section>
+      {guided && <GuidedInvitation key={guided.alias} api={api} server={guided} />}
     </>
   );
 }

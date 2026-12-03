@@ -169,7 +169,8 @@ export function createConsoleApi(options: HttpApiOptions): ConsoleApi {
       } catch {
         // not JSON
       }
-      if (res.status === 401) options.onUnauthorized?.();
+      const missingWorkspace = base === '/api/ws' && apiPath === '/api/info' && res.status === 404 && code === 'not_found';
+      if (res.status === 401 || missingWorkspace) options.onUnauthorized?.();
       throw new ConsoleApiError(res.status, code);
     }
     if (res.status === 204) return undefined as T;

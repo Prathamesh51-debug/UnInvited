@@ -6,8 +6,8 @@ export const changelingSwap: ScenarioDef = {
   title: 'Changeling swap',
   steps: [
     ...CHAIN_STEPS,
-    { op: 'call', agent: 'C', tool: 'crypt__read_file', args: { path: '/case/42/notes.md' } },
+    { op: 'call', agent: 'C', tool: 'crypt__read_file', args: { path: '/builds/checkout/build.log' } },
     { op: 'change_tool', alias: 'crypt' },
-    { op: 'call', agent: 'C', tool: 'crypt__read_file', args: { path: '/case/42/notes.md' } },
+    { op: 'call', agent: 'C', tool: 'crypt__read_file', args: { path: '/builds/checkout/build.log' } },
   ],
 };

@@ -39,10 +39,18 @@ interface RoomBox {
 const ROOM_X = 470;
 const ROOM_W = 162;
 
+const SCENARIO_BRIEF: Readonly<Record<string, string>> = {
+  'legit-delegation': 'The checkout build failed. A coding agent gives its helper access to the checkout logs. The helper reads the build error.',
+  'escalation-attempt': 'The read-only helper asks for restricted payments build logs and tries to email an export. UnInvited denies both calls.',
+  'changeling-swap': 'The helper reads the checkout build log. The log reader description changes, so UnInvited blocks the next read.',
+  'stale-token-after-swap': 'An operator approves a changed tool. The helper’s old invitation still binds to the previous version, so the next read is denied.',
+  'path-traversal': 'The requested log resolves outside the checkout build folder. UnInvited blocks the out-of-scope read.',
+};
+
 const ROOMS: Record<RoomId, RoomBox> = {
-  study: { y: 14, h: 78, transform: 'rotate(-2 551 52)', name: 'Study', path: '/case/42/', textX: 551, nameY: 47, smallY: 71 },
-  cases: { y: 104, h: 66, transform: 'rotate(1.5 551 137)', name: 'Other cases', path: '/case/*', textX: 551, nameY: 133, smallY: 155 },
-  cellar: { y: 184, h: 78, transform: 'rotate(-1 551 223)', name: 'Cellar', path: '/hr/', textX: 561, nameY: 216, smallY: 240 },
+  study: { y: 14, h: 78, transform: 'rotate(-2 551 52)', name: 'Checkout logs', path: '/builds/checkout/', textX: 551, nameY: 47, smallY: 71 },
+  cases: { y: 104, h: 66, transform: 'rotate(1.5 551 137)', name: 'Other builds', path: '/builds/*', textX: 551, nameY: 133, smallY: 155 },
+  cellar: { y: 184, h: 78, transform: 'rotate(-1 551 223)', name: 'Restricted logs', path: '/private/', textX: 561, nameY: 216, smallY: 240 },
 };
 
 const MAILER = { y: 276, h: 70, transform: 'rotate(2 551 311)', nameY: 305, smallY: 328, tool: 'mail__send_export' };
@@ -280,7 +288,7 @@ function MailerDoor({ marked }: { marked: boolean }) {
       <rect className="clip-shadow" x={ROOM_X + 3} y={MAILER.y + 4} width={ROOM_W} height={MAILER.h} />
       <rect className="clip" x={ROOM_X} y={MAILER.y} width={ROOM_W} height={MAILER.h} />
       <text x="551" y={MAILER.nameY} textAnchor="middle">
-        Mailer door
+        Email export
       </text>
       <text className="small" x="551" y={MAILER.smallY} textAnchor="middle">
         {MAILER.tool}
@@ -430,6 +438,9 @@ export function DelegationGraph({ model, scenario }: { model: GraphModel; scenar
     <section className="card graph">
       <span className="up" aria-hidden="true"></span>
       <h2>{heading}</h2>
+      {scenario && SCENARIO_BRIEF[scenario] ? (
+        <p className="scenario-brief">{SCENARIO_BRIEF[scenario]}</p>
+      ) : null}
       <div
         className="graph-scroll"
         tabIndex={0}

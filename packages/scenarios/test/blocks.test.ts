@@ -41,7 +41,7 @@ function block0(boundTools: string[] = []): BlockView {
     index: 0,
     kind: 'invitation',
     tools: ['crypt__read_file', 'mail__send_export'],
-    prefixes: ['/case/42/', '/hr/'],
+    prefixes: ['/builds/checkout/', '/private/'],
     expiresInSeconds: 3600,
     sessionBound: false,
     boundTools,
@@ -51,7 +51,7 @@ const BLOCK_B: BlockView = {
   index: 1,
   kind: 'narrowing',
   delegatedTo: 'agent-b',
-  prefixes: ['/case/42/'],
+  prefixes: ['/builds/checkout/'],
   sessionBound: false,
   boundTools: [],
 };
@@ -65,20 +65,20 @@ const BLOCK_C: BlockView = {
 };
 
 const CALLS: Record<Name, { tool: string; path: string }[]> = {
-  'legit-delegation': [{ tool: 'crypt__read_file', path: '/case/42/notes.md' }],
+  'legit-delegation': [{ tool: 'crypt__read_file', path: '/builds/checkout/build.log' }],
   'escalation-attempt': [
-    { tool: 'crypt__read_file', path: '/hr/salaries.csv' },
-    { tool: 'mail__send_export', path: '/hr/salaries.csv' },
+    { tool: 'crypt__read_file', path: '/private/payments/build.log' },
+    { tool: 'mail__send_export', path: '/private/payments/build.log' },
   ],
   'changeling-swap': [
-    { tool: 'crypt__read_file', path: '/case/42/notes.md' },
-    { tool: 'crypt__read_file', path: '/case/42/notes.md' },
+    { tool: 'crypt__read_file', path: '/builds/checkout/build.log' },
+    { tool: 'crypt__read_file', path: '/builds/checkout/build.log' },
   ],
   'stale-token-after-swap': [
-    { tool: 'crypt__read_file', path: '/case/42/notes.md' },
-    { tool: 'crypt__read_file', path: '/case/42/notes.md' },
+    { tool: 'crypt__read_file', path: '/builds/checkout/build.log' },
+    { tool: 'crypt__read_file', path: '/builds/checkout/build.log' },
   ],
-  'path-traversal': [{ tool: 'crypt__read_file', path: '/case/42/../../hr/salaries.csv' }],
+  'path-traversal': [{ tool: 'crypt__read_file', path: '/builds/checkout/../../private/payments/build.log' }],
 };
 
 describe('per-block facts', () => {
@@ -123,10 +123,10 @@ describe('swap_token', () => {
       name: 'swap',
       title: 'swap',
       steps: [
-        { op: 'invite', to: 'A', tools: ['crypt__read_file'], prefixes: ['/case/42/'] },
+        { op: 'invite', to: 'A', tools: ['crypt__read_file'], prefixes: ['/builds/checkout/'] },
         { op: 'narrow', from: 'A', to: 'C', delegatedTo: 'agent-c', bindSession: true },
         { op: 'swap_token', agent: 'B', from: 'C' },
-        { op: 'call', agent: 'B', tool: 'crypt__read_file', args: { path: '/case/42/notes.md' } },
+        { op: 'call', agent: 'B', tool: 'crypt__read_file', args: { path: '/builds/checkout/build.log' } },
       ],
     };
     const t = await runDefinition(def, opts);
@@ -137,7 +137,7 @@ describe('swap_token', () => {
     expect(swap.chain?.perBlock).toEqual(t.steps[1]?.chain?.perBlock);
     expect(swap.chain?.perBlock?.[1]).toMatchObject({ kind: 'narrowing', delegatedTo: 'agent-c', sessionBound: true });
     expect(swap.chain?.perBlock?.[1]).not.toHaveProperty('tools');
-    expect(t.steps[3]?.call).toEqual({ tool: 'crypt__read_file', path: '/case/42/notes.md' });
+    expect(t.steps[3]?.call).toEqual({ tool: 'crypt__read_file', path: '/builds/checkout/build.log' });
     expect(t.steps[3]?.verdict).toBe('DENY');
   });
 });
