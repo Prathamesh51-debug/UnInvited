@@ -10,7 +10,7 @@ In folklore, a vampire can't enter your home unless you invite it, and it can on
 
 Every `tools/call` must pass two checks: tool identity (fingerprint and server match `uninvited.lock`) and authority (a Biscuit invitation that covers the tool and resource). Anything else is denied.
 
-The attack suite runs 49 named cases against the real gateway code with no network: 49 match their declared result and 0 mismatch. 42 are blocked, 2 are allowed controls, and 5 are documented expected misses that the gateway does not stop (an allowed read that leaks data downstream, a shell command that bypasses the write hook, a tool approved after a person accepted a scanner finding, a base64-encoded secret, a link the model writes itself). Full table: [docs/attack-results.md](docs/attack-results.md).
+The attack suite runs 52 named cases against the real gateway code with no network: 52 match their declared result and 0 mismatch. 45 are blocked, 2 are allowed controls, and 5 are documented expected misses that the gateway does not stop (an allowed read that leaks data downstream, a shell command that bypasses the write hook, a tool approved after a person accepted a scanner finding, a base64-encoded secret, a link the model writes itself). Full table: [docs/attack-results.md](docs/attack-results.md).
 
 ## Try it
 

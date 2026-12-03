@@ -1,0 +1,394 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Verify the Codex working tree": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309183289
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309237663
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309775231
+      }
+    ],
+    "2.1 Split demo `available`/`present` and correct the backend": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309183350
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309833939
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309975217
+      }
+    ],
+    "2.3 Fix `DemoControls` and `GatewayPanel` in one pass: availability, quarantine text, and stale-load race": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309183425
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796310065427
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796310866382
+      }
+    ],
+    "2.5 Hide \"keep token\" in hosted mode and base the message on `tokenKept`": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309183537
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796310878006
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796311422622
+      }
+    ],
+    "3.1 Add the shared normalizer and wire both backends": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309183626
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309834317
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309976012
+      }
+    ],
+    "3.3 Fix console copy and docs": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309183752
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796310066349
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796310867138
+      }
+    ],
+    "4.1 Add the reason code and fix `spend()`": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309183816
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309835418
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309976977
+      }
+    ],
+    "4.3 Add the dashboard label and update existing budget-exhaustion assertions": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309183915
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796310878066
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796311422856
+      }
+    ],
+    "5.1 Keep only real flag bodies in `stripHiddenText`": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309184029
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309836357
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309977982
+      }
+    ],
+    "5.3 Make the secret scan report truncation and deny on it": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309184092
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796310066635
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796310867398
+      }
+    ],
+    "5.5 Make the link defuser report truncation and deny on it": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309184172
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309836546
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309978236
+      }
+    ],
+    "5.7 Fix the first-run checklist's mapped-step text (B8)": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309184222
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309991041
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796310057539
+      }
+    ],
+    "6.1 Investigate and fix (or message-only fix) the hosted Changeling identity level": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309184380
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796311430980
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796311556264
+      }
+    ],
+    "6.3 Add the three response-guard attack cases": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309184466
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796311562738
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796311784664
+      }
+    ],
+    "6.4 Update published attack-suite counts and the spec list": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309184586
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796311793831
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796311911697
+      }
+    ],
+    "6.5 Final checkpoint: full verification rerun": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309184660
+      },
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796311920106
+      },
+      {
+        "executionId": "9650a7bc-905d-4cc1-82e2-b847d6f01e22",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796313785527
+      },
+      {
+        "executionId": "9650a7bc-905d-4cc1-82e2-b847d6f01e22",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796315226245
+      }
+    ],
+    "2.2 Write a property test for demo presence": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309211127
+      }
+    ],
+    "2.4 Write unit and property tests for 2.3": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309211275
+      }
+    ],
+    "2.6 Write unit and property tests for 2.5": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309212186
+      }
+    ],
+    "3.2 Write a property test for normalization": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309212683
+      }
+    ],
+    "4.2 Write a property test for the reason-code mapping": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309213786
+      }
+    ],
+    "4.4 Write a unit test for `deniedText` and the dashboard label": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309214680
+      }
+    ],
+    "5.2 Write property and example tests for the hidden-text fix": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309215181
+      }
+    ],
+    "5.4 Write a property test for the secret-guard fix": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309216780
+      }
+    ],
+    "5.6 Write a property test for the link-guard fix": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309217174
+      }
+    ],
+    "5.8 Write a unit test for the checklist text": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309218183
+      }
+    ],
+    "6.2 Write a test for 6.1's outcome": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796309218428
+      }
+    ],
+    "3. Accept `alias/tool` and `alias__tool` in invitation input (B2)": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796310867241
+      }
+    ],
+    "5. Fix the response guards: hidden text, secret scan, link defuse (G1, G2, G3, B8)": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796310867466
+      }
+    ],
+    "2. Fix the hosted Gateway panel (B1, B3, B4, B6)": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796311422652
+      }
+    ],
+    "4. Add the `budget_exhausted` reason code (B5)": [
+      {
+        "executionId": "9eb316c2-9879-41e8-8e99-d1a184432182",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796311422882
+      }
+    ],
+    "6. Fix the hosted Changeling identity mismatch, add attack cases, update docs, and run the final checkpoint (B7, G1-G3 cases, docs)": [
+      {
+        "executionId": "9650a7bc-905d-4cc1-82e2-b847d6f01e22",
+        "chatSessionId": "sess_0570b344-f0c8-4fec-b9a0-53a8ae9d77ce",
+        "timestamp": 1796315228936
+      }
+    ]
+  }
+}

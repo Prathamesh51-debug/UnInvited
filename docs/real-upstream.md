@@ -7,6 +7,18 @@ This page shows how to put UnInvited in front of a filesystem-shaped MCP server 
 
 Run every command from the repo root in PowerShell. Build first: `pnpm -r build`.
 
+## Run the support-ticket demo
+
+In the Kiro terminal at the repository root, run the built gateway and filesystem fixture with:
+
+```powershell
+node scripts/verify-filesystem.mjs
+```
+
+The script starts a separate filesystem MCP process with a temporary support folder and a temporary payroll folder. It uses one signed read invitation scoped to the support folder. The gateway returns the support ticket and denies the payroll read with an audit event. Setup and cleanup are automatic, and the script keeps the invitation out of the output.
+
+The script uses an MCP client and the bundled filesystem server. Kiro’s integrated terminal can display the demo, and the Power connection has its own acceptance steps.
+
 ## 1. The official server (needs network)
 
 Status: **not run for this page.** The package name and arguments below come from the task brief, not from a run. Check them against the package's own README before use: the exact package name, its version, whether it takes the allowed directory as a plain argument, and which tool names and argument names it exposes.
