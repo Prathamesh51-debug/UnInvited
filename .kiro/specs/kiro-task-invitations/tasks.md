@@ -9,7 +9,7 @@ Build the pure scope deriver, the `task-scope`, `task-start`, and `task-end` com
 - [x] 1. Scope derivation
   - [x] 1.1 Implement `packages/gateway/src/task-scope.ts`
     - Export `TaskScope`, `RejectReason`, `BASELINE_PREFIXES`, `PROTECTED_PREFIXES`, `extractTaskBlock`, and `deriveTaskScope` as pure functions (no clock, environment, or file access)
-    - Read only the Task_Block, take backticked relative paths and `_Files:_` items as candidates, apply the rejection rules, widen files to the parent directory, minimize, sort, and cap at 32
+    - Read only the Task_Block, take backticked relative paths and `_Files:_` items as candidates, apply the rejection rules, widen files to the parent directory, minimize, sort, and cap at 16
     - Fall back to spec-level `_Packages:_` lines when the block yields nothing, and add `/docs/kiro-journal/` only to a non-empty scope
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 2.1, 2.2, 2.3, 2.4_
 
@@ -22,7 +22,7 @@ Build the pure scope deriver, the `task-scope`, `task-start`, and `task-end` com
     - **Validates: Requirements 1.8**
 
   - [x] 1.4 Write unit tests for scope derivation
-    - Cover `_Files:_` items, `_Packages:_` fallback, baseline rule, `root_file`, `protected`, `covers_protected`, and the 32-entry cap
+    - Cover `_Files:_` items, `_Packages:_` fallback, baseline rule, `root_file`, `protected`, `covers_protected`, and the 16-entry cap
     - _Requirements: 1.2, 1.3, 1.6, 1.7, 2.2, 2.3, 2.4_
 
 - [x] 2. Budget spending in `check`

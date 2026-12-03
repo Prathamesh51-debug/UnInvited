@@ -57,7 +57,7 @@ Two more hooks run a Kiro spec task under its own write invitation. `PreTaskExec
 ```powershell
 node packages/gateway/bin/uninvited.mjs task-scope .kiro/specs/<spec>/tasks.md <taskId> [--json]
 ```
-The scope comes from backticked relative paths and `_Files:_` items in the task. If the task names none, it falls back to the spec's `_Packages:_` lines. A non-empty scope always includes `/docs/kiro-journal/`. Paths under `/.kiro/settings/`, `/.git/`, and `/.uninvited/`, and any path that contains one of them, are rejected and listed with a reason.
+The scope comes from backticked relative paths and `_Files:_` items in the task. If the task names none, it falls back to the spec's `_Packages:_` lines. A non-empty scope always includes `/docs/kiro-journal/`. The preview and signer use the same limit of 16 prefixes and report when the scope was truncated. Paths under `/.kiro/settings/`, `/.git/`, and `/.uninvited/`, and any path that contains one of them, are rejected and listed with a reason.
 
 **2. Enable the hooks.** Change `"enabled": false` to `true` in each file, or enable them in the Kiro hooks panel:
 - `.kiro/hooks/uninvited-write-guard.json` (`PreToolUse`, runs `scripts/hooks/guard-write.mjs`)
@@ -88,7 +88,7 @@ Every call must also be covered by an invitation (Biscuit token). With no token 
   ```powershell
   node packages/gateway/bin/uninvited.mjs invite --tools crypt__read_file --prefix /case/42/ --expires 1h
   ```
-- Put it in the `mcp.json` server entry as `"env": { "UNINVITED_TOKEN": "<token>" }`. Optionally add `"UNINVITED_SESSION": "<id>"` too. Setup no longer prints the session ID, so a token minted with `--session <id>` only works if you set the same ID there.
+- Put it in the `mcp.json` server entry as `"env": { "UNINVITED_TOKEN": "<token>" }`. For a token minted with `--session <id>`, add the same `"UNINVITED_SESSION": "<id>"`. The setup command accepts `--session <id>` and puts that ID in its printed MCP entry. If you mint with a custom `--key-dir`, setup also includes the corresponding gateway argument.
 - Narrow a token with `narrow <token> --tools ... --prefix ... --expires 30m`, and test it with `check <token> crypt__read_file /case/42/notes.md` (prints `ALLOW` or `DENY <reason>`).
 - For an identity-only demo (pinning without invitations), set `"authority": "off"` in `uninvited.config.json`.
 - The `resources` mapping in `uninvited.config.json` says which argument holds the resource path for each tool (for example `crypt.read_file` uses `path`). A tool with no mapping is denied.

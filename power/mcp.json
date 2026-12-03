@@ -5,10 +5,10 @@
       "type": "stdio",
       "command": "node",
       "args": [
-        "${UNINVITED_HOME}/packages/gateway/bin/uninvited.mjs",
+        "packages/gateway/bin/uninvited.mjs",
         "serve",
         "--config",
-        "${UNINVITED_CONFIG}"
+        "uninvited.config.json"
       ],
       "env": {
         "UNINVITED_TOKEN": "${UNINVITED_TOKEN}"

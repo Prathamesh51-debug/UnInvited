@@ -87,7 +87,7 @@ describe('launcher source', () => {
     const src = readFileSync(file, 'utf8');
     it(`${name} uses Node built-ins, no shell, ignored stdin, and the repo root from import.meta.url`, () => {
       const specs = [...src.matchAll(/^import\s.*?from\s+'([^']+)'/gm)].map((m) => m[1]!);
-      for (const s of specs) expect(s.startsWith('node:') || s === './task-hook-lib.mjs').toBe(true);
+      for (const s of specs) expect(s.startsWith('node:') || s === './task-hook-lib.mjs' || s === './hook-stdin.mjs').toBe(true);
       expect(src).toContain('process.execPath');
       expect(src).toContain('shell: false');
       expect(src).toContain("stdio: ['ignore', 'pipe', 'pipe']");

@@ -223,7 +223,7 @@ describe('launcher source', () => {
   it('imports only node: built-ins and its own library', () => {
     for (const text of [src, lib]) {
       const specs = [...text.matchAll(/^import\s.*?from\s+'([^']+)'/gm)].map((m) => m[1]!);
-      for (const s of specs) expect(s.startsWith('node:') || s === './guard-write-lib.mjs').toBe(true);
+      for (const s of specs) expect(s.startsWith('node:') || s === './guard-write-lib.mjs' || s === './hook-stdin.mjs').toBe(true);
     }
   });
 });

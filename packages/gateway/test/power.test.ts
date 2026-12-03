@@ -20,11 +20,12 @@ describe('Power files', () => {
 
   it('mcp.json has one stdio server using node and ${UNINVITED_TOKEN}', () => {
     const m = JSON.parse(read('mcp.json')) as {
-      mcpServers: Record<string, { command: string; env: Record<string, string> }>;
+      mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }>;
     };
     expect(Object.keys(m.mcpServers)).toEqual(['uninvited']);
     const s = m.mcpServers['uninvited']!;
     expect(s.command).toBe('node');
+    expect(s.args).toEqual(['packages/gateway/bin/uninvited.mjs', 'serve', '--config', 'uninvited.config.json']);
     expect(s.env['UNINVITED_TOKEN']).toBe('${UNINVITED_TOKEN}');
   });
 

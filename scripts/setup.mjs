@@ -1,5 +1,5 @@
 // One-command setup entry point. Node built-ins only. Usage:
-//   node scripts/setup.mjs [--config <path>] [--key-dir <path>]
+//   node scripts/setup.mjs [--config <path>] [--key-dir <path>] [--session <id>]
 // Exit 0 success, 1 a command failed, 2 bad Node version or arguments, 3 a file-system error.
 // Runs from the repo root. The invitation goes to .uninvited/demo-invitation.txt and is never printed.
 import { spawn, spawnSync } from 'node:child_process';
@@ -79,6 +79,7 @@ async function main() {
     cwd: repoRoot,
     configPath: parsed.options.configPath,
     keyDir: parsed.options.keyDir,
+    session: parsed.options.session,
     io: {
       stdout: (s) => process.stdout.write(s),
       stderr: (s) => process.stderr.write(s),

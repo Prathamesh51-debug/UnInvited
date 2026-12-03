@@ -67,6 +67,8 @@ describe('reserved narrow: valid invitation required', () => {
 
   // Feature: judge-ready, Property 2: In-band narrowing requires a valid invitation
   it('Property 2: in-band narrowing requires a valid invitation', async () => {
+    const [baseline] = fc.sample(scenarioArb, { seed: 1, numRuns: 1 });
+    if (baseline === undefined) throw new Error('expected one generated case');
     await fc.assert(
       fc.asyncProperty(scenarioArb, async (s) => {
         h.reset();
@@ -159,8 +161,9 @@ describe('reserved narrow: valid invitation required', () => {
         expect(h.events.every((e) => e.kind === 'call_denied')).toBe(true);
         expect(h.audits.every((e) => e.verdict === 'DENY')).toBe(true);
       }),
+      { examples: KINDS.map((kind) => [{ ...baseline, kind }]) },
     );
-    // not vacuous: every kind of bad token was generated
+    // Every rejection category must be covered.
     for (const k of KINDS) expect(seen.get(k) ?? 0, `kind ${k} never generated`).toBeGreaterThan(0);
   }, 300_000);
 });

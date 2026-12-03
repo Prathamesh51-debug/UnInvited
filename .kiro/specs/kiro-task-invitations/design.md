@@ -58,7 +58,7 @@ graph TD
 export type RejectReason =
   | 'not_relative' | 'invalid_path' | 'protected' | 'covers_protected' | 'root_file' | 'not_a_path';
 export interface TaskScope {
-  prefixes: string[];                        // sorted, minimal, each "/a/b/", at most 32
+  prefixes: string[];                        // sorted, minimal, each "/a/b/", at most 16
   source: 'task' | 'packages' | 'none';
   rejected: Array<{ text: string; reason: RejectReason }>;
   truncated: boolean;
@@ -83,7 +83,7 @@ ALGORITHM deriveTaskScope(text, id)
   RETURN scope + BASELINE_PREFIXES when scope.prefixes is non-empty
 ```
 
-`resolve` takes each candidate, in order: skip text with a space, `*` other than a trailing `/**` or `/*`, `://`, or a leading `@` or `-` (`not_a_path`). Convert `\` to `/`; strip a leading `./`; reject a drive letter or leading `/` (`not_relative`); reject a `..` or `.` segment, `%`, `:`, a control character, an empty segment, or more than 1024 characters (`invalid_path`). The last segment is a file when it matches `\.[A-Za-z0-9]{1,8}$` and the text has no trailing `/`; a file becomes its parent directory (`root_file` when the parent is the root). Every other entry is a directory. The prefix is `/` + path + `/`. A prefix that equals, lies under, or contains (is an ancestor of) a `PROTECTED_PREFIXES` entry is rejected (`protected`, `covers_protected`), compared in lowercase. The root prefix `/` is never derived. Finally the set is sorted, prefixes covered by a shorter prefix are dropped, and only the first 32 stay (`truncated: true`). The function reads no clock, environment, or file, so equal text gives equal output.
+`resolve` takes each candidate, in order: skip text with a space, `*` other than a trailing `/**` or `/*`, `://`, or a leading `@` or `-` (`not_a_path`). Convert `\` to `/`; strip a leading `./`; reject a drive letter or leading `/` (`not_relative`); reject a `..` or `.` segment, `%`, `:`, a control character, an empty segment, or more than 1024 characters (`invalid_path`). The last segment is a file when it matches `\.[A-Za-z0-9]{1,8}$` and the text has no trailing `/`; a file becomes its parent directory (`root_file` when the parent is the root). Every other entry is a directory. The prefix is `/` + path + `/`. A prefix that equals, lies under, or contains (is an ancestor of) a `PROTECTED_PREFIXES` entry is rejected (`protected`, `covers_protected`), compared in lowercase. The root prefix `/` is never derived. Finally the set is sorted, prefixes covered by a shorter prefix are dropped, and only the first 16 stay (`truncated: true`). The function reads no clock, environment, or file, so equal text gives equal output.
 
 Baseline: the `kiro-journal` hook asks the agent to write `docs/kiro-journal/<file>.md`, so that directory is always in a non-empty scope. If the scope is empty the baseline is not added, so an empty scope stays empty.
 
@@ -129,7 +129,7 @@ After an ALLOW, `--spend` charges the call budget with the gateway's `spend` log
 
 ```ts
 export interface TaskScope {
-  prefixes: string[];     // sorted, minimal, each "/a/b/", at most 32
+  prefixes: string[];     // sorted, minimal, each "/a/b/", at most 16
   source: 'task' | 'packages' | 'none';
   rejected: Array<{ text: string; reason: RejectReason }>;
   truncated: boolean;
@@ -194,7 +194,7 @@ Prework is recorded below the properties.
 
 ### Property 1: Derived scope stays inside the workspace and outside protected directories
 
-For any task text (including hostile segments from `testing.md`, backslashes, drive letters, `..`, encoded separators, and protected names in any letter case), every prefix from `deriveTaskScope` passes `normalizePrefix`, differs from `/`, is neither equal to, under, nor an ancestor of `/.kiro/settings/`, `/.git/`, or `/.uninvited/`, and the list holds at most 32 entries.
+For any task text (including hostile segments from `testing.md`, backslashes, drive letters, `..`, encoded separators, and protected names in any letter case), every prefix from `deriveTaskScope` passes `normalizePrefix`, differs from `/`, is neither equal to, under, nor an ancestor of `/.kiro/settings/`, `/.git/`, or `/.uninvited/`, and the list holds at most 16 entries.
 
 **Validates: Requirements 1.4, 1.5, 2.1, 2.2, 2.3**
 

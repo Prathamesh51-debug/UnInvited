@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -71,6 +71,35 @@ describe('task-scope', () => {
 });
 
 describe('task-start and task-end', () => {
+  it('mints the scope it reports when the task names many directories', async () => {
+    const t = await setup();
+    const paths = Array.from({ length: 20 }, (_, i) => `modules/part-${i}/file.ts`);
+    await writeFile(t.tasks, ['- [ ] 1.1 Update modules', ...paths.map(file => `  - Touch \`${file}\``)].join('\n'));
+    const preview = JSON.parse((await t.run(['task-scope', t.tasks, '1.1', '--json'])).out);
+    expect(preview.prefixes).toHaveLength(16);
+    expect(preview.truncated).toBe(true);
+    expect(preview.prefixes).toContain('/docs/kiro-journal/');
+    const started = await t.run(['task-start', t.tasks, '1.1']);
+    expect(started.code).toBe(0);
+    expect((await t.state()).prefixes).toEqual(preview.prefixes);
+  });
+  it('keeps state and token for retry when revocation cannot load the public key', async () => {
+    const t = await setup();
+    expect((await t.run(['task-start', t.tasks, '1.1'])).code).toBe(0);
+    const publicKey = path.join(t.root, 'keys', 'root.pub');
+    const backup = `${publicKey}.saved`;
+    await rename(publicKey, backup);
+    try {
+      const outcome = await t.run(['task-end']);
+      expect(outcome.code).toBe(3);
+      expect(outcome.out).not.toContain('revoked');
+      expect(await t.state()).toMatchObject({ status: 'active' });
+      expect(await t.token()).not.toBe('');
+    } finally {
+      await rename(backup, publicKey);
+    }
+    expect(await t.run(['task-end'])).toMatchObject({ code: 0, out: 'task ended, invitation revoked\n' });
+  });
   it('mints a scoped token, writes state, never prints it, and task-end revokes it', async () => {
     const t = await setup();
     const s = await t.run(['task-start', t.tasks, '1.1']);
@@ -148,6 +177,15 @@ describe('task commands: additional examples (task 3.3)', { timeout: 60_000 }, (
     expect((await t.run(['task-scope', t.tasks, '1.1', '--bogus'])).code).toBe(2);
     await expect(readFile(path.join(t.root, 'missing.md'))).rejects.toThrow();
     expect((await t.run(['task-scope', path.join(t.root, 'missing.md'), '1.1'])).code).toBe(2);
+  });
+
+  it('an unlocated start revokes the previous task invitation', async () => {
+    const t = await setup();
+    expect((await t.run(['task-start', t.tasks, '1.1'])).code).toBe(0);
+    const token = await t.token();
+    expect((await t.run(['task-start', '--unlocated'])).code).toBe(0);
+    expect(await t.state()).toMatchObject({ status: 'unlocated' });
+    expect((await t.run(['check', token, 'kiro__write', '/packages/gateway/src/a.ts', ...cfgArgs(t.root)])).out).toMatch(/^DENY revoked/);
   });
 
   it('--unlocated writes state unlocated only: no token, no key, exit 0; extra arguments exit 2', async () => {

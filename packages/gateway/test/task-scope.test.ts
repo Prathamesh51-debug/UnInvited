@@ -125,10 +125,10 @@ describe('deriveTaskScope', () => {
     expect(deriveTaskScope('- [ ] 1.1 `src/gen/**`', '1.1').prefixes).toEqual([J, '/src/gen/']);
   });
 
-  it('caps at 32 prefixes, keeps the baseline, and flags truncation', () => {
+  it('caps at 16 prefixes, keeps the baseline, and flags truncation', () => {
     const files = Array.from({ length: 40 }, (_, i) => `d${String(i).padStart(2, '0')}/f.ts`).join(', ');
     const s = deriveTaskScope(`- [ ] 1.1 Work\n  _Files:_ ${files}`, '1.1');
-    expect(s.prefixes).toHaveLength(32);
+    expect(s.prefixes).toHaveLength(16);
     expect(s.truncated).toBe(true);
     expect(s.prefixes).toContain(J);
   });
@@ -255,19 +255,19 @@ describe('scope cap', () => {
   const files = (n: number) =>
     Array.from({ length: n }, (_, i) => `d${String(i).padStart(2, '0')}/f.ts`).join(', ');
 
-  it('keeps 32 prefixes without truncation, baseline included', () => {
-    const s = deriveTaskScope(`- [ ] 1.1 Work\n  _Files:_ ${files(31)}`, '1.1');
-    expect(s.prefixes).toHaveLength(32);
+  it('keeps 16 prefixes without truncation, baseline included', () => {
+    const s = deriveTaskScope(`- [ ] 1.1 Work\n  _Files:_ ${files(15)}`, '1.1');
+    expect(s.prefixes).toHaveLength(16);
     expect(s.truncated).toBe(false);
   });
 
   it('drops the last sorted prefix first when one over the cap', () => {
-    const s = deriveTaskScope(`- [ ] 1.1 Work\n  _Files:_ ${files(32)}`, '1.1');
-    expect(s.prefixes).toHaveLength(32);
+    const s = deriveTaskScope(`- [ ] 1.1 Work\n  _Files:_ ${files(16)}`, '1.1');
+    expect(s.prefixes).toHaveLength(16);
     expect(s.truncated).toBe(true);
     expect(s.prefixes).toContain(J);
-    expect(s.prefixes).not.toContain('/d31/');
-    expect(s.prefixes).toContain('/d30/');
+    expect(s.prefixes).not.toContain('/d15/');
+    expect(s.prefixes).toContain('/d14/');
   });
 });
 

@@ -117,6 +117,13 @@ describe('setup node check and bad input', () => {
     expect(h.commands).toEqual([]);
   });
 
+  it('enforces the minimum Node patch version declared by the project', async () => {
+    const h = harness();
+    expect(await h.run({ nodeVersion: 'v24.11.0' })).toBe(EXIT.badInput);
+    expect(h.commands).toEqual([]);
+    expect(h.err.join('')).toContain('24.11.1');
+  });
+
   it('an unsafe config path exits 2 and runs nothing', async () => {
     const h = harness();
     expect(await h.run({ configPath: 'x; rm -rf /' })).toBe(EXIT.badInput);
@@ -148,6 +155,22 @@ describe('setup run sequence', () => {
     const h = harness();
     expect(await h.run({ keyDir: 'keys' })).toBe(EXIT.ok);
     expect(h.commands.at(-1)).toContain(' --key-dir keys');
+    expect(JSON.parse(h.out.at(-1)!).mcpServers.uninvited.args.slice(-2)).toEqual([
+      '--key-dir',
+      path.join(dir, 'keys').replace(/\\/g, '/'),
+    ]);
+  });
+
+  it('uses the same optional session when minting and connecting in Kiro', async () => {
+    const parsed = parseArgs(['--session', 'demo-keeper']);
+    expect(parsed.ok).toBe(true);
+    expect(parseArgs(['--session', 'short']).ok).toBe(false);
+    const h = harness();
+    expect(await h.run({ session: 'demo-keeper' })).toBe(EXIT.ok);
+    expect(h.commands.at(-1)).toContain(' --session demo-keeper');
+    const entry = JSON.parse(h.out.at(-1)!).mcpServers.uninvited;
+    expect(entry.env.UNINVITED_SESSION).toBe('demo-keeper');
+    expect(entry.env.UNINVITED_TOKEN).not.toBe(TOKEN);
   });
 
   it.each(['install', 'build', 'approve'])('a failing %s step exits 1 and stops', async (name) => {
@@ -196,6 +219,16 @@ describe('setup config and file-system errors', () => {
     expect(await h.run({ platform: 'win32', restrict })).toBe(EXIT.fileSystem);
     expect(calls).toBe(2);
     expect(existsSync(path.join(dir, TOKEN_FILE))).toBe(false);
+  });
+
+  it('keeps the last working invitation if securing its replacement fails', async () => {
+    expect(await harness().run()).toBe(EXIT.ok);
+    const h = harness();
+    const restrict = async (_target: string, isDir: boolean) => {
+      if (!isDir) throw new Error('icacls failed');
+    };
+    expect(await h.run({ platform: 'win32', restrict })).toBe(EXIT.fileSystem);
+    expect(readFileSync(path.join(dir, TOKEN_FILE), 'utf8').trim()).toBe(TOKEN);
   });
 });
 

@@ -120,7 +120,7 @@ const SESSION_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const FINGERPRINT_RE = /^sha256:[0-9a-f]{64}$/;
 const LABEL_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const MAX_TOOLS = 64;
-const MAX_PREFIXES = 16;
+export const MAX_RESOURCE_PREFIXES = 16;
 const MAX_FINGERPRINTS = 64;
 const MAX_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000;
 const MAX_DETAIL_LENGTH = 300;
@@ -177,7 +177,7 @@ function checkTools(tools: readonly string[]): Pair[] {
 
 function checkPrefixes(prefixes: readonly string[]): void {
   if (prefixes.length === 0) throw new InvitationError('prefix_invalid');
-  if (prefixes.length > MAX_PREFIXES) throw new InvitationError('too_many');
+  if (prefixes.length > MAX_RESOURCE_PREFIXES) throw new InvitationError('too_many');
   for (const p of prefixes) {
     if (typeof p !== 'string' || !normalizePrefix(p).ok) throw new InvitationError('prefix_invalid');
   }

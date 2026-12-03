@@ -75,7 +75,7 @@ describe('task scope bounds', () => {
         const scope = deriveTaskScope(text, id);
         if (scope.prefixes.length > 0) nonEmpty++;
         if (scope.rejected.length > 0) rejectedSome++;
-        expect(scope.prefixes.length).toBeLessThanOrEqual(32);
+        expect(scope.prefixes.length).toBeLessThanOrEqual(16);
         for (const p of scope.prefixes) {
           expect(p.startsWith('/') && p.endsWith('/')).toBe(true);
           expect(p).not.toBe('/');

@@ -5,6 +5,7 @@ export const EXIT: { readonly ok: 0; readonly commandFailed: 1; readonly badInpu
 export interface SetupOptions {
   configPath: string;
   keyDir?: string;
+  session?: string;
 }
 export type ParsedArgs = { ok: true; options: SetupOptions } | { ok: false; message: string };
 export interface SetupStep {
@@ -26,6 +27,7 @@ export interface SetupDeps {
   cwd: string;
   configPath?: string;
   keyDir?: string;
+  session?: string;
   io: SetupIo;
   nodeVersion?: string;
   restrict?: (target: string, isDir: boolean) => Promise<void>;
@@ -39,12 +41,12 @@ export interface PinDefaults {
 }
 export function loadPinDefaults(cwd: string): Promise<PinDefaults | null>;
 export function pinNotes(configText: string, baseDir: string, helper: PinDefaults): Promise<string[]>;
-export function checkNodeVersion(versionString: string, minMajor: number): { ok: boolean; detail: string };
+export function checkNodeVersion(versionString: string, minMajor: number, minMinor?: number, minPatch?: number): { ok: boolean; detail: string };
 export function parseArgs(argv: string[]): ParsedArgs;
 export function planPrepareSteps(options: SetupOptions, configExists: boolean): SetupStep[];
 export function planServerSteps(options: SetupOptions, aliases: readonly string[], tools: readonly string[]): SetupStep[];
 export function readServerPlan(configText: string): { aliases: string[]; tools: string[] } | null;
-export function mcpEntryText(o: { binPath: string; configPath: string; tokenPath: string }): string;
+export function mcpEntryText(o: { binPath: string; configPath: string; tokenPath: string; keyDir?: string; session?: string }): string;
 export function restrictWindowsPath(target: string, isDir: boolean): Promise<void>;
 export function writeOwnerOnly(
   filePath: string,

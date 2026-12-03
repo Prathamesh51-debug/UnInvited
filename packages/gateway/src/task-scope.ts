@@ -2,7 +2,7 @@
 // task names into a sorted set of directory prefixes, and rejects (never rewrites) anything that
 // could leave the workspace or touch a protected directory.
 
-import { MAX_RESOURCE_LENGTH, normalizePrefix } from '@uninvited/authority';
+import { MAX_RESOURCE_LENGTH, MAX_RESOURCE_PREFIXES, normalizePrefix } from '@uninvited/authority';
 
 export type RejectReason =
   | 'not_relative'
@@ -22,7 +22,6 @@ export interface TaskScope {
 export const BASELINE_PREFIXES = ['/docs/kiro-journal/'] as const;
 export const PROTECTED_PREFIXES = ['/.kiro/settings/', '/.git/', '/.uninvited/'] as const;
 
-const MAX_PREFIXES = 32;
 const CHECKBOX = /^(\s*)- \[[ xX~-]\]/;
 const HEADING = /^#/;
 // eslint-disable-next-line no-control-regex
@@ -199,7 +198,7 @@ export function deriveTaskScope(tasksText: string, taskId: string): TaskScope {
   for (const b of BASELINE_PREFIXES) found.add(b);
   const all = minimize(found);
   let truncated = false;
-  while (all.length > MAX_PREFIXES) {
+  while (all.length > MAX_RESOURCE_PREFIXES) {
     let idx = -1;
     for (let i = all.length - 1; i >= 0; i--) {
       const p = all[i] ?? '';

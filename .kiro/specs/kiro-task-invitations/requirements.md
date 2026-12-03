@@ -36,7 +36,7 @@ This spec lets a Kiro spec task run under an Invitation (Biscuit token) narrowed
 2. THE Scope_Deriver SHALL take each backticked token in the Task_Block that looks like a relative path as a candidate.
 3. THE Scope_Deriver SHALL take each item of a `_Files:_` line in the Task_Block as a candidate, whether backticked or a bare comma-separated item.
 4. THE Scope_Deriver SHALL convert backslashes to `/`, strip a leading `./`, and reject a candidate that is absolute, has a drive letter, has a `.` or `..` segment, has an empty segment, or contains `%`, `:`, a control character, or more than 1024 characters.
-5. THE Scope_Deriver SHALL turn a directory candidate into a prefix with a trailing `/`, turn a file candidate into the prefix of its parent directory, drop prefixes covered by a shorter prefix, sort the rest, and keep at most 32.
+5. THE Scope_Deriver SHALL turn a directory candidate into a prefix with a trailing `/`, turn a file candidate into the prefix of its parent directory, drop prefixes covered by a shorter prefix, sort the rest, and keep at most 16.
 6. IF the Task_Block yields no prefix, THEN THE Scope_Deriver SHALL use the candidates from spec-level `_Packages:_` lines, which are lines outside every Task_Block.
 7. WHEN the Task_Scope is not empty, THE Scope_Deriver SHALL add the prefix `/docs/kiro-journal/`.
 8. FOR ALL task texts and task ids, THE Scope_Deriver SHALL return equal results on repeated calls.

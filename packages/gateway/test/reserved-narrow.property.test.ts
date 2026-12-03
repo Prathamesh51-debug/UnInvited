@@ -179,8 +179,28 @@ describe('reserved narrow: no widening', () => {
           }
         }
       }),
+      {
+        examples: [[[
+          {
+            tools: ['crypt__read_file'],
+            prefixes: ['/case/42/'],
+            expiryMin: 90,
+            argRules: undefined,
+            window: undefined,
+            maxCalls: 2,
+          },
+          [{ tools: ['crypt__read_file'] }, { tools: ['crypt__write_file'] }],
+          ([SESSION, OTHER_SESSION] as const).map((session) => ({
+            tool: 'crypt__read_file' as const,
+            resource: '/case/42/a.md',
+            offsetMin: 1,
+            session,
+            argValues: undefined,
+          })),
+        ]]],
+      },
     );
-    // not vacuous
+    // Check both outcomes independently of the random sample.
     expect(stats.minted).toBeGreaterThan(0);
     expect(stats.refused).toBeGreaterThan(0);
     expect(stats.childAllow).toBeGreaterThan(0);

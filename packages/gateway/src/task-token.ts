@@ -21,6 +21,7 @@ import {
   InvitationError,
   KeyStoreError,
   LoaderError,
+  MAX_RESOURCE_PREFIXES,
   createAuthority,
   defaultKeyDir,
   loadOrCreateRootKey,
@@ -213,11 +214,10 @@ async function openRevocations(ctx: Ctx) {
 }
 
 /**
- * Revokes the token in `<dir>/task-token` (its last block id) and deletes the file. Returns false when
- * there is no token file. A token that cannot be parsed under the root key is deleted without a
- * revocation: it cannot authorize anything.
+ * Revokes the token in `<dir>/task-token` (its last block id) and deletes the file. If verification
+ * keys are unavailable, leave the token in place for a retry.
  */
-async function endToken(ctx: Ctx): Promise<boolean> {
+async function endToken(ctx: Ctx): Promise<'absent' | 'revoked' | 'discarded'> {
   const file = path.join(ctx.dir, TOKEN_FILE);
   let text: string;
   try {
@@ -225,7 +225,7 @@ async function endToken(ctx: Ctx): Promise<boolean> {
     text = (await readFile(file, 'utf8')).trim();
   } catch (e) {
     if (e instanceof TaskFailure) throw e;
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 'absent';
     throw new TaskFailure('cannot read the task token file');
   }
   let id: string | undefined;
@@ -235,14 +235,15 @@ async function endToken(ctx: Ctx): Promise<boolean> {
       const publicKey = await loadRootPublicKey(authority.biscuit, ctx.keyDir);
       id = authority.parse(text, publicKey).revocationId;
     } catch (e) {
-      if (e instanceof KeyStoreError && e.code !== 'missing') throw new TaskFailure(`key store error: ${e.code}`);
+      if (e instanceof KeyStoreError) throw new TaskFailure(`key store error: ${e.code}`);
       id = undefined;
     }
   }
-  if (id !== undefined && REVOCATION_ID_RE.test(id)) {
+  const revocationId = id !== undefined && REVOCATION_ID_RE.test(id) ? id : undefined;
+  if (revocationId !== undefined) {
     const store = await openRevocations(ctx);
     try {
-      await store.revoke(id);
+      await store.revoke(revocationId);
     } catch {
       throw new TaskFailure('cannot write the revocation file');
     }
@@ -252,7 +253,7 @@ async function endToken(ctx: Ctx): Promise<boolean> {
   } catch {
     throw new TaskFailure('cannot delete the task token file');
   }
-  return true;
+  return revocationId === undefined ? 'discarded' : 'revoked';
 }
 
 async function taskScopeCommand(parsed: Parsed, io: CliIo): Promise<0 | 1> {
@@ -276,6 +277,12 @@ async function taskStartCommand(parsed: Parsed, io: CliIo, deps: CliDeps): Promi
   if (parsed.bools.has('--unlocated')) {
     if (parsed.positional.length !== 0 || parsed.bools.has('--workspace-wide')) throw new BadInput(TASK_USAGE);
     const ctx = makeCtx(io, deps, parsed);
+    try {
+      await endToken(ctx);
+    } catch {
+      await writeState(ctx.dir, { version: 1, status: 'error', message: 'could not revoke the previous task invitation' });
+      throw new TaskFailure('could not revoke the previous task invitation');
+    }
     await writeState(ctx.dir, {
       version: 1,
       status: 'unlocated',
@@ -325,8 +332,10 @@ async function taskStartCommand(parsed: Parsed, io: CliIo, deps: CliDeps): Promi
       { tools: ['kiro__write'], resourcePrefixes: prefixes, expiresAt },
       { maxCalls },
     );
+    const contents = `${authority.serialize(token)}\n`;
+    if (Buffer.byteLength(contents, 'utf8') > TOKEN_FILE_MAX) throw new TaskFailure('the task invitation is too large; choose a smaller scope');
     await mkdir(ctx.dir, { recursive: true });
-    await writeOwnerOnly(path.join(ctx.dir, TOKEN_FILE), `${authority.serialize(token)}\n`);
+    await writeOwnerOnly(path.join(ctx.dir, TOKEN_FILE), contents);
     await writeState(ctx.dir, { version: 1, status: 'active', taskId, prefixes, expiresAt: expiresAt.toISOString() });
   } catch (e) {
     if (e instanceof BadInput) throw e;
@@ -342,7 +351,7 @@ async function taskStartCommand(parsed: Parsed, io: CliIo, deps: CliDeps): Promi
     ...prefixes.map((p) => `  allow ${p}`),
     `  expires ${expiresAt.toISOString()} max-calls ${maxCalls}`,
   ];
-  if (scope.truncated && !wide) lines.push('  scope truncated to 32 prefixes');
+  if (scope.truncated && !wide) lines.push(`  scope truncated to ${MAX_RESOURCE_PREFIXES} prefixes`);
   io.stdout(`${lines.join('\n')}\n`);
   return 0;
 }
@@ -351,10 +360,15 @@ async function taskEndCommand(parsed: Parsed, io: CliIo, deps: CliDeps): Promise
   if (parsed.positional.length !== 0) throw new BadInput(TASK_USAGE);
   const ctx = makeCtx(io, deps, parsed);
   try {
-    const had = await endToken(ctx);
+    const outcome = await endToken(ctx);
     const status = await readStateStatus(ctx.dir);
     if (status !== undefined) await writeState(ctx.dir, { version: 1, status: 'ended' });
-    io.stdout(had ? 'task ended, invitation revoked\n' : 'no active task\n');
+    const messages = {
+      revoked: 'task ended, invitation revoked\n',
+      discarded: 'task ended, unusable invitation removed\n',
+      absent: 'no active task\n',
+    };
+    io.stdout(messages[outcome]);
   } catch (e) {
     if (e instanceof KeyStoreError) throw new TaskFailure(`key store error: ${e.code}`);
     throw e;
