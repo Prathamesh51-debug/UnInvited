@@ -22,6 +22,7 @@ export type ReasonCode =
   | 'resource_missing'
   | 'resource_invalid'
   | 'authority_denied'
+  | 'budget_exhausted'
   | 'authority_error'
   | 'authority_unavailable'
   | 'approval_denied'
@@ -68,8 +69,14 @@ export type Check = (ctx: CallContext) => CheckResult | Promise<CheckResult>;
  * argument name only, never values); any finding denies. `taint` is set for a sink call made while
  * tainted: `deny` denies, `hold` forces the approval gate to hold the call.
  */
+export interface SecretGuardResult {
+  findings: ReadonlyArray<unknown>;
+  /** True when the scan hit a limit; the call is denied because it was not fully checked. */
+  truncated: boolean;
+}
+
 export interface CallGuards {
-  secret?: (ctx: CallContext) => ReadonlyArray<unknown>;
+  secret?: (ctx: CallContext) => ReadonlyArray<unknown> | SecretGuardResult;
   taint?: 'deny' | 'hold' | undefined;
 }
 
@@ -117,7 +124,8 @@ export async function decideCall(
   if (out.verdict === 'ALLOW' && guards?.secret !== undefined) {
     let found: boolean;
     try {
-      found = guards.secret(ctx).length > 0;
+      const r = guards.secret(ctx);
+      found = Array.isArray(r) ? r.length > 0 : (r as SecretGuardResult).findings.length > 0 || (r as SecretGuardResult).truncated;
     } catch {
       found = true; // fail closed
     }

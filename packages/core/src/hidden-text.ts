@@ -18,6 +18,15 @@ function isTag(cp: number): boolean {
   return cp >= TAG_MIN && cp <= TAG_MAX;
 }
 
+/** Decoded bodies of the real subdivision flags: England, Scotland, Wales. */
+export const ALLOWED_TAG_BODIES: readonly string[] = ['gbeng', 'gbsct', 'gbwls'];
+
+function isAllowedBody(tags: string[]): boolean {
+  let body = '';
+  for (const t of tags) body += String.fromCharCode((t.codePointAt(0) as number) - 0xe0000);
+  return ALLOWED_TAG_BODIES.includes(body);
+}
+
 /** Removes tag characters outside valid emoji tag sequences. Returns the same string when none exist. */
 export function stripHiddenText(s: string): string {
   if (typeof s !== 'string' || !HAS_TAG.test(s)) return s;
@@ -40,7 +49,7 @@ export function stripHiddenText(s: string): string {
       }
       const terminated =
         j < cps.length && (cps[j] as string).codePointAt(0) === TAG_CANCEL;
-      if (terminated && validBody && bodyLen > 0) {
+      if (terminated && validBody && bodyLen > 0 && isAllowedBody(cps.slice(i + 1, j))) {
         out += cps.slice(i, j + 1).join('');
         i = j;
       } else {

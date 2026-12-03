@@ -1,10 +1,18 @@
-import { defuseLinks, mapStringsStrict, stripHiddenText } from '@uninvited/core';
+import { defuseLinksChecked, mapStringsStrict, stripHiddenText } from '@uninvited/core';
 import type { LinkMode } from '@uninvited/core';
 
 /** Structural subset of the gateway `linkGuard` config section. */
 export interface LinkGuardSettings {
   mode: LinkMode;
   allowHosts?: readonly string[];
+}
+
+/** Thrown by guardResult when the link defuser stopped before finishing; the result must be denied. */
+export class LinkDefuseTruncatedError extends Error {
+  constructor() {
+    super('link defuse truncated');
+    this.name = 'LinkDefuseTruncatedError';
+  }
 }
 
 type Obj = Record<string, unknown>;
@@ -17,14 +25,18 @@ function isObj(v: unknown): v is Obj {
  * Guards a tool result on its way to the agent. Text_Surfaces: `content[]` text items,
  * `content[].resource.text`, and every string in `structuredContent`. Hidden text is stripped first,
  * then links are defused (skipped when `linkGuard` is absent or `off`). Returns a new object and
- * leaves the input untouched. The caller denies if the result cannot be fully inspected.
+ * leaves the input untouched. Throws LinkDefuseTruncatedError when the link
+ * defuser could not process all of a text; the proxy already denies on a throw from this function.
  */
 export function guardResult<T>(result: T, linkGuard?: LinkGuardSettings): T {
   if (!isObj(result)) return result;
   const mode = linkGuard?.mode ?? 'off';
   const fn = (s: string): string => {
     const stripped = stripHiddenText(s);
-    return mode === 'off' ? stripped : defuseLinks(stripped, mode, linkGuard?.allowHosts);
+    if (mode === 'off') return stripped;
+    const checked = defuseLinksChecked(stripped, mode, linkGuard?.allowHosts);
+    if (checked.truncated) throw new LinkDefuseTruncatedError();
+    return checked.text;
   };
   const out: Obj = { ...result };
   if (Array.isArray(result['content'])) {

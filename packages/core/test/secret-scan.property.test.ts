@@ -103,7 +103,7 @@ describe('secret detector properties', () => {
         fc.constantFrom(...ARG_NAMES),
         (sample, before, after, kinds, arg) => {
           const text = sample.wrap(sample.secret, before, after);
-          const findings = detectSecrets({ other: 'plain', [arg]: nest(text, kinds) });
+          const findings = detectSecrets({ other: 'plain', [arg]: nest(text, kinds) }).findings;
           expect(findings).toContainEqual({ rule: sample.rule, arg });
           expect(findings.every((f) => Object.keys(f).sort().join() === 'arg,rule')).toBe(true);
           expect(findings.every((f) => RULES.includes(f.rule))).toBe(true);
@@ -132,7 +132,7 @@ describe('secret detector properties', () => {
         const first = detectSecrets(input);
         const second = detectSecrets(input);
         expect(second).toEqual(first);
-        expect(Array.isArray(first)).toBe(true);
+        expect(Array.isArray(first.findings)).toBe(true);
       }),
     );
   });
@@ -153,8 +153,8 @@ describe('secret detector properties', () => {
           } else {
             args = { a: `${'x'.repeat(SECRET_LIMITS.chars + extra)} ${secret}`, b: secret };
           }
-          expect(detectSecrets(args).filter((f) => f.arg === 'b' || kind !== 'chars')).toEqual([]);
-          expect(detectSecrets(args)).toEqual([]);
+          expect(detectSecrets(args).findings).toEqual([]);
+          expect(detectSecrets(args).truncated).toBe(true);
         },
       ),
     );

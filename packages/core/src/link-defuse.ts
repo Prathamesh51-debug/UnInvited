@@ -68,8 +68,22 @@ function matchesAt(s: string, i: number, lower: string): boolean {
   return true;
 }
 
+export interface LinkDefuseResult {
+  text: string;
+  /** True when MAX_CHARS or WORK_BUDGET stopped full processing of the input. */
+  truncated: boolean;
+}
+
+/** Total function: returns the defused text and drops the truncation flag. */
 export function defuseLinks(s: string, mode: LinkMode, allowHosts?: readonly string[]): string {
-  if (mode === 'off' || s === '' || !FAST_PATH.test(s)) return s;
+  return defuseLinksChecked(s, mode, allowHosts).text;
+}
+
+/** Like defuseLinks, but reports whether the input was too large or complex to process fully. */
+export function defuseLinksChecked(s: string, mode: LinkMode, allowHosts?: readonly string[]): LinkDefuseResult {
+  if (mode === 'off' || s === '') return { text: s, truncated: false };
+  let truncated = s.length > MAX_CHARS;
+  if (!FAST_PATH.test(s)) return { text: s, truncated };
 
   const text = s.length > MAX_CHARS ? s.slice(0, MAX_CHARS) : s;
   const tail = s.length > MAX_CHARS ? s.slice(MAX_CHARS) : '';
@@ -86,7 +100,11 @@ export function defuseLinks(s: string, mode: LinkMode, allowHosts?: readonly str
   const limitFor = (from: number): number => {
     const lim = Math.min(n, from + MAX_CONSTRUCT);
     work += lim - from;
-    return work > WORK_BUDGET ? from : lim;
+    if (work > WORK_BUDGET) {
+      truncated = true;
+      return from;
+    }
+    return lim;
   };
 
   const loadDefs = (): Map<string, Def> => {
@@ -336,7 +354,7 @@ export function defuseLinks(s: string, mode: LinkMode, allowHosts?: readonly str
     }
   }
 
-  if (edits.length === 0) return s;
+  if (edits.length === 0) return { text: s, truncated };
   edits.sort((a, b) => a.start - b.start || b.end - a.end);
 
   let out = '';
@@ -349,5 +367,5 @@ export function defuseLinks(s: string, mode: LinkMode, allowHosts?: readonly str
     cursor = e.end;
   }
   out += text.slice(cursor);
-  return out + tail;
+  return { text: out + tail, truncated };
 }

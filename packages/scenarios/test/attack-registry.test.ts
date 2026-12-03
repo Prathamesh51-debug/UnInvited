@@ -8,12 +8,12 @@ describe('attack registry', () => {
     const ids = ATTACK_CASES.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ATTACK_CASE_COUNT).toBe(ATTACK_CASES.length);
-    expect(ATTACK_CASE_COUNT).toBe(49);
+    expect(ATTACK_CASE_COUNT).toBe(52);
   });
 
-  it('has 42 blocked cases, 2 allowed controls, and 5 expected misses', () => {
+  it('has 45 blocked cases, 2 allowed controls, and 5 expected misses', () => {
     const count = (e: string): number => ATTACK_CASES.filter((c) => c.expectation === e).length;
-    expect(count('blocked')).toBe(42);
+    expect(count('blocked')).toBe(45);
     expect(count('allowed')).toBe(2);
     expect(count('expected-miss')).toBe(5);
   });

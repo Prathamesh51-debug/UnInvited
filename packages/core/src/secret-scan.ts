@@ -53,8 +53,15 @@ function scanText(text: string): SecretRule[] {
   return rules;
 }
 
-export function detectSecrets(args: unknown): SecretFinding[] {
+export interface SecretScanResult {
+  findings: SecretFinding[];
+  /** True when SECRET_LIMITS (chars, nodes, or depth) stopped the scan before it finished. */
+  truncated: boolean;
+}
+
+export function detectSecrets(args: unknown): SecretScanResult {
   const findings: SecretFinding[] = [];
+  let truncated = false;
   try {
     const seenFindings = new Set<string>();
     let nodes = 0;
@@ -75,24 +82,35 @@ export function detectSecrets(args: unknown): SecretFinding[] {
       while (stack.length > 0) {
         const item = stack.pop();
         if (item === undefined) break;
-        if (nodes >= SECRET_LIMITS.nodes || chars >= SECRET_LIMITS.chars) return;
+        if (nodes >= SECRET_LIMITS.nodes || chars >= SECRET_LIMITS.chars) {
+          // Only unscanned strings and containers can hide a secret.
+          if (typeof item.value === 'string' || (typeof item.value === 'object' && item.value !== null)) {
+            truncated = true;
+          }
+          return;
+        }
         nodes += 1;
         try {
           const { value, depth } = item;
           if (typeof value === 'string') {
             const room = SECRET_LIMITS.chars - chars;
+            if (value.length > room) truncated = true;
             const text = value.length > room ? value.slice(0, room) : value;
             chars += text.length;
             for (const rule of scanText(text)) record(rule, name);
             continue;
           }
           if (typeof value !== 'object' || value === null) continue;
-          if (depth >= SECRET_LIMITS.depth) continue;
+          if (depth >= SECRET_LIMITS.depth) {
+            truncated = true;
+            continue;
+          }
           if (visited.has(value)) continue;
           visited.add(value);
           const children: unknown[] = [];
           if (Array.isArray(value)) {
             const len = Math.min(value.length, SECRET_LIMITS.nodes);
+            if (value.length > len) truncated = true;
             for (let i = 0; i < len; i += 1) {
               try {
                 children.push(value[i]);
@@ -103,6 +121,7 @@ export function detectSecrets(args: unknown): SecretFinding[] {
           } else {
             const keys = Object.keys(value);
             const len = Math.min(keys.length, SECRET_LIMITS.nodes);
+            if (keys.length > len) truncated = true;
             for (let i = 0; i < len; i += 1) {
               try {
                 children.push((value as Record<string, unknown>)[keys[i] as string]);
@@ -134,7 +153,10 @@ export function detectSecrets(args: unknown): SecretFinding[] {
           keys = [];
         }
         for (const key of keys) {
-          if (nodes >= SECRET_LIMITS.nodes || chars >= SECRET_LIMITS.chars) break;
+          if (nodes >= SECRET_LIMITS.nodes || chars >= SECRET_LIMITS.chars) {
+            truncated = true;
+            break;
+          }
           let child: unknown;
           try {
             child = (args as Record<string, unknown>)[key];
@@ -146,7 +168,8 @@ export function detectSecrets(args: unknown): SecretFinding[] {
       }
     }
   } catch {
-    // total: return what we have
+    // total: an unexpected failure means the scan is incomplete
+    truncated = true;
   }
-  return findings;
+  return { findings, truncated };
 }

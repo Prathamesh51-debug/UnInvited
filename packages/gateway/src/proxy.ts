@@ -40,6 +40,8 @@ export interface GatewayOptions {
   approvalGate?: ApprovalGate;
   /** Backs the reserved `uninvited__narrow` tool. Absent while authority is on: the tool denies every call. */
   narrow?: NarrowDeps;
+  /** Hosted gateway: deny text points to the console's Tools view instead of the `uninvited diff` CLI. */
+  hosted?: boolean;
 }
 
 /** Reads and writes the pin lock. Mirrors `readLock`/`writeLockAtomic`; a read error fails closed. */
@@ -84,8 +86,11 @@ export function deniedText(
   reasons: readonly ReasonCode[],
   diff?: readonly FieldChange[],
   approvalId?: string,
+  hosted: boolean = false,
 ): string {
   const name = prefixName(alias, tool) ?? `${alias}__${tool}`;
+  // Hosted users have no `uninvited` CLI; they review changes in the console's Tools view.
+  const reviewHint = hosted ? 'Open the Tools view in the console to see what changed.' : `Run: uninvited diff ${alias} ${tool}`;
   const approval = reasons.find((r) => (APPROVAL_REASONS as readonly string[]).includes(r));
   if (approval !== undefined) {
     const ref = approvalId !== undefined ? ` (request ${approvalId})` : '';
@@ -99,10 +104,13 @@ export function deniedText(
       case 'approval_aborted':
         return `UnInvited denied ${name}${ref}: the call was cancelled while waiting for approval`;
       case 'approval_stale':
-        return `UnInvited denied ${name}${ref}: the tool changed while the request was waiting. Run: uninvited diff ${alias} ${tool}`;
+        return `UnInvited denied ${name}${ref}: the tool changed while the request was waiting. ${reviewHint}`;
       default:
         return `UnInvited denied ${name}: approval is unavailable`;
     }
+  }
+  if (reasons.includes('budget_exhausted')) {
+    return `UnInvited denied ${name}: its invitation has used up its call budget.`;
   }
   if (reasons.includes('taint_sink_denied')) {
     return `UnInvited denied ${name}: this session already read from a source tool, so a sink tool is blocked`;
@@ -114,11 +122,11 @@ export function deniedText(
     return `UnInvited held ${name}${approvalId !== undefined ? ` (request ${approvalId})` : ''}: this session already read from a source tool. Allow the request in the console, then retry the call.`;
   }
   if (reasons.includes('identity_mismatch')) {
-    return `Not who you invited: server "${alias}" changed since you approved it. Run: uninvited diff ${alias}`;
+    return `Not who you invited: server "${alias}" changed since you approved it. ${hosted ? reviewHint : `Run: uninvited diff ${alias}`}`;
   }
   if (reasons.includes('tool_changed') || reasons.includes('tool_quarantined')) {
     const fields = diff !== undefined && diff.length > 0 ? ` (fields: ${diff.map((c) => c.field).join(', ')})` : '';
-    return `Not who you invited: ${name} changed since you approved it${fields}. Run: uninvited diff ${alias} ${tool}`;
+    return `Not who you invited: ${name} changed since you approved it${fields}. ${reviewHint}`;
   }
   if (reasons.includes('token_missing')) {
     return `UnInvited denied ${name}: no invitation (set UNINVITED_TOKEN in the gateway environment)`;
@@ -372,7 +380,7 @@ export function createGateway(opts: GatewayOptions): Gateway {
       return denied(
         parts === undefined || alias === undefined || tool === undefined
           ? `UnInvited denied ${name} (${r.reasons[0] ?? 'tool_unknown'})`
-          : deniedText(alias, tool, r.reasons, r.diff, r.approvalId),
+          : deniedText(alias, tool, r.reasons, r.diff, r.approvalId, opts.hosted === true),
       );
     };
     // 1. Unknown name, alias, or server not connected: default deny.

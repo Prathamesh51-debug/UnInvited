@@ -93,12 +93,14 @@ export async function spendBudgets(
   return outcome;
 }
 
-/** Gateway form of `spendBudgets`: any failure is `authority_denied`. */
+/** Gateway form of `spendBudgets`: a spent budget is `budget_exhausted`, a store error is `authority_denied`. */
 export async function spend(
   store: UsageStore,
   budgets: ReadonlyArray<{ revocationId: string; maxCalls: number }>,
 ): Promise<ReasonCode | undefined> {
-  return (await spendBudgets(store, budgets)) === 'ok' ? undefined : 'authority_denied';
+  const outcome = await spendBudgets(store, budgets);
+  if (outcome === 'ok') return undefined;
+  return outcome === 'exhausted' ? 'budget_exhausted' : 'authority_denied';
 }
 
 export function createAuthorityCheck(d: AuthorityDeps): AuthorityCheck {

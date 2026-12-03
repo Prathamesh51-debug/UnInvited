@@ -64,14 +64,14 @@ async function allowedCount(check: ReturnType<typeof checkFor>, tries: number): 
 }
 
 describe('call budgets', () => {
-  it('allows exactly max_calls calls and then denies as authority_denied', async () => {
+  it('allows exactly max_calls calls and then denies as budget_exhausted', async () => {
     const t = authority.narrow(await root(), { maxCalls: 3 });
     const check = checkFor(t, { usageStore: createMemoryUsageStore() });
     expect(await allowedCount(check, 3)).toBe(3);
     const r = await run(check);
     expect(r.verdict).toBe('DENY');
-    expect(r.reasons).toEqual(['authority_denied']);
-    expect(r.authority?.reason).toBe('authority_denied');
+    expect(r.reasons).toEqual(['budget_exhausted']);
+    expect(r.authority?.reason).toBe('budget_exhausted');
   });
 
   it('once allows a single call', async () => {
