@@ -1,4 +1,4 @@
-import { defuseLinks, mapStrings, stripHiddenText } from '@uninvited/core';
+import { defuseLinks, mapStringsStrict, stripHiddenText } from '@uninvited/core';
 import type { LinkMode } from '@uninvited/core';
 
 /** Structural subset of the gateway `linkGuard` config section. */
@@ -17,7 +17,7 @@ function isObj(v: unknown): v is Obj {
  * Guards a tool result on its way to the agent. Text_Surfaces: `content[]` text items,
  * `content[].resource.text`, and every string in `structuredContent`. Hidden text is stripped first,
  * then links are defused (skipped when `linkGuard` is absent or `off`). Returns a new object and
- * leaves the input untouched. Throws only if the result cannot be copied; the caller denies then.
+ * leaves the input untouched. The caller denies if the result cannot be fully inspected.
  */
 export function guardResult<T>(result: T, linkGuard?: LinkGuardSettings): T {
   if (!isObj(result)) return result;
@@ -41,7 +41,7 @@ export function guardResult<T>(result: T, linkGuard?: LinkGuardSettings): T {
     });
   }
   if (result['structuredContent'] !== undefined) {
-    out['structuredContent'] = mapStrings(result['structuredContent'], fn);
+    out['structuredContent'] = mapStringsStrict(result['structuredContent'], fn);
   }
   return out as T;
 }

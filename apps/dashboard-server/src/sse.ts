@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { writeSseFrame } from '@uninvited/gateway';
 import type { Registry, SandboxEvent } from './registry.js';
 
 export function formatSseEvent(e: SandboxEvent): string {
@@ -29,6 +30,9 @@ export function openSse(
 ): (() => void) | undefined {
   const lastId = parseLastEventId(req.headers['last-event-id']);
   let started = false;
+  let stopped = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let unsubscribe: (() => void) | undefined;
   const start = (): void => {
     if (started) return;
     started = true;
@@ -38,24 +42,29 @@ export function openSse(
       Connection: 'keep-alive',
     });
   };
-  const unsubscribe = registry.subscribe(id, lastId, (e) => {
+  const write = (frame: string): void => {
+    if (!stopped && !writeSseFrame(res, frame)) stop();
+  };
+  const subscription = registry.subscribe(id, lastId, (e) => {
     start();
-    res.write(formatSseEvent(e));
-  });
-  if (unsubscribe === undefined) return undefined;
+    write(formatSseEvent(e));
+  }, stop);
+  if (subscription === undefined) return undefined;
+  if (stopped) {
+    subscription();
+    return stop;
+  }
+  unsubscribe = subscription;
+  res.on('close', stop);
   start();
-  res.write(': connected\n\n');
-  const timer = setInterval(() => {
-    res.write(': keep-alive\n\n');
-  }, opts.keepAliveMs);
-  let stopped = false;
-  const stop = (): void => {
+  write(': connected\n\n');
+  if (!stopped) timer = setInterval(() => write(': keep-alive\n\n'), opts.keepAliveMs);
+  function stop(): void {
     if (stopped) return;
     stopped = true;
     clearInterval(timer);
-    unsubscribe();
-    if (!res.writableEnded) res.end();
-  };
-  res.on('close', stop);
+    unsubscribe?.();
+    if (!res.writableEnded && !res.destroyed) res.end();
+  }
   return stop;
 }

@@ -255,6 +255,19 @@ describe(name + ' workspace store contract', () => {
     expect((await a.list()).map((w) => w.id)).toEqual(['y', 'z']);
   });
 
+  it('webhooks: disabling updates only active rows and never restores a removed row', async () => {
+    const s = make();
+    await s.create(newRec('a').rec, 5);
+    const w = s.scope('a').webhooks;
+    await w.put(wh('one'));
+    await w.put(wh('two'));
+    await w.markDisabled('one', 100);
+    await w.markDisabled('one', 200);
+    await w.remove('two');
+    await w.markDisabled('two', 300);
+    expect(await w.list()).toEqual([wh('one', { disabledAtMs: 100 })]);
+  });
+
   it('webhooks: reject NUL and an empty id without changing state', async () => {
     const s = make();
     await s.create(newRec('a').rec, 5);

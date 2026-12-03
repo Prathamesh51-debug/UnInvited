@@ -43,6 +43,27 @@ describe('file store specifics', () => {
     expect(await b.create(record({ id: 'a'.repeat(32) }), 5)).toBe('full');
   });
 
+  it('enforces the shared capacity for concurrent submissions', async () => {
+    const dir = await tmp();
+    const a = await createFileApprovalStore('ws', { dir });
+    const b = await createFileApprovalStore('ws', { dir });
+    const results = await Promise.all([
+      a.create(record({ id: 'a'.repeat(32) }), 1),
+      b.create(record({ id: 'b'.repeat(32) }), 1),
+    ]);
+    expect(results.sort()).toEqual(['full', 'ok']);
+    expect(await a.list(0)).toHaveLength(1);
+  });
+
+  it('counts bytes rather than characters when creating or updating records', async () => {
+    const s = await createFileApprovalStore('ws', { dir: await tmp() });
+    const large = record({ tool: '界'.repeat(MAX_APPROVAL_FILE_BYTES / 2) });
+    await expect(s.create(large, 1)).rejects.toMatchObject({ code: 'too_large' });
+    await s.create(record(), 1);
+    await expect(s.update(large)).rejects.toMatchObject({ code: 'too_large' });
+    expect(await s.list(0)).toEqual([record()]);
+  });
+
   it('leaves no temp files behind', async () => {
     const dir = await tmp();
     const s = await createFileApprovalStore('ws', { dir });

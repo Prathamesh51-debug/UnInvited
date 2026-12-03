@@ -10,7 +10,7 @@ import { createHostedRoutes, hostedRateGroups } from './hosted/routes.js';
 import type { HostedRoutes, HostedRuntime } from './hosted/routes.js';
 import { createRateLimiter, DEFAULT_GROUPS } from './rate-limit.js';
 import type { RateLimiter } from './rate-limit.js';
-import type { Registry } from './registry.js';
+import type { Registry, RunResult } from './registry.js';
 import { createRouter } from './router.js';
 import { openSse } from './sse.js';
 import { serveStatic } from './static.js';
@@ -153,11 +153,13 @@ export function createApp(opts: AppOptions): App {
           if (!SCENARIO_NAME.test(name) || !scenarioNames.has(name)) return fail(res, 404, 'unknown_scenario');
           if (activeRuns >= maxRuns) return fail(res, 503, 'busy');
           activeRuns++;
-          let r;
+          let r: RunResult | undefined;
+          const release = (): void => { activeRuns--; };
           try {
             r = await registry.run(params['id'] ?? '', name);
           } finally {
-            activeRuns--;
+            if (r?.ok === false && r.reason === 'timeout') void r.settled.then(release);
+            else release();
           }
           if (r.ok) return sendJson(res, 200, r.trace);
           switch (r.reason) {

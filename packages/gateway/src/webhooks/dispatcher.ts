@@ -28,6 +28,8 @@ export interface WebhookDispatcherDeps {
   fetchImpl: typeof fetch;
   /** Turns the stored secret into signing key text (hosted: unseal). Default: the stored text. */
   resolveSecret?: (def: WebhookDefinition) => string | Promise<string>;
+  /** Checks whether a queued definition is still active, just before an HTTP attempt. */
+  isActive?: (def: WebhookDefinition) => boolean | Promise<boolean>;
   /** Milliseconds since the epoch. Default `Date.now`. */
   now?: () => number;
   /** Resolves after `ms`, or early when `signal` aborts. Default uses a real timer. */
@@ -116,7 +118,21 @@ interface Item {
   deliveryId: string;
 }
 
-type Outcome = 'ok' | 'retry' | 'permanent';
+type Outcome = 'ok' | 'retry' | 'permanent' | 'inactive';
+
+async function untilAborted<T>(signal: AbortSignal, action: () => Promise<T>): Promise<T> {
+  signal.throwIfAborted();
+  let onAbort!: () => void;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([action(), aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
 
 function posInt(v: number | undefined, fallback: number): number {
   return v !== undefined && Number.isInteger(v) && v > 0 ? v : fallback;
@@ -175,75 +191,91 @@ export function createWebhookDispatcher(deps: WebhookDispatcherDeps): WebhookDis
     const controller = new AbortController();
     const onClose = (): void => controller.abort();
     lifetime.signal.addEventListener('abort', onClose, { once: true });
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (lifetime.signal.aborted) onClose();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let received: Outcome | undefined;
     try {
-      const secret = await (deps.resolveSecret ?? ((d) => d.secretSealed))(item.def);
-      const bytes = new TextEncoder().encode(item.bodyText);
-      const timestamp = String(Math.floor(now() / 1000));
-      const headers = {
-        'content-type': 'application/json',
-        [SIGNATURE_HEADER]: signPayload(secret, bytes, timestamp),
-        [TIMESTAMP_HEADER]: timestamp,
-        [DELIVERY_HEADER]: item.deliveryId,
-      };
-      const aborted = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => controller.abort(), timeoutMs);
-        controller.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
-      });
-      counters.attempts++;
-      const res = await Promise.race([
-        deps.fetchImpl(item.def.url, {
+      return await untilAborted(controller.signal, async () => {
+        const secret = await (deps.resolveSecret ?? ((d) => d.secretSealed))(item.def);
+        controller.signal.throwIfAborted();
+        if (deps.isActive !== undefined && !(await deps.isActive(item.def))) return 'inactive';
+        controller.signal.throwIfAborted();
+        const bytes = new TextEncoder().encode(item.bodyText);
+        const timestamp = String(Math.floor(now() / 1000));
+        const headers = {
+          'content-type': 'application/json',
+          [SIGNATURE_HEADER]: signPayload(secret, bytes, timestamp),
+          [TIMESTAMP_HEADER]: timestamp,
+          [DELIVERY_HEADER]: item.deliveryId,
+        };
+        counters.attempts++;
+        const res = await deps.fetchImpl(item.def.url, {
           method: 'POST',
           headers,
           body: bytes,
           redirect: 'manual',
           signal: controller.signal,
-        }),
-        aborted,
-      ]);
-      await discard(res);
-      const s = res.status;
-      if (s >= 200 && s < 300) return 'ok';
-      if (s === 408 || s === 429 || s >= 500) return 'retry';
-      return 'permanent'; // redirects are never followed; other 3xx and 4xx will not improve
+        });
+        if (controller.signal.aborted) {
+          await discard(res, controller.signal);
+          controller.signal.throwIfAborted();
+        }
+        const status = res.status;
+        if (status >= 200 && status < 300) received = 'ok';
+        else if (status === 408 || status === 429 || status >= 500) received = 'retry';
+        else received = 'permanent';
+        await discard(res, controller.signal);
+        return received;
+      });
     } catch (err) {
+      // Once headers arrive, a slow or unreadable body cannot change the delivery result.
+      if (received !== undefined) return received;
       if (err instanceof PolicyError && err.reason !== 'connect_timeout' && err.reason !== 'response_timeout') {
         return 'permanent';
       }
       return 'retry';
     } finally {
-      if (timer !== undefined) clearTimeout(timer);
+      clearTimeout(timer);
       lifetime.signal.removeEventListener('abort', onClose);
     }
   }
 
   /** Reads and throws away at most DRAIN_CAP_BYTES, then cancels. The body is never stored or logged. */
-  async function discard(res: Response): Promise<void> {
+  async function discard(res: Response, signal: AbortSignal): Promise<void> {
     const body = res.body;
     if (body === null) return;
+    const reader = body.getReader();
+    const cancel = (): void => { void reader.cancel().catch(() => undefined); };
+    signal.addEventListener('abort', cancel, { once: true });
     try {
-      const reader = body.getReader();
+      if (signal.aborted) {
+        cancel();
+        return;
+      }
       let seen = 0;
-      while (seen <= DRAIN_CAP_BYTES) {
+      while (!signal.aborted && seen < DRAIN_CAP_BYTES) {
         const { done, value } = await reader.read();
         if (done) return;
         seen += value.byteLength;
       }
-      await reader.cancel();
+      if (!signal.aborted) cancel();
     } catch {
       // an unreadable body does not change the outcome
+    } finally {
+      signal.removeEventListener('abort', cancel);
+      reader.releaseLock();
     }
   }
 
-  async function deliver(item: Item): Promise<boolean> {
+  async function deliver(item: Item): Promise<'ok' | 'failed' | 'inactive'> {
     for (let n = 1; n <= maxAttempts; n++) {
-      if (closed || disabled.has(item.def.id)) return false;
+      if (closed || disabled.has(item.def.id)) return 'inactive';
       const outcome = await attempt(item);
-      if (outcome === 'ok') return true;
-      if (outcome === 'permanent' || n === maxAttempts) return false;
-      await sleep(backoff(n), lifetime.signal);
+      if (outcome === 'ok' || outcome === 'inactive') return outcome;
+      if (outcome === 'permanent' || n === maxAttempts) return 'failed';
+      await untilAborted(lifetime.signal, () => sleep(backoff(n), lifetime.signal));
     }
-    return false;
+    return 'failed';
   }
 
   function disable(id: string): void {
@@ -264,14 +296,16 @@ export function createWebhookDispatcher(deps: WebhookDispatcherDeps): WebhookDis
     const q = queues.get(id);
     while (q !== undefined && q.length > 0 && !closed) {
       const item = q.shift() as Item;
-      let ok = false;
+      let outcome: Awaited<ReturnType<typeof deliver>> = 'failed';
       try {
-        ok = await deliver(item);
+        outcome = await deliver(item);
       } catch {
-        ok = false;
+        // The dispatcher may be closing while a retry is waiting.
       }
       if (closed) break;
-      if (ok) {
+      if (outcome === 'inactive') {
+        counters.droppedInactive++;
+      } else if (outcome === 'ok') {
         counters.delivered++;
         failureStreak.set(id, 0);
       } else {

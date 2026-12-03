@@ -5,7 +5,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { createAuthority, loadOrCreateRootKey } from '@uninvited/authority';
 import type { Authority } from '@uninvited/authority';
 import { createCryptFilesServer } from '@uninvited/demo-servers';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseConfig } from '../../src/config.js';
 import { createLiveSource } from '../../src/console/local/live.js';
 import type { LiveDeps } from '../../src/console/local/live.js';
@@ -164,6 +164,36 @@ describe('live source', () => {
     await expect(src.configure('not a url')).rejects.toMatchObject({ code: 'invalid_input' });
     await expect(src.configure('http://127.0.0.1:1/', '')).rejects.toMatchObject({ code: 'session_invalid' });
     expect((await src.status()).status).toBe('idle');
+  });
+
+  it('cancels an active response reader on disconnect', async () => {
+    const cancel = vi.fn();
+    const src = make({
+      mintToken: () => 'fixture',
+      fetch: async () => new Response(new ReadableStream<Uint8Array>({ cancel })),
+    });
+    await src.configure('http://127.0.0.1:1');
+    await until(async () => (await src.status()).status === 'connected');
+    await src.disconnect();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect((await src.status()).status).toBe('idle');
+  });
+
+  it('applies the byte limit to a complete line and reconnects', async () => {
+    let count = 0;
+    const src = make({
+      mintToken: () => 'fixture',
+      maxLineBytes: 128,
+      fetch: async () => {
+        const event = ++count === 1 ? ev('é'.repeat(32)) : ev('ready');
+        return new Response(`data: ${JSON.stringify(event)}\n\n`);
+      },
+    });
+    const tools: Array<string | undefined> = [];
+    await src.subscribe((e) => tools.push(e.tool));
+    await src.configure('http://127.0.0.1:1');
+    await until(() => tools.includes('ready'));
+    expect(tools[0]).toBe('ready');
   });
 
   it('never exposes the Authorization value in status or events', async () => {

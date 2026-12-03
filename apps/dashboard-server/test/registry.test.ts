@@ -76,6 +76,25 @@ describe('registry', () => {
     expect((await r.create()).ok).toBe(true);
   });
 
+  it('does not create a sandbox once close starts', async () => {
+    const r = make();
+    const creation = r.create();
+    await r.close();
+    expect(await creation).toEqual({ ok: false, reason: 'capacity' });
+    expect(await readdir(base)).toEqual([]);
+  });
+
+  it('removes a directory if shutdown starts during creation', async () => {
+    const r = make();
+    const creation = r.create();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(counter).toBe(1);
+    await r.close();
+    expect(await creation).toEqual({ ok: false, reason: 'capacity' });
+    expect(await readdir(base)).toEqual([]);
+  });
+
   it('expires by TTL, deletes the directory, and then reports not_found', async () => {
     const r = make();
     const id = await created(r);
@@ -185,7 +204,9 @@ describe('registry', () => {
     const r = make({ timeout: 20 });
     const id = await created(r);
     gate = new Promise<void>(() => undefined);
-    expect(await r.run(id, 'slow')).toEqual({ ok: false, reason: 'timeout' });
+    const result = await r.run(id, 'slow');
+    expect(result).toMatchObject({ ok: false, reason: 'timeout' });
+    if (!result.ok && result.reason === 'timeout') await result.settled;
     gate = undefined;
     expect((await r.run(id, 'fast')).ok).toBe(true);
   });

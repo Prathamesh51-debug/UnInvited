@@ -46,6 +46,7 @@ export function hostAllowed(hostHeader: string | undefined, allowed: readonly st
  */
 export function originAllowed(origin: string | undefined, allowed: readonly string[]): boolean {
   if (origin === undefined) return true;
+  if (origin !== origin.trim() || !/^https?:\/\/[^/?#\\\s]+$/i.test(origin)) return false;
   let url: URL;
   try {
     url = new URL(origin);
@@ -54,5 +55,6 @@ export function originAllowed(origin: string | undefined, allowed: readonly stri
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
   if (url.username !== '' || url.password !== '') return false;
-  return hostAllowed(url.host, allowed);
+  const port = url.port || (url.protocol === 'https:' ? '443' : '80');
+  return hostAllowed(`${url.hostname}:${port}`, allowed);
 }

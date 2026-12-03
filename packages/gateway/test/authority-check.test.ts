@@ -4,11 +4,30 @@ import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createAuthority, loadOrCreateRootKey } from '@uninvited/authority';
 import type { Authority } from '@uninvited/authority';
-import { createAuthorityCheck, denyAllAuthority, setupAuthority } from '../src/authority-check.js';
+import { createAuthorityCheck, denyAllAuthority, setupAuthority, spendBudgets } from '../src/authority-check.js';
 import { parseConfig } from '../src/config.js';
+import { createMemoryUsageStore } from '../src/usage-store.js';
 
 const SESSION = 'session-AAAA1111';
 const resources = { crypt: { read_file: { arg: 'path' } } };
+
+it('does not release an existing charge when a new increment fails', async () => {
+  const store = createMemoryUsageStore();
+  await store.increment('already-charged');
+  const failing = {
+    ...store,
+    async increment(id: string) {
+      if (id === 'already-charged') throw Error('store unavailable');
+      return store.increment(id);
+    },
+  };
+  expect(await spendBudgets(failing, [
+    { revocationId: 'new-charge', maxCalls: 5 },
+    { revocationId: 'already-charged', maxCalls: 5 },
+  ])).toBe('error');
+  expect(await store.peek('new-charge')).toBe(0);
+  expect(await store.peek('already-charged')).toBe(1);
+});
 
 function cfg(authority: 'required' | 'off') {
   return parseConfig(

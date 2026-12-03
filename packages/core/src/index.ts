@@ -6,7 +6,7 @@ export { scanTool, scanString, walkJson, MAX_DESCRIPTION_LENGTH, MAX_EXCERPT_LEN
 export type { RiskSeverity, RiskRuleId, RiskFinding, ScanResult } from './risk-scan.js';
 export { detectSecrets, SECRET_LIMITS } from './secret-scan.js';
 export type { SecretFinding, SecretRule } from './secret-scan.js';
-export { stripHiddenText, mapStrings } from './hidden-text.js';
+export { stripHiddenText, mapStrings, mapStringsStrict } from './hidden-text.js';
 export { defuseLinks } from './link-defuse.js';
 export type { LinkMode } from './link-defuse.js';
 export { serverIdentity } from './server-identity.js';

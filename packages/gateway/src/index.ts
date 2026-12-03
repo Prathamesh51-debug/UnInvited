@@ -29,5 +29,6 @@ export { createDefaultConnector } from './upstream.js';
 export type { HttpUpstreamDeps } from './upstream.js';
 export { bearerFromHeader, createMcpHandler, currentBearerToken, startHttpServe } from './http-serve.js';
 export type { HttpServeHandle, HttpServeOptions, McpHandlerOptions } from './http-serve.js';
+export { writeSseFrame } from './sse-write.js';
 export { ConsoleError, createLocalBackend } from './console/index.js';
 export type { ConsoleBackend, LocalBackendOptions } from './console/index.js';

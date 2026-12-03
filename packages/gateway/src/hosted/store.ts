@@ -88,6 +88,8 @@ export interface WebhookData {
   list(): Promise<WebhookDefinition[]>;
   /** Inserts or replaces by id; rejects with `WebhookQuotaError` when a new id would exceed `limit`. */
   put(def: WebhookDefinition): Promise<void>;
+  /** Disables an existing active webhook. Missing and already disabled ids are unchanged. */
+  markDisabled(id: string, atMs: number): Promise<void>;
   /** Removing an unknown id is a no-op. */
   remove(id: string): Promise<void>;
   /** Number of webhooks stored for this workspace. */

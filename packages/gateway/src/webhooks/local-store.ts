@@ -13,6 +13,7 @@ import { chmod, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import * as z from 'zod/v4';
 import { withMutex } from '../console/local/ports.js';
+import { withFileLock } from '../file-lock.js';
 import { WEBHOOK_EVENT_TYPES, WEBHOOK_FORMATS } from './types.js';
 import type { CreatedWebhook, WebhookDefinition, WebhookEventType, WebhookFormat, WebhookView } from './types.js';
 
@@ -106,6 +107,18 @@ export function createLocalWebhookStore(opts: LocalWebhookStoreOptions): LocalWe
   const restrict = opts.restrict ?? restrictFile;
   const lockKey = `webhooks:${path.resolve(file)}`;
 
+  function mutate<T>(action: () => Promise<T>): Promise<T> {
+    return withMutex(lockKey, async () => {
+      try {
+        await mkdir(dir, { recursive: true, mode: 0o700 });
+        return await withFileLock(file, action);
+      } catch (error) {
+        if (error instanceof WebhookStoreError) throw error;
+        throw new WebhookStoreError('write_failed', { cause: error });
+      }
+    });
+  }
+
   async function load(): Promise<WebhookDefinition[]> {
     let text: string;
     try {
@@ -155,7 +168,7 @@ export function createLocalWebhookStore(opts: LocalWebhookStoreOptions): LocalWe
   return {
     filePath: path.resolve(file),
     markDisabled(id, atMs) {
-      return withMutex(lockKey, async () => {
+      return mutate(async () => {
         const current = await load();
         const target = current.find((w) => w.id === id);
         if (target === undefined || target.disabledAtMs !== undefined) return false;
@@ -170,7 +183,7 @@ export function createLocalWebhookStore(opts: LocalWebhookStoreOptions): LocalWe
       return load();
     },
     create(input) {
-      return withMutex(lockKey, async () => {
+      return mutate(async () => {
         if (input.url.length === 0 || input.url.includes('\0')) throw new WebhookStoreError('invalid_input');
         if (!(WEBHOOK_FORMATS as readonly string[]).includes(input.format)) throw new WebhookStoreError('invalid_input');
         if (input.subscribedTypes.some((t) => !(WEBHOOK_EVENT_TYPES as readonly string[]).includes(t))) {
@@ -192,7 +205,7 @@ export function createLocalWebhookStore(opts: LocalWebhookStoreOptions): LocalWe
       });
     },
     remove(id) {
-      return withMutex(lockKey, async () => {
+      return mutate(async () => {
         const current = await load();
         const next = current.filter((w) => w.id !== id);
         if (next.length === current.length) return false;

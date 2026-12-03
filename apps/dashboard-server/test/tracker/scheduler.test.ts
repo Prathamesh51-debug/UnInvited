@@ -3,7 +3,7 @@ import { createCryptFilesServer } from '@uninvited/demo-servers';
 import { PolicyError } from '@uninvited/gateway';
 import type { UpstreamConnector } from '@uninvited/gateway';
 import { createMemoryTrackerStore } from '@uninvited/gateway/hosted';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { computeFieldDiffs, pollOnce } from '../../src/tracker/scheduler.js';
 
 type Mode = 'plain' | 'changed' | 'down' | 'policy';
@@ -79,6 +79,29 @@ describe('pollOnce', () => {
     const connector = stubConnector({ [A.url]: 'plain', [B.url]: 'plain' });
     const res = await pollOnce([A, B], store, connector);
     expect(res.results.map((r) => r.outcome)).toEqual(['store_error', 'change']);
+  });
+
+  it('closes a transport returned after the connection deadline', async () => {
+    const [transport] = InMemoryTransport.createLinkedPair();
+    const close = vi.spyOn(transport, 'close').mockResolvedValue(undefined);
+    const start = vi.spyOn(transport, 'start');
+    let release!: (value: typeof transport) => void;
+    const pending = new Promise<typeof transport>((resolve) => { release = resolve; });
+    const store = createMemoryTrackerStore();
+    const result = await pollOnce([A], store, () => pending, { timeoutMs: 5 });
+    expect(result.results[0]?.outcome).toBe('unreachable');
+    release(transport);
+    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('polls independent stores concurrently', async () => {
+    const connector = stubConnector({ [A.url]: 'plain', [B.url]: 'plain' });
+    const [one, two] = await Promise.all([
+      pollOnce([A], createMemoryTrackerStore(), connector),
+      pollOnce([B], createMemoryTrackerStore(), connector),
+    ]);
+    expect([one.results[0]?.outcome, two.results[0]?.outcome]).toEqual(['change', 'change']);
   });
 
   it('skips a call that starts while another is running', async () => {

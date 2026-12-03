@@ -76,6 +76,13 @@ export async function startLocalWebhooks(
   };
   const dispatcher = createWebhookDispatcher({
     fetchImpl: createLocalWebhookFetch(),
+    isActive: async (definition) => {
+      try {
+        return (await store.listDefinitions()).some((current) => current.id === definition.id && current.disabledAtMs === undefined);
+      } catch {
+        return false;
+      }
+    },
     onDisable: (id, atMs) => {
       store.markDisabled(id, atMs).catch(() => undefined);
     },

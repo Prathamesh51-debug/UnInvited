@@ -1,11 +1,13 @@
 import { request } from 'node:http';
-import type { IncomingHttpHeaders } from 'node:http';
+import type { IncomingHttpHeaders, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConsoleBackend } from '../../src/console/backend.js';
 import { startConsoleServer } from '../../src/console/server.js';
 import type { ConsoleServer, ConsoleServerOptions } from '../../src/console/server.js';
-import { statusForCode } from '../../src/console/routes.js';
+import type { RouteContext } from '../../src/console/http.js';
+import { createSessionStore } from '../../src/console/session.js';
+import { createRoutes, statusForCode } from '../../src/console/routes.js';
 import { ConsoleError } from '../../src/console/types.js';
 import type { LiveEvent } from '../../src/console/types.js';
 
@@ -132,6 +134,36 @@ async function boot(fake: Fake, extra: Partial<ConsoleServerOptions> = {}) {
 }
 
 describe('console routes', () => {
+  it('disconnects a stalled live client and frees its stream slot', async () => {
+    const fake = fakeBackend();
+    const route = createRoutes({ sessions: createSessionStore(), maxLiveStreams: 1 })
+      .find(({ pattern }) => pattern === '/api/live')!;
+    const res = {
+      writableLength: 0,
+      destroyed: false,
+      on: vi.fn<(event: string, listener: () => void) => void>(),
+      end: vi.fn(),
+      writeHead: vi.fn(),
+      write: vi.fn(),
+      destroy: vi.fn(() => { res.destroyed = true; }),
+    };
+    const ctx = { backend: fake.backend, res: res as unknown as ServerResponse } as RouteContext;
+
+    expect(await route.handler(ctx)).toBe('handled');
+    expect(fake.listeners()).toBe(1);
+    res.writableLength = 256 * 1024;
+    fake.emit({ kind: 'status', status: 'idle' });
+    expect(res.write).toHaveBeenCalledTimes(1);
+    expect(res.destroy).toHaveBeenCalledTimes(1);
+    expect(fake.listeners()).toBe(0);
+    const replacement = { ...res, destroyed: false, writableLength: 0 };
+    const newContext = { ...ctx, res: replacement as unknown as ServerResponse };
+    expect(await route.handler(newContext)).toBe('handled');
+    expect(fake.listeners()).toBe(1);
+    replacement.on.mock.calls.at(-1)?.[1]();
+    expect(fake.listeners()).toBe(0);
+  });
+
   it('serves every route to the matching backend method', async () => {
     const fake = fakeBackend();
     const { s, session } = await boot(fake);

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { withFileLock } from './file-lock.js';
 
 export interface UsageStore {
   /** Atomically increments and returns the new count; never exceeds Number.MAX_SAFE_INTEGER. */
@@ -84,7 +85,7 @@ async function readCount(path: string): Promise<number> {
 async function writeCountAtomic(path: string, count: number): Promise<void> {
   const tmp = `${path}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
   try {
-    const fh = await open(tmp, 'w');
+    const fh = await open(tmp, 'wx', 0o600);
     try {
       await fh.writeFile(JSON.stringify({ count }), 'utf8');
       await fh.sync();
@@ -112,19 +113,21 @@ async function writeCountAtomic(path: string, count: number): Promise<void> {
 
 export function createFileUsageStore(dir: string): UsageStore {
   const run = createKeyedQueue();
+  const update = <T>(id: string, action: (file: string) => Promise<T>): Promise<T> => run(id, async () => {
+    const file = fileFor(dir, id);
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    return withFileLock(file, () => action(file));
+  });
   return {
     increment(id) {
-      return run(id, async () => {
-        const path = fileFor(dir, id);
-        await mkdir(dir, { recursive: true });
+      return update(id, async (path) => {
         const next = bump(await readCount(path));
         await writeCountAtomic(path, next);
         return next;
       });
     },
     release(id) {
-      return run(id, async () => {
-        const path = fileFor(dir, id);
+      return update(id, async (path) => {
         const n = await readCount(path);
         if (n > 0) await writeCountAtomic(path, n - 1);
       });
@@ -133,9 +136,7 @@ export function createFileUsageStore(dir: string): UsageStore {
       return run(id, () => readCount(fileFor(dir, id)));
     },
     reset(id) {
-      return run(id, async () => {
-        await rm(fileFor(dir, id), { force: true });
-      });
+      return update(id, (path) => rm(path, { force: true }));
     },
   };
 }

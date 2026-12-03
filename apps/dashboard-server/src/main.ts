@@ -106,11 +106,12 @@ async function main(): Promise<void> {
     if (closing) return;
     closing = true;
     clearInterval(sweeper);
-    tracker?.stop();
+    const trackerStopped = tracker?.stop();
     void app
       .close()
       .then(() => registry.close())
       .then(() => store?.close())
+      .then(() => trackerStopped)
       .then(() => trackerStore?.close())
       .finally(() => process.exit(0));
   };

@@ -54,6 +54,13 @@ suite('memory usage store', async () => createMemoryUsageStore());
 suite('file usage store', async () => createFileUsageStore(await tmp()));
 
 describe('file usage store persistence', () => {
+  it('serializes concurrent reservations from independent instances', async () => {
+    const dir = await tmp();
+    const writers = [createFileUsageStore(dir), createFileUsageStore(dir)];
+    const results = await Promise.all(Array.from({ length: 12 }, (_, index) => writers[index % writers.length]!.increment(id)));
+    expect(results.sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, index) => index + 1));
+    expect(await writers[0]!.peek(id)).toBe(12);
+  });
   it('persists across a fresh store on the same directory', async () => {
     const dir = await tmp();
     await createFileUsageStore(dir).increment(id);

@@ -222,7 +222,105 @@ describe('retry bound', () => {
   });
 });
 
+it('drops queued work and retries when the destination is removed', async () => {
+  let active = true;
+  let retrying = false;
+  let retry!: () => void;
+  const retryDelay = new Promise<void>(resolve => { retry = resolve; });
+  const { d } = make(status(503), {
+    isActive: () => active,
+    sleep: () => { retrying = true; return retryDelay; },
+  });
+  try {
+    d.enqueue(def, ev());
+    d.enqueue(def, ev());
+    await until(() => retrying);
+    active = false;
+    retry();
+    await until(() => d.stats().droppedInactive === 2);
+    expect(d.stats()).toMatchObject({ attempts: 1, droppedInactive: 2, failed: 0 });
+  } finally {
+    retry();
+    await d.close();
+  }
+});
+
 describe('timeout', () => {
+  it('keeps a successful delivery when the response body stalls', async () => {
+    let cancelled = false;
+    const { d } = make(async () => new Response(new ReadableStream({
+      cancel: () => { cancelled = true; },
+    })), { timeoutMs: 10, maxAttempts: 1 });
+    try {
+      d.enqueue(def, ev());
+      await until(() => d.stats().delivered + d.stats().failed === 1);
+      expect(d.stats()).toMatchObject({ attempts: 1, delivered: 1, failed: 0 });
+      expect(cancelled).toBe(true);
+    } finally {
+      await d.close();
+    }
+  });
+
+  it('closes while a signing key lookup is stalled and never sends after it resolves', async () => {
+    let release!: (secret: string) => void;
+    let started = false;
+    let sends = 0;
+    const key = new Promise<string>(resolve => { release = resolve; });
+    const { d } = make(async () => { sends++; return ok(); }, {
+      resolveSecret: () => { started = true; return key; },
+    });
+    d.enqueue(def, ev());
+    await until(() => started);
+    const closing = d.close();
+    try {
+      const elapsed = await Promise.race([closing.then(() => false), new Promise<boolean>(resolve => setTimeout(() => resolve(true), 100))]);
+      expect(elapsed).toBe(false);
+    } finally {
+      release('ordinary-test-key');
+      await closing;
+    }
+    expect(sends).toBe(0);
+  });
+
+  it('cancels a stalled response body on shutdown', async () => {
+    let entered = false;
+    let cancelled = false;
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    const { d } = make(async () => new Response(new ReadableStream<Uint8Array>({
+      start: controller => { body = controller; },
+      pull: () => { entered = true; },
+      cancel: () => { cancelled = true; },
+    })));
+    d.enqueue(def, ev());
+    await until(() => entered);
+    const closing = d.close();
+    try {
+      const elapsed = await Promise.race([closing.then(() => false), new Promise<boolean>(resolve => setTimeout(() => resolve(true), 100))]);
+      expect(elapsed).toBe(false);
+      expect(cancelled).toBe(true);
+    } finally {
+      if (!cancelled) body.close();
+      await closing;
+    }
+  });
+
+  it('stops waiting on retry delays when the dispatcher closes', async () => {
+    let started = false;
+    let release!: () => void;
+    const delay = new Promise<void>(resolve => { release = resolve; });
+    const { d } = make(status(503), { sleep: () => { started = true; return delay; } });
+    d.enqueue(def, ev());
+    await until(() => started);
+    const closing = d.close();
+    try {
+      const elapsed = await Promise.race([closing.then(() => false), new Promise<boolean>(resolve => setTimeout(() => resolve(true), 100))]);
+      expect(elapsed).toBe(false);
+    } finally {
+      release();
+      await closing;
+    }
+    expect(d.stats().attempts).toBe(1);
+  });
   it('aborts a hanging attempt, gives up after maxAttempts, and disables after repeated exhaustion', async () => {
     let aborted = 0;
     const disabledAt: Array<[string, number]> = [];

@@ -100,6 +100,29 @@ describe('http app', () => {
     expect(JSON.parse(r.text)).toEqual({ error: 'run_timeout' });
   });
 
+  it('keeps total and per-sandbox run capacity reserved until timed-out work settles', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    h = await startHarness({
+      runTimeoutMs: 25,
+      app: { maxActiveRuns: 1 },
+      runner: async name => {
+        if (name === 'alpha') await pending;
+        return { scenario: name, title: name, steps: [], allowed: 0, denied: 0 };
+      },
+    });
+    const { id: first } = JSON.parse((await send(h.port, 'POST', '/api/sandbox')).text);
+    const { id: second } = JSON.parse((await send(h.port, 'POST', '/api/sandbox')).text);
+    try {
+      expect((await send(h.port, 'POST', `/api/sandbox/${first}/scenario/alpha`)).status).toBe(504);
+      expect(await h.registry.reset(first)).toBe('busy');
+      expect((await send(h.port, 'POST', `/api/sandbox/${second}/scenario/beta`)).status).toBe(503);
+    } finally {
+      finish();
+    }
+    expect((await send(h.port, 'POST', `/api/sandbox/${second}/scenario/beta`)).status).toBe(200);
+  });
+
   it('answers 503 capacity when the sandbox cap is reached', async () => {
     h = await startHarness({ maxSandboxes: 1 });
     await create(h.port);

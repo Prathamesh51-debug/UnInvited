@@ -49,4 +49,20 @@ describe('startTracker', () => {
     await vi.advanceTimersByTimeAsync(config.intervalMs * 2);
     expect(connector).not.toHaveBeenCalled();
   });
+
+  it('waits for the active poll to finish writing before shutdown completes', async () => {
+    const config = loadTrackerConfig({ TRACKER_SERVERS: LIST });
+    const store = createMemoryTrackerStore();
+    let rejectPoll!: (error: Error) => void;
+    const pending = new Promise<never>((_resolve, reject) => { rejectPoll = reject; });
+    const handle = startTracker({ config, store, connector: () => pending })!;
+    await vi.advanceTimersByTimeAsync(FIRST_POLL_DELAY_MS);
+    let stopped = false;
+    const shutdown = Promise.resolve(handle.stop()).then(() => { stopped = true; });
+    await Promise.resolve();
+    expect(stopped).toBe(false);
+    rejectPoll(new Error('upstream closed'));
+    await shutdown;
+    expect((await store.listHistory('demo', 10)).map(row => row.kind)).toEqual(['unreachable']);
+  });
 });

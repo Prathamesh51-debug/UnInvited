@@ -65,33 +65,49 @@ export const MAP_LIMITS = { depth: 32, nodes: 20_000 } as const;
  * cyclic references, and anything that throws while being read are returned unchanged. Never throws.
  */
 export function mapStrings(v: unknown, fn: (s: string) => string): unknown {
-  const budget = { nodes: 0 };
   try {
-    return walk(v, fn, 0, budget);
+    return walk(v, fn, 0, { nodes: 0, strict: false });
   } catch {
     return v;
   }
 }
 
-function walk(v: unknown, fn: (s: string) => string, depth: number, budget: { nodes: number }): unknown {
-  if (budget.nodes >= MAP_LIMITS.nodes) return v;
+/** Maps a JSON value, rejecting it if any part cannot be inspected within the limits. */
+export function mapStringsStrict(v: unknown, fn: (s: string) => string): unknown {
+  return walk(v, fn, 0, { nodes: 0, strict: true });
+}
+
+interface Budget {
+  nodes: number;
+  strict: boolean;
+}
+
+function incomplete(v: unknown, budget: Budget): unknown {
+  if (budget.strict) throw new Error('cannot inspect the entire structured result');
+  return v;
+}
+
+function walk(v: unknown, fn: (s: string) => string, depth: number, budget: Budget): unknown {
+  if (budget.nodes >= MAP_LIMITS.nodes) return incomplete(v, budget);
   budget.nodes++;
   if (typeof v === 'string') {
     try {
       return fn(v);
     } catch {
-      return v;
+      return incomplete(v, budget);
     }
   }
-  if (v === null || typeof v !== 'object' || depth >= MAP_LIMITS.depth) return v;
+  if (v === null || typeof v !== 'object') return v;
+  if (depth >= MAP_LIMITS.depth) return incomplete(v, budget);
   try {
     if (Array.isArray(v)) {
+      if (budget.strict && v.length > MAP_LIMITS.nodes - budget.nodes) return incomplete(v, budget);
       const out: unknown[] = new Array(v.length);
       for (let i = 0; i < v.length; i++) out[i] = walk(v[i], fn, depth + 1, budget);
       return out;
     }
     const proto = Object.getPrototypeOf(v) as unknown;
-    if (proto !== Object.prototype && proto !== null) return v;
+    if (proto !== Object.prototype && proto !== null) return incomplete(v, budget);
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(v)) {
       Object.defineProperty(out, key, {
@@ -103,6 +119,6 @@ function walk(v: unknown, fn: (s: string) => string, depth: number, budget: { no
     }
     return out;
   } catch {
-    return v;
+    return incomplete(v, budget);
   }
 }

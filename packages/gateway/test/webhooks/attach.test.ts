@@ -104,6 +104,40 @@ describe('startLocalWebhooks', () => {
     await h.close();
   });
 
+  it('does not retry a delivery after the local definition is removed', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'uninvited-wh-'));
+    const store = createLocalWebhookStore({ baseDir: dir, restrict: async () => {} });
+    const created = await store.create({
+      url: 'https://hooks.example.com/in',
+      format: 'generic',
+      subscribedTypes: ['call_denied'],
+    });
+    const sent: Sent[] = [];
+    const bus = createGatewayEvents();
+    let retrying = false;
+    let lookupComplete!: () => void;
+    const checked = new Promise<void>(resolve => { lookupComplete = resolve; });
+    const h = await startLocalWebhooks(join(dir, 'c.json'), bus, {
+      fetchImpl: stubFetch(sent, 503),
+      async sleep() {
+        retrying = true;
+        await store.remove(created.webhook.id);
+        lookupComplete();
+      },
+      maxAttempts: 2,
+    });
+    try {
+      bus.emit(denied);
+      await until(() => retrying);
+      expect(retrying).toBe(true);
+      await checked;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(sent).toHaveLength(1);
+    } finally {
+      await h.close();
+    }
+  });
+
   it('delivers a signed event through the injected fetch', async () => {
     dir = await mkdtemp(join(tmpdir(), 'uninvited-wh-'));
     const created = await createLocalWebhookStore({ baseDir: dir, restrict: async () => {} }).create({

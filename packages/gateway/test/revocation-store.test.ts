@@ -76,6 +76,14 @@ describe('file revocation store', () => {
     await expect(createFileRevocationStore(dir).isRevoked(A)).rejects.toThrow();
   });
 
+  it('keeps revocations when an existing file uses Windows line endings', async () => {
+    const store = createFileRevocationStore(dir);
+    await writeFile(join(dir, REVOCATION_FILE_NAME), `\r\n${A}\r\n`, 'utf8');
+    await store.revoke(B);
+    expect(await store.isRevoked(A)).toBe(true);
+    expect(await store.isRevoked(B)).toBe(true);
+  });
+
   it('ignores blank lines in an existing file', async () => {
     await writeFile(join(dir, REVOCATION_FILE_NAME), `\n${A}\n\n`, 'utf8');
     expect(await createFileRevocationStore(dir).isRevoked(A)).toBe(true);

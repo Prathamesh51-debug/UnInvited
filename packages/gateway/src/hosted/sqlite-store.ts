@@ -367,6 +367,12 @@ export function createSqliteWorkspaceStore(dbPath: string, options: SqliteStoreO
               def.disabledAtMs ?? null,
             );
           }),
+        markDisabled: (wid, atMs) =>
+          act(id, () => {
+            assertNoNul(wid, 'webhook id');
+            run('UPDATE webhooks SET disabled_at_ms = ? WHERE workspace_id = ? AND id = ? AND disabled_at_ms IS NULL',
+              atMs, id, wid);
+          }),
         remove: (wid) =>
           act(id, () => {
             assertNoNul(wid, 'webhook id');

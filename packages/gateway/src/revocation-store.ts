@@ -51,7 +51,7 @@ export function createFileRevocationStore(dir: string): RevocationStore {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return new Set();
       throw e;
     }
-    return new Set(text.split('\n').filter((l) => l !== ''));
+    return new Set(text.split(/\r?\n/).filter((l) => l !== ''));
   }
 
   return {

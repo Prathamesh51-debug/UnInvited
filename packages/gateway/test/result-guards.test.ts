@@ -93,6 +93,15 @@ async function rig(o: { description?: string; reply?: string; extra?: Record<str
 
 const textOf = (res: { content?: unknown }): string => (res.content as { text: string }[])[0]!.text;
 
+it('rejects structured results the guard cannot finish inspecting', () => {
+  let nested: unknown = 'ordinary detail';
+  for (let depth = 0; depth < 36; depth++) nested = { detail: nested };
+  expect(() => guardResult({ structuredContent: nested })).toThrow('cannot inspect the entire structured result');
+  expect(guardResult({ structuredContent: { detail: 'ordinary detail' } })).toEqual({
+    structuredContent: { detail: 'ordinary detail' },
+  });
+});
+
 describe('result guards through the gateway', () => {
   it('strips tag characters from a result and keeps the emoji flag', async () => {
     const r = await rig({ reply: `hi${TAGS} there ${FLAG}` });

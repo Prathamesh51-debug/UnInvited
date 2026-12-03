@@ -31,12 +31,13 @@ export interface RegistryOptions {
 
 export type RunResult =
   | { ok: true; trace: ScenarioTrace }
-  | { ok: false; reason: 'not_found' | 'busy' | 'timeout' | 'failed' };
+  | { ok: false; reason: 'not_found' | 'busy' | 'failed' }
+  | { ok: false; reason: 'timeout'; settled: Promise<void> };
 
 export interface Registry {
   create(): Promise<{ ok: true; id: string } | { ok: false; reason: 'capacity' }>;
   run(id: string, name: string): Promise<RunResult>;
-  subscribe(id: string, lastEventId: number, fn: (e: SandboxEvent) => void): (() => void) | undefined;
+  subscribe(id: string, lastEventId: number, fn: (e: SandboxEvent) => void, onDrop?: () => void): (() => void) | undefined;
   reset(id: string): Promise<'ok' | 'not_found' | 'busy'>;
   sweep(): Promise<number>;
   purgeStale(): Promise<void>;
@@ -56,10 +57,11 @@ interface Sandbox {
   keyDir: string;
   lastActive: number;
   running: boolean;
+  preparing?: Promise<string | undefined>;
   abort?: AbortController;
   buffer: SandboxEvent[];
   nextEventId: number;
-  subscribers: Set<(e: SandboxEvent) => void>;
+  subscribers: Map<(e: SandboxEvent) => void, (() => void) | undefined>;
 }
 
 export function createRegistry(options: RegistryOptions): Registry {
@@ -68,10 +70,10 @@ export function createRegistry(options: RegistryOptions): Registry {
   const pending = new Set<Promise<void>>();
   let closed = false;
 
-  const removeDir = (dir: string): Promise<void> => {
-    const p: Promise<void> = rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 20 }).catch(
-      () => undefined,
-    );
+  const removeDir = (dir: string, preparing?: Promise<unknown>): Promise<void> => {
+    const p = (preparing ?? Promise.resolve()).catch(() => undefined)
+      .then(() => rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 20 }))
+      .catch(() => undefined);
     pending.add(p);
     void p.finally(() => pending.delete(p));
     return p;
@@ -80,8 +82,16 @@ export function createRegistry(options: RegistryOptions): Registry {
   const drop = (sb: Sandbox): Promise<void> => {
     sandboxes.delete(sb.id);
     sb.abort?.abort();
+    const closeStreams = [...sb.subscribers.values()];
     sb.subscribers.clear();
-    return removeDir(sb.dir);
+    for (const closeStream of closeStreams) {
+      try {
+        closeStream?.();
+      } catch {
+        // A single subscriber cannot interrupt sandbox cleanup.
+      }
+    }
+    return removeDir(sb.dir, sb.preparing);
   };
 
   const expired = (sb: Sandbox): boolean => now() - sb.lastActive >= ttlMs;
@@ -90,7 +100,7 @@ export function createRegistry(options: RegistryOptions): Registry {
   const lookup = (id: string): Sandbox | undefined => {
     if (closed || typeof id !== 'string' || !SANDBOX_ID_PATTERN.test(id)) return undefined;
     const sb = sandboxes.get(id);
-    if (sb === undefined) return undefined;
+    if (sb === undefined || sb.preparing !== undefined) return undefined;
     if (!sb.running && expired(sb)) {
       void drop(sb);
       return undefined;
@@ -102,7 +112,7 @@ export function createRegistry(options: RegistryOptions): Registry {
     const e: SandboxEvent = { id: sb.nextEventId++, type, data };
     sb.buffer.push(e);
     if (sb.buffer.length > maxBuffered) sb.buffer.splice(0, sb.buffer.length - maxBuffered);
-    for (const fn of [...sb.subscribers]) {
+    for (const fn of [...sb.subscribers.keys()]) {
       try {
         fn(e);
       } catch {
@@ -114,7 +124,7 @@ export function createRegistry(options: RegistryOptions): Registry {
   const sweep = async (): Promise<number> => {
     let n = 0;
     for (const sb of [...sandboxes.values()]) {
-      if (!sb.running && expired(sb)) {
+      if (sb.preparing === undefined && !sb.running && expired(sb)) {
         void drop(sb);
         n++;
       }
@@ -129,7 +139,7 @@ export function createRegistry(options: RegistryOptions): Registry {
     async create() {
       if (closed) return { ok: false, reason: 'capacity' };
       await sweep();
-      if (sandboxes.size >= maxSandboxes) return { ok: false, reason: 'capacity' };
+      if (closed || sandboxes.size >= maxSandboxes) return { ok: false, reason: 'capacity' };
       let id = newId();
       while (sandboxes.has(id)) id = newId();
       const dir = join(baseDir, `${SANDBOX_DIR_PREFIX}${id}`);
@@ -142,15 +152,20 @@ export function createRegistry(options: RegistryOptions): Registry {
         running: false,
         buffer: [],
         nextEventId: 1,
-        subscribers: new Set(),
+        subscribers: new Map(),
       };
+      const preparing = mkdir(keyDir, { recursive: true, mode: 0o700 });
+      sb.preparing = preparing;
       sandboxes.set(id, sb);
       try {
-        await mkdir(keyDir, { recursive: true, mode: 0o700 });
+        await preparing;
       } catch {
-        sandboxes.delete(id);
+        if (sandboxes.get(id) === sb) await drop(sb);
         return { ok: false, reason: 'capacity' };
+      } finally {
+        delete sb.preparing;
       }
+      if (closed) return { ok: false, reason: 'capacity' };
       return { ok: true, id };
     },
 
@@ -162,11 +177,17 @@ export function createRegistry(options: RegistryOptions): Registry {
       sb.lastActive = now();
       const ac = new AbortController();
       sb.abort = ac;
+      let releaseNow = true;
+      const release = (): void => {
+        sb.running = false;
+        sb.abort = undefined;
+        sb.lastActive = now();
+      };
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = new Promise<'timeout'>((resolve) => {
         timer = setTimeout(() => {
-          ac.abort();
           resolve('timeout');
+          ac.abort();
         }, runTimeoutMs);
       });
       publish(sb, 'run_started', { scenario: name });
@@ -187,7 +208,8 @@ export function createRegistry(options: RegistryOptions): Registry {
         const outcome = await Promise.race([runPromise, timedOut]);
         if (outcome === 'timeout') {
           if (live()) publish(sb, 'run_finished', { scenario: name, ok: false, reason: 'timeout' });
-          return { ok: false, reason: 'timeout' };
+          releaseNow = false;
+          return { ok: false, reason: 'timeout', settled: runPromise.then(release, release) };
         }
         if (live()) publish(sb, 'run_finished', { scenario: name, ok: true });
         return { ok: true, trace: outcome };
@@ -196,20 +218,18 @@ export function createRegistry(options: RegistryOptions): Registry {
         return { ok: false, reason: 'failed' };
       } finally {
         clearTimeout(timer);
-        sb.running = false;
-        sb.abort = undefined;
-        sb.lastActive = now();
+        if (releaseNow) release();
       }
     },
 
-    subscribe(id, lastEventId, fn) {
+    subscribe(id, lastEventId, fn, onDrop) {
       const sb = lookup(id);
       if (sb === undefined || sb.subscribers.size >= maxSubscribers) return undefined;
       sb.lastActive = now();
       for (const e of sb.buffer) {
         if (e.id > lastEventId) fn(e);
       }
-      sb.subscribers.add(fn);
+      sb.subscribers.set(fn, onDrop);
       return () => {
         sb.subscribers.delete(fn);
       };

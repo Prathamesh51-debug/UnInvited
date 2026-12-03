@@ -1,7 +1,9 @@
 import { request } from 'node:http';
-import type { IncomingMessage } from 'node:http';
-import { afterEach, describe, expect, it } from 'vitest';
-import { formatSseEvent, parseLastEventId } from '../src/sse.js';
+import { once } from 'node:events';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Registry } from '../src/registry.js';
+import { formatSseEvent, openSse, parseLastEventId } from '../src/sse.js';
 import { send, startHarness } from './helpers.js';
 import type { Harness } from './helpers.js';
 
@@ -56,6 +58,31 @@ async function create(port: number): Promise<string> {
 }
 
 describe('sse', () => {
+  it('ends replay when the output buffer is already full', () => {
+    const unsubscribe = vi.fn();
+    const req = { headers: {} } as IncomingMessage;
+    const res = {
+      writableLength: 256 * 1024,
+      destroyed: false,
+      writeHead: vi.fn(),
+      write: vi.fn(),
+      destroy: vi.fn(() => { res.destroyed = true; }),
+    };
+    const registry = {
+      subscribe: (_id: string, _after: number, sendEvent: (event: { id: number; type: string; data: unknown }) => void) => {
+        sendEvent({ id: 1, type: 'trace', data: { status: 'ready' } });
+        return unsubscribe;
+      },
+    };
+    const stop = openSse(req, res as unknown as ServerResponse, registry as unknown as Registry,
+      'id', { keepAliveMs: 1000 });
+
+    expect(res.destroy).toHaveBeenCalledTimes(1);
+    expect(res.write).not.toHaveBeenCalled();
+    stop?.();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
   it('formats events and parses Last-Event-ID', () => {
     expect(formatSseEvent({ id: 3, type: 'trace', data: { a: 1 } })).toBe('id: 3\nevent: trace\ndata: {"a":1}\n\n');
     expect(parseLastEventId('7')).toBe(7);
@@ -106,5 +133,16 @@ describe('sse', () => {
     await new Promise((r) => setTimeout(r, 80));
     const again = await connect(h.port, id);
     expect(again.res.statusCode).toBe(200);
+  });
+
+  it('ends a connected stream when its sandbox expires', async () => {
+    h = await startHarness({ ttlMs: 1000 });
+    const id = await create(h.port);
+    const stream = await connect(h.port, id);
+    const closed = once(stream.res, 'end', { signal: AbortSignal.timeout(1000) });
+    h.clock.t += 1000;
+    await create(h.port); // Registry creation sweeps expired sandboxes.
+    await closed;
+    expect(stream.res.complete).toBe(true);
   });
 });

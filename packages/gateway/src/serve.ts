@@ -163,31 +163,42 @@ export async function runServe(args: readonly string[], io: ServeIo = {}): Promi
     await gateway.start();
   } catch (e) {
     await webhooks?.close().catch(() => {});
+    await gateway?.close().catch(() => {});
     const message = e instanceof ConfigError ? e.message : e instanceof Error ? e.message : 'unknown error';
     console.error(`uninvited serve: ${message}`);
     return 1;
   }
   const gw = gateway;
-  const closed = new Promise<void>((done) => {
-    const stop = (): void => {
-      Promise.resolve(webhooks?.close()).then(() => gw.close()).then(done, (e: unknown) => {
-        console.error(`uninvited serve: close failed: ${e instanceof Error ? e.message : 'unknown error'}`);
-        done();
-      });
+  let done!: () => void;
+  const closed = new Promise<void>(resolve => { done = resolve; });
+  let stopping = false;
+  const stop = (): void => {
+    if (stopping) return;
+    stopping = true;
+    const report = (e: unknown): void => {
+      console.error(`uninvited serve: close failed: ${e instanceof Error ? e.message : 'unknown error'}`);
     };
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
-    process.stdin.once('end', stop);
-  });
+    void Promise.resolve().then(() => webhooks?.close()).catch(report)
+      .then(() => gw.close()).catch(report).finally(done);
+  };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  process.stdin.once('end', stop);
   try {
     await gw.connect(new StdioServerTransport());
+    console.error('uninvited: gateway ready on stdio');
+    await closed;
+    return 0;
   } catch (e) {
     console.error(`uninvited serve: ${e instanceof Error ? e.message : 'unknown error'}`);
+    stop();
+    await closed;
     return 1;
+  } finally {
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+    process.stdin.off('end', stop);
   }
-  console.error('uninvited: gateway ready on stdio');
-  await closed;
-  return 0;
 }
 
 /**

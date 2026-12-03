@@ -8,8 +8,8 @@ import type { PollOptions } from './scheduler.js';
 export const FIRST_POLL_DELAY_MS = 5_000;
 
 export interface TrackerHandle {
-  /** Clears both timers. Idempotent. */
-  stop(): void;
+  /** Clears the timers and waits for the active poll to finish. Idempotent. */
+  stop(): Promise<void>;
 }
 
 export interface StartTrackerOptions {
@@ -28,23 +28,26 @@ export interface StartTrackerOptions {
  */
 export function startTracker(o: StartTrackerOptions): TrackerHandle | undefined {
   if (!o.config.enabled) return undefined;
+  let active: Promise<void> | undefined;
+  let stopped = false;
   const run = (): void => {
-    pollOnce(o.config.servers, o.store, o.connector, o.pollOptions).then(
-      () => o.onPoll?.(),
-      () => o.onPoll?.(),
-    );
+    if (stopped || active !== undefined) return;
+    active = pollOnce(o.config.servers, o.store, o.connector, o.pollOptions)
+      .catch(() => undefined)
+      .then(() => o.onPoll?.())
+      .catch(() => undefined)
+      .finally(() => { active = undefined; });
   };
   const first = setTimeout(run, o.firstDelayMs ?? FIRST_POLL_DELAY_MS);
   first.unref();
   const every = setInterval(run, o.config.intervalMs);
   every.unref();
-  let stopped = false;
   return {
-    stop(): void {
-      if (stopped) return;
+    async stop(): Promise<void> {
       stopped = true;
       clearTimeout(first);
       clearInterval(every);
+      await active;
     },
   };
 }

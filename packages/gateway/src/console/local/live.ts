@@ -2,6 +2,7 @@
 // mints for itself (tool `uninvited__events` on `/events/`). The invitation lives only in the
 // closure of one connection attempt; it is never returned, logged, or sent to a browser. Events are
 // reduced to five fields. On loss the source reconnects with capped exponential backoff and `?since=`.
+import { setTimeout as delay } from 'node:timers/promises';
 import { PolicyError } from '../../upstream-policy.js';
 import type { UpstreamPolicy } from '../../upstream-policy.js';
 import { ConsoleError } from '../types.js';
@@ -45,8 +46,6 @@ export function createLiveSource(deps: LiveDeps): LiveSource {
   let status: LiveStatus = 'idle';
   let display: string | undefined;
   let abort: AbortController | undefined;
-  let timer: NodeJS.Timeout | undefined;
-  let generation = 0;
 
   const snapshot = (): LiveSourceStatus => (display === undefined ? { status } : { status, url: display });
 
@@ -61,81 +60,85 @@ export function createLiveSource(deps: LiveDeps): LiveSource {
   }
 
   function stop(): void {
-    generation++;
     abort?.abort();
     abort = undefined;
-    if (timer !== undefined) clearTimeout(timer);
-    timer = undefined;
   }
 
-  async function run(gen: number, eventsUrl: URL, session: string | undefined): Promise<void> {
+  async function run(signal: AbortSignal, eventsUrl: URL, session: string | undefined): Promise<void> {
     let attempt = 0;
     let since: string | undefined;
-    while (gen === generation) {
-      status = attempt === 0 && since === undefined ? 'connecting' : status;
-      const ac = new AbortController();
-      abort = ac;
-      let sawData = false;
+    let lastEventTime = -Infinity;
+    while (!signal.aborted) {
+      let sawEvent = false;
       try {
         const u = new URL(eventsUrl);
         if (since !== undefined) u.searchParams.set('since', since);
         const res = await doFetch(u, {
           headers: { Authorization: `Bearer ${deps.mintToken(session)}`, Accept: 'text/event-stream' },
-          signal: ac.signal,
+          signal,
           redirect: 'error',
         });
-        if (gen !== generation) return;
-        if (res.status === 401 || res.status === 403) {
-          status = 'unauthorized';
-          await res.body?.cancel().catch(() => {});
-        } else if (!res.ok || res.body === null) {
-          status = 'disconnected';
-          await res.body?.cancel().catch(() => {});
+        if (signal.aborted) {
+          void res.body?.cancel().catch(() => undefined);
+          return;
+        }
+        if (!res.ok || res.body === null) {
+          status = res.status === 401 || res.status === 403 ? 'unauthorized' : 'disconnected';
+          void res.body?.cancel().catch(() => undefined);
         } else {
           status = 'connected';
           const reader = res.body.getReader();
+          const cancelReader = (): void => { void reader.cancel().catch(() => undefined); };
+          signal.addEventListener('abort', cancelReader, { once: true });
           const decoder = new TextDecoder();
           let buf = '';
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            sawData = true;
-            buf += decoder.decode(value, { stream: true });
-            let nl: number;
-            while ((nl = buf.indexOf('\n')) >= 0) {
-              const line = buf.slice(0, nl).replace(/\r$/, '');
-              buf = buf.slice(nl + 1);
-              if (!line.startsWith('data:')) continue;
-              let parsed: unknown;
-              try {
-                parsed = JSON.parse(line.slice(5).trim());
-              } catch {
-                continue;
+          try {
+            while (!signal.aborted) {
+              const { done, value } = await reader.read();
+              if (signal.aborted || done) break;
+              buf += decoder.decode(value, { stream: true });
+              let nl: number;
+              while (!signal.aborted && (nl = buf.indexOf('\n')) >= 0) {
+                const line = buf.slice(0, nl).replace(/\r$/, '');
+                buf = buf.slice(nl + 1);
+                if (Buffer.byteLength(line) > maxLine) throw new Error('event line too long');
+                if (!line.startsWith('data:')) continue;
+                let parsed: unknown;
+                try {
+                  parsed = JSON.parse(line.slice(5).trim());
+                } catch {
+                  continue;
+                }
+                const ev = toLiveEvent(parsed);
+                if (ev === undefined) continue;
+                const eventTime = Date.parse(ev.ts);
+                if (!Number.isFinite(eventTime)) continue;
+                if (eventTime > lastEventTime) {
+                  lastEventTime = eventTime;
+                  since = ev.ts;
+                }
+                sawEvent = true;
+                emit(ev);
               }
-              const ev = toLiveEvent(parsed);
-              if (ev === undefined) continue;
-              if (since === undefined || Date.parse(ev.ts) > Date.parse(since)) since = ev.ts;
-              emit(ev);
+              if (Buffer.byteLength(buf) > maxLine) throw new Error('event line too long');
             }
-            if (buf.length > maxLine) {
-              await reader.cancel().catch(() => {});
-              break;
-            }
+          } finally {
+            signal.removeEventListener('abort', cancelReader);
+            if (!signal.aborted) cancelReader();
+            reader.releaseLock();
           }
-          if (gen === generation) status = 'disconnected';
+          if (!signal.aborted) status = 'disconnected';
         }
       } catch {
-        if (gen !== generation) return;
-        status = 'disconnected';
+        if (!signal.aborted) status = 'disconnected';
       }
-      if (gen !== generation) return;
-      // A connection that delivered data resets the backoff.
-      attempt = sawData ? 0 : attempt + 1;
-      await new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, backoff(attempt));
-        timer.unref();
-      });
-      timer = undefined;
+      if (signal.aborted) return;
+      if (sawEvent) attempt = 0;
+      try {
+        await delay(backoff(attempt++), undefined, { signal, ref: false });
+      } catch {
+        return; // A disconnect cancels the reconnect delay.
+      }
     }
   }
 
@@ -157,8 +160,8 @@ export function createLiveSource(deps: LiveDeps): LiveSource {
       const eventsUrl = new URL('/events', parsed.origin);
       display = parsed.origin;
       status = 'connecting';
-      const gen = generation;
-      void run(gen, eventsUrl, session);
+      abort = new AbortController();
+      void run(abort.signal, eventsUrl, session);
       return snapshot();
     },
     async disconnect() {

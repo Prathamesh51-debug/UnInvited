@@ -63,8 +63,8 @@ function deny(reason: ReasonCode, blocks?: number): CheckResult {
 /**
  * Spends one call from the counter of every block that declares a budget (each block counts against
  * its own revocation id, so minting child tokens cannot reset a parent's budget). Counters are
- * incremented in order; if any is exhausted or a store call fails, every count taken by this call
- * is given back, so a denied call burns nothing. Under concurrency a counter may briefly read high
+ * incremented in order; if any is exhausted or a store call fails, every confirmed increment taken
+ * by this call is given back. An uncertain write is left charged to preserve the budget. A counter may briefly read high
  * while another call holds an increment it will give back, which can only deny extra calls, never
  * admit more than a declared budget. A crash between increments can leave a count spent.
  */
@@ -83,8 +83,7 @@ export async function spendBudgets(
         break;
       }
     } catch {
-      // The increment may or may not have been written; try to give it back too.
-      taken.push(b.revocationId);
+      // Refunding an unconfirmed write could undo an unrelated, already committed reservation.
       outcome = 'error';
       break;
     }

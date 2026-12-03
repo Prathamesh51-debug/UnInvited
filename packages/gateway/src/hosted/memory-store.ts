@@ -130,6 +130,12 @@ export function createMemoryWorkspaceStore(options: MemoryStoreOptions = {}): Wo
             if (!b.webhooks.has(def.id) && b.webhooks.size >= maxWebhooks) throw new WebhookQuotaError(maxWebhooks);
             b.webhooks.set(def.id, structuredClone(def));
           }),
+        markDisabled: (wid, atMs) =>
+          act(id, (b) => {
+            assertNoNul(wid, 'webhook id');
+            const def = b.webhooks.get(wid);
+            if (def !== undefined && def.disabledAtMs === undefined) def.disabledAtMs = atMs;
+          }),
         remove: (wid) =>
           act(id, (b) => {
             assertNoNul(wid, 'webhook id');

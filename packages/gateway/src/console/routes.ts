@@ -15,6 +15,7 @@ import type {
 import { APPROVAL_ROUTES, ConsoleError } from './types.js';
 import type { RouteContext, RouteDef, RouteResult } from './http.js';
 import { MAX_LIVE_STREAMS } from './http.js';
+import { writeSseFrame } from '../sse-write.js';
 import type { SessionStore } from './session.js';
 
 /** The one place ConsoleError codes become HTTP statuses. Codes not listed are 400. */
@@ -143,7 +144,7 @@ export function createRoutes(deps: RouteDeps): RouteDef[] {
     let closed = false;
     let unsubscribe: (() => void) | undefined;
     const timer = setInterval(() => {
-      if (!res.writableEnded) res.write(': keep-alive\n\n');
+      write(': keep-alive\n\n');
     }, heartbeatMs);
     const cleanup = (): void => {
       if (closed) return;
@@ -152,20 +153,24 @@ export function createRoutes(deps: RouteDeps): RouteDef[] {
       clearInterval(timer);
       unsubscribe?.();
       unsubscribe = undefined;
-      if (!res.writableEnded) res.end();
+      if (!res.writableEnded && !res.destroyed) res.end();
+    };
+    const write = (frame: string): void => {
+      if (!closed && !writeSseFrame(res, frame)) cleanup();
     };
     res.on('close', cleanup);
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-    res.write(': connected\n\n');
+    write(': connected\n\n');
+    if (closed) return 'handled';
     try {
       const unsub = await ctx.backend.live.subscribe((e) => {
-        if (!closed) res.write(`event: live\ndata: ${JSON.stringify(pickLiveEvent(e))}\n\n`);
+        write(`event: live\ndata: ${JSON.stringify(pickLiveEvent(e))}\n\n`);
       });
       if (closed) unsub();
       else unsubscribe = unsub;
     } catch (err) {
       // Headers are already sent; report the closed code as a stream event and end.
-      if (!closed) res.write(`event: error\ndata: ${JSON.stringify(errorResult(err).body)}\n\n`);
+      write(`event: error\ndata: ${JSON.stringify(errorResult(err).body)}\n\n`);
       cleanup();
     }
     return 'handled';

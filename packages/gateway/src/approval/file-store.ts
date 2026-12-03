@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmod, link, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { withFileLock } from '../file-lock.js';
 import type { ApprovalDecision, ApprovalStore, PendingRecord } from './types.js';
 
 export type FileApprovalStoreErrorCode = 'acl' | 'corrupt' | 'too_large' | 'bad_id';
@@ -124,6 +125,8 @@ function parseDecision(text: string): ApprovalDecision {
 export async function createFileApprovalStore(scope: string, options: FileApprovalStoreOptions): Promise<ApprovalStore> {
   const dir = options.dir;
   const isAlive = options.isAlive ?? defaultIsAlive;
+  const lock = join(dir, '.approval-store');
+  const mutate = <T>(fn: () => Promise<T>): Promise<T> => withFileLock(lock, fn);
   const pendingPath = (id: string): string => join(dir, `${id}${PENDING}`);
   const decisionPath = (id: string): string => join(dir, `${id}${DECISION}`);
 
@@ -131,12 +134,17 @@ export async function createFileApprovalStore(scope: string, options: FileApprov
     const tmp = join(dir, `${process.pid}.${randomBytes(6).toString('hex')}.tmp`);
     const fh = await open(tmp, 'wx', 0o600);
     try {
-      await fh.writeFile(text, 'utf8');
-      await fh.sync();
-    } finally {
-      await fh.close();
+      try {
+        await fh.writeFile(text, 'utf8');
+        await fh.sync();
+      } finally {
+        await fh.close();
+      }
+      return tmp;
+    } catch (error) {
+      await rm(tmp, { force: true }).catch(() => {});
+      throw error;
     }
-    return tmp;
   }
 
   /** Exclusive create: the content appears whole or not at all. Returns false when the file exists. */
@@ -194,63 +202,73 @@ export async function createFileApprovalStore(scope: string, options: FileApprov
   await restrictDir(dir);
 
   // Startup sweep: records of dead owners or past grace, orphan decisions, and stray temp files.
-  const startNow = (options.now ?? Date.now)();
-  const present = await names();
-  const pendingIds = new Set<string>();
-  for (const n of present) if (n.endsWith(PENDING)) pendingIds.add(n.slice(0, -PENDING.length));
-  for (const n of present) {
-    if (n.endsWith('.tmp')) {
-      await rm(join(dir, n), { force: true }).catch(() => {});
-    } else if (n.endsWith(DECISION)) {
-      const id = n.slice(0, -DECISION.length);
-      if (!pendingIds.has(id)) await rm(join(dir, n), { force: true }).catch(() => {});
-    } else if (n.endsWith(PENDING)) {
-      const id = n.slice(0, -PENDING.length);
-      let rec: PendingRecord | undefined;
-      try {
-        rec = await readRecord(id);
-      } catch {
-        rec = undefined; // unreadable record: nothing can be decided on it, remove it
+  await mutate(async () => {
+    const startNow = (options.now ?? Date.now)();
+    const present = await names();
+    const pendingIds = new Set<string>();
+    for (const n of present) if (n.endsWith(PENDING)) pendingIds.add(n.slice(0, -PENDING.length));
+    for (const n of present) {
+      if (n.endsWith('.tmp')) {
+        await rm(join(dir, n), { force: true }).catch(() => {});
+      } else if (n.endsWith(DECISION)) {
+        const id = n.slice(0, -DECISION.length);
+        if (!pendingIds.has(id)) await rm(join(dir, n), { force: true }).catch(() => {});
+      } else if (n.endsWith(PENDING)) {
+        const id = n.slice(0, -PENDING.length);
+        let rec: PendingRecord | undefined;
+        try {
+          rec = await readRecord(id);
+        } catch {
+          rec = undefined; // unreadable record: nothing can be decided on it, remove it
+        }
+        const dead = rec === undefined || rec.graceUntilMs < startNow || (rec.ownerPid !== undefined && !isAlive(rec.ownerPid));
+        if (dead) await dropFiles(id).catch(() => {});
       }
-      const dead = rec === undefined || rec.graceUntilMs < startNow || (rec.ownerPid !== undefined && !isAlive(rec.ownerPid));
-      if (dead) await dropFiles(id).catch(() => {});
     }
-  }
+  });
 
   return {
     scope,
     async create(r, max) {
       checkId(r.id);
-      const count = (await names()).filter((n) => n.endsWith(PENDING)).length;
-      if (count >= max) return 'full';
-      const text = JSON.stringify({ ...r, scope });
-      if (text.length > MAX_APPROVAL_FILE_BYTES) throw new FileApprovalStoreError('too_large', 'approval record is too large');
-      return (await createExclusive(pendingPath(r.id), text)) ? 'ok' : 'full';
+      return mutate(async () => {
+        const count = (await names()).filter((n) => n.endsWith(PENDING)).length;
+        if (count >= max) return 'full';
+        const text = JSON.stringify({ ...r, scope });
+        if (Buffer.byteLength(text) > MAX_APPROVAL_FILE_BYTES) throw new FileApprovalStoreError('too_large', 'approval record is too large');
+        return (await createExclusive(pendingPath(r.id), text)) ? 'ok' : 'full';
+      });
     },
     async list(nowMs) {
-      const out: PendingRecord[] = [];
-      for (const n of await names()) {
-        if (!n.endsWith(PENDING)) continue;
-        const id = n.slice(0, -PENDING.length);
-        const rec = await readRecord(id);
-        if (rec === undefined) continue; // removed between readdir and read
-        if (rec.graceUntilMs < nowMs) await dropFiles(id).catch(() => {});
-        else out.push(rec);
-      }
-      return out;
+      return mutate(async () => {
+        const out: PendingRecord[] = [];
+        for (const n of await names()) {
+          if (!n.endsWith(PENDING)) continue;
+          const id = n.slice(0, -PENDING.length);
+          const rec = await readRecord(id);
+          if (rec === undefined) continue; // removed between readdir and read
+          if (rec.graceUntilMs < nowMs) await dropFiles(id).catch(() => {});
+          else out.push(rec);
+        }
+        return out;
+      });
     },
     async update(r) {
       checkId(r.id);
-      if ((await readRecord(r.id)) === undefined) return;
-      const text = JSON.stringify({ ...r, scope });
-      if (text.length > MAX_APPROVAL_FILE_BYTES) throw new FileApprovalStoreError('too_large', 'approval record is too large');
-      await replaceAtomic(pendingPath(r.id), text);
+      await mutate(async () => {
+        if ((await readRecord(r.id)) === undefined) return;
+        const text = JSON.stringify({ ...r, scope });
+        if (Buffer.byteLength(text) > MAX_APPROVAL_FILE_BYTES) throw new FileApprovalStoreError('too_large', 'approval record is too large');
+        await replaceAtomic(pendingPath(r.id), text);
+      });
     },
     async decide(s, id, d, nowMs) {
       if (s !== scope || !ID_RE.test(id)) return 'not_found';
-      const rec = await readRecord(id);
-      if (rec === undefined || rec.scope !== scope || rec.graceUntilMs < nowMs) return 'not_found';
-      return (await createExclusive(decisionPath(id), JSON.stringify({ decision: d }))) ? 'ok' : 'already_decided';
+      return mutate(async () => {
+        const rec = await readRecord(id);
+        if (rec === undefined || rec.scope !== scope || rec.graceUntilMs < nowMs) return 'not_found';
+        return (await createExclusive(decisionPath(id), JSON.stringify({ decision: d }))) ? 'ok' : 'already_decided';
+      });
     },
     async decision(id) {
       if (!ID_RE.test(id)) return undefined;
@@ -259,12 +277,14 @@ export async function createFileApprovalStore(scope: string, options: FileApprov
     },
     async remove(id) {
       checkId(id);
-      await dropFiles(id);
+      await mutate(() => dropFiles(id));
     },
     async clear() {
-      for (const n of await names()) {
-        if (n.endsWith(PENDING) || n.endsWith(DECISION) || n.endsWith('.tmp')) await rm(join(dir, n), { force: true });
-      }
+      await mutate(async () => {
+        for (const n of await names()) {
+          if (n.endsWith(PENDING) || n.endsWith(DECISION) || n.endsWith('.tmp')) await rm(join(dir, n), { force: true });
+        }
+      });
     },
   };
 }

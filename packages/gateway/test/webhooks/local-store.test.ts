@@ -16,6 +16,22 @@ const input = { url: 'https://example.com/hook', format: 'generic', subscribedTy
 const file = () => path.join(dir, '.uninvited', 'webhooks.json');
 
 describe('local webhook store', () => {
+  it('waits for an existing disk transaction before changing definitions', async () => {
+    const store = createLocalWebhookStore({ baseDir: dir });
+    const { webhook } = await store.create(input);
+    const transaction = `${file()}.lock`;
+    await mkdir(transaction);
+    const disable = store.markDisabled(webhook.id, 1234);
+    try {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect((await store.list())[0]?.disabledAtMs).toBeUndefined();
+    } finally {
+      const { rmdir } = await import('node:fs/promises');
+      await rmdir(transaction);
+      await disable;
+    }
+    expect((await store.list())[0]?.disabledAtMs).toBe(1234);
+  });
   it('lists nothing when no file exists', async () => {
     expect(await createLocalWebhookStore({ baseDir: dir }).list()).toEqual([]);
   });

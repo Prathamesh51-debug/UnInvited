@@ -35,6 +35,17 @@ describe('hostAllowed', () => {
 describe('originAllowed', () => {
   const list = ['example.com', 'localhost:3000'];
   it('lets an absent Origin pass', () => expect(originAllowed(undefined, list)).toBe(true));
+  it('matches the effective default port without relaxing the Host header check', () => {
+    expect(originAllowed('https://example.com', ['example.com:443'])).toBe(true);
+    expect(originAllowed('http://example.com', ['example.com:80'])).toBe(true);
+    expect(originAllowed('http://example.com', ['example.com:443'])).toBe(false);
+    expect(hostAllowed('example.com', ['example.com:443'])).toBe(false);
+  });
+  it('accepts an origin rather than a URL with a route, query, or fragment', () => {
+    for (const origin of ['https://example.com/docs', 'https://example.com?help', 'https://example.com#top']) {
+      expect(originAllowed(origin, list)).toBe(false);
+    }
+  });
   it('checks the host of a present Origin', () => {
     expect(originAllowed('https://example.com', list)).toBe(true);
     expect(originAllowed('http://localhost:3000', list)).toBe(true);

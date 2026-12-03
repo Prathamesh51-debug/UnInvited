@@ -252,14 +252,15 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
       ...o.webhookDispatcher,
       fetchImpl: webhookFetch,
       resolveSecret: (def) => open(o.keys, { purpose: 'webhook', workspaceId: id, label: def.id }, def.secretSealed),
+      isActive: async (def) => {
+        try {
+          return (await data.webhooks.list()).some((row) => row.id === def.id && row.disabledAtMs === undefined);
+        } catch {
+          return false;
+        }
+      },
       onDisable: (webhookId, atMs) => {
-        void data.webhooks
-          .list()
-          .then((all) => {
-            const cur = all.find((w) => w.id === webhookId);
-            return cur === undefined ? undefined : data.webhooks.put({ ...cur, disabledAtMs: atMs });
-          })
-          .catch(() => undefined);
+        void data.webhooks.markDisabled(webhookId, atMs).catch(() => undefined);
       },
     });
     const detach = attachWebhooks(events, () => data.webhooks.list(), dispatcher);

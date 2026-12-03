@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { chmod, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { chmod, link, mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { PrivateKey, PublicKey } from '@biscuit-auth/biscuit-wasm';
@@ -78,38 +79,62 @@ function parsePrivate(b: BiscuitModule, text: string): PrivateKey {
   }
 }
 
+/** Publish a complete file. An exclusive publication leaves any winning writer's file intact. */
+async function publishKey(path: string, text: string, replace = false): Promise<boolean> {
+  const temporary = `${path}.${randomUUID()}.tmp.key`;
+  const file = await open(temporary, 'wx', 0o600);
+  try {
+    try {
+      await file.writeFile(`${text}\n`, 'utf8');
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    if (replace) await rename(temporary, path);
+    else await link(temporary, path);
+    return true;
+  } catch (error) {
+    if (!replace && (error as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw error;
+  } finally {
+    await rm(temporary, { force: true }).catch(() => undefined);
+  }
+}
+
 export async function loadOrCreateRootKey(
   b: BiscuitModule,
   dir: string,
 ): Promise<{ privateKey: PrivateKey; publicKey: PublicKey; created: boolean }> {
   const keyPath = join(dir, KEY_FILE);
   const pubPath = join(dir, PUB_FILE);
-  const existing = await readText(keyPath);
-
-  if (existing !== undefined) {
-    if (process.platform !== 'win32') await checkPosixModes(dir, keyPath);
-    const privateKey = parsePrivate(b, existing);
-    const publicKey = b.KeyPair.fromPrivateKey(privateKey).getPublicKey();
-    const pubText = await readText(pubPath);
-    if (pubText === undefined) {
-      await writeFile(pubPath, `${publicKey.toString()}\n`, { mode: 0o600 });
-    } else if (parsePublic(b, pubText).toString() !== publicKey.toString()) {
-      throw new KeyStoreError('corrupt', `${PUB_FILE} does not match ${KEY_FILE}`);
+  let existing = await readText(keyPath);
+  if (existing === undefined) {
+    // Restrict the directory before any key file is written.
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    if (process.platform === 'win32') await restrictWindowsDir(dir);
+    else await chmod(dir, 0o700);
+    const { privateKey, publicKey } = generateRootKey(b);
+    if (await publishKey(keyPath, privateKey.toString())) {
+      const verificationKey = publicKey.toString();
+      if (!(await publishKey(pubPath, verificationKey)) && (await readText(pubPath)) !== verificationKey) {
+        await publishKey(pubPath, verificationKey, true);
+      }
+      return { privateKey, publicKey, created: true };
     }
-    return { privateKey, publicKey, created: false };
+    existing = await readText(keyPath);
+    if (existing === undefined) throw new KeyStoreError('missing', `${KEY_FILE} not found`);
   }
 
-  // Create: restrict the directory before any key file is written.
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  if (process.platform === 'win32') {
-    await restrictWindowsDir(dir);
-  } else {
-    await chmod(dir, 0o700);
+  if (process.platform !== 'win32') await checkPosixModes(dir, keyPath);
+  const privateKey = parsePrivate(b, existing);
+  const publicKey = b.KeyPair.fromPrivateKey(privateKey).getPublicKey();
+  const pubText = await readText(pubPath);
+  if (pubText === undefined) {
+    await publishKey(pubPath, publicKey.toString());
+  } else if (parsePublic(b, pubText).toString() !== publicKey.toString()) {
+    throw new KeyStoreError('corrupt', `${PUB_FILE} does not match ${KEY_FILE}`);
   }
-  const { privateKey, publicKey } = generateRootKey(b);
-  await writeFile(keyPath, `${privateKey.toString()}\n`, { flag: 'wx', mode: 0o600 });
-  await writeFile(pubPath, `${publicKey.toString()}\n`, { mode: 0o600 });
-  return { privateKey, publicKey, created: true };
+  return { privateKey, publicKey, created: false };
 }
 
 export async function loadRootPublicKey(b: BiscuitModule, dir: string): Promise<PublicKey> {

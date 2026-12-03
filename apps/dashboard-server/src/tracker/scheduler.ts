@@ -32,7 +32,7 @@ export interface PollOptions {
 }
 
 const defaultCaches = new WeakMap<TrackerHistoryStore, Map<string, Map<string, ToolDefinition>>>();
-let inFlight = false;
+const inFlight = new WeakSet<TrackerHistoryStore>();
 
 const byName = (a: { name: string }, b: { name: string }): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
@@ -44,19 +44,32 @@ function reasonOf(e: unknown): string {
 async function listServerTools(server: TrackerServerConfig, connector: UpstreamConnector, timeoutMs: number): Promise<ToolDefinition[]> {
   const client = new Client({ name: 'uninvited-tracker', version: '0.0.0' });
   let timer: NodeJS.Timeout | undefined;
+  let timedOut = false;
   try {
     const work = (async () => {
-      await client.connect(await connector({ alias: server.alias, transport: 'http', url: server.url }, '.'));
+      const transport = await connector({ alias: server.alias, transport: 'http', url: server.url }, '.');
+      if (timedOut) {
+        await transport.close();
+        throw new Error('timeout');
+      }
+      await client.connect(transport);
+      if (timedOut) {
+        await client.close();
+        throw new Error('timeout');
+      }
       return listAllTools(client);
     })();
-    work.catch(() => undefined); // a late rejection after the timeout must not go unhandled
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(new Error('timeout'));
+      }, timeoutMs);
     });
     return await Promise.race([work, timeout]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
-    await client.close().catch(() => undefined);
+    const closing = client.close().catch(() => undefined);
+    if (!timedOut) await closing;
   }
 }
 
@@ -139,7 +152,7 @@ async function pollServer(
  * Polls every configured server once, one after another. A `change` row is appended only when the
  * sorted fingerprint set differs from the last stored snapshot; an unreachable server appends an
  * `unreachable` row with a reason code and leaves the snapshot alone. Never throws for one bad server.
- * A call that starts while another is running does nothing and returns `skipped: true`.
+ * A call that starts while another is using the same store does nothing and returns `skipped: true`.
  */
 export async function pollOnce(
   servers: readonly TrackerServerConfig[],
@@ -147,8 +160,8 @@ export async function pollOnce(
   connector: UpstreamConnector,
   options: PollOptions = {},
 ): Promise<{ skipped: boolean; results: PollResult[] }> {
-  if (inFlight) return { skipped: true, results: [] };
-  inFlight = true;
+  if (inFlight.has(store)) return { skipped: true, results: [] };
+  inFlight.add(store);
   try {
     let cache = options.toolCache ?? defaultCaches.get(store);
     if (cache === undefined) {
@@ -162,6 +175,6 @@ export async function pollOnce(
     }
     return { skipped: false, results };
   } finally {
-    inFlight = false;
+    inFlight.delete(store);
   }
 }

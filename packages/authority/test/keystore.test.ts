@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { chmod, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -49,6 +49,16 @@ describe('keystore', { timeout: PROCESS_SPAWN_TIMEOUT_MS }, () => {
     expect(second.created).toBe(false);
     expect(second.publicKey.toString()).toBe(first.publicKey.toString());
     expect((await loadRootPublicKey(b, dir)).toString()).toBe(first.publicKey.toString());
+  });
+
+  it('initializes one key pair when two callers open the same empty directory', async () => {
+    const b = await loadBiscuit();
+    const dir = await tempDir();
+    const pair = await Promise.all([loadOrCreateRootKey(b, dir), loadOrCreateRootKey(b, dir)]);
+    expect(pair.map((result) => result.created).sort()).toEqual([false, true]);
+    expect(pair[0]?.publicKey.toString()).toBe(pair[1]?.publicKey.toString());
+    expect((await loadRootPublicKey(b, dir)).toString()).toBe(pair[0]?.publicKey.toString());
+    expect((await readdir(dir)).sort()).toEqual(['root.key', 'root.pub']);
   });
 
   it('missing root.pub gives missing', async () => {
