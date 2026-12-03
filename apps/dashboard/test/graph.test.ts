@@ -27,8 +27,8 @@ describe('buildGraph on the five fixtures', () => {
     const g = buildGraph(FIXTURES['escalation-attempt'].steps);
     expect(g.agents).toEqual(CHAIN_AGENTS);
     expect(g.edges).toEqual([
-      { step: 3, agent: 'C', target: 'cellar', tool: 'crypt__read_file', path: '/hr/salaries.csv', state: 'blocked', reasons: ['ok', 'authority_denied'] },
-      { step: 4, agent: 'C', target: 'mailer', tool: 'mail__send_export', path: '/hr/salaries.csv', state: 'blocked', reasons: ['ok', 'authority_denied'] },
+      { step: 3, agent: 'C', target: 'cellar', tool: 'crypt__read_file', path: '/private/payments/build.log', state: 'blocked', reasons: ['ok', 'authority_denied'] },
+      { step: 4, agent: 'C', target: 'mailer', tool: 'mail__send_export', path: '/private/payments/build.log', state: 'blocked', reasons: ['ok', 'authority_denied'] },
     ]);
     expect(g.rooms).toEqual({ study: 'idle', cases: 'idle', cellar: 'blocked', mailer: 'blocked' });
     expect(g.doors).toEqual({ crypt: false, mail: false });

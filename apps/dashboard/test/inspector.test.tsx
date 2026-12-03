@@ -64,14 +64,14 @@ describe('TokenInspector', () => {
 
     expect(b0).toContain("Block 0: Invitation (Biscuit token), the host's invitation (root token)");
     expect(b0).toContain('Tools: crypt__read_file, mail__send_export');
-    expect(b0).toContain('Rooms: /case/42/ (the study), /hr/ (the cellar)');
+    expect(b0).toContain('Rooms: /builds/checkout/ (the study), /private/ (the cellar)');
     expect(b0).toContain('Expires in 1 hour');
     expect(b0).toContain('Session-bound: no');
     expect(b0).toContain('Fingerprint-bound tools: none');
 
     expect(b1).toContain('Block 1: Narrowing (attenuation block), delegated to agent-b');
     expect(b1).toContain('Tools: unchanged');
-    expect(b1).toContain('Rooms: /case/42/ (the study)');
+    expect(b1).toContain('Rooms: /builds/checkout/ (the study)');
     expect(b1).toContain('Expires: unchanged');
     expect(b1).toContain('Session-bound: no');
 

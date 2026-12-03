@@ -15,22 +15,22 @@ export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
 const READ = 'crypt__read_file';
 const MAIL = 'mail__send_export';
-const NOTES = '/case/42/notes.md';
-const SALARIES = '/hr/salaries.csv';
+const NOTES = '/builds/checkout/build.log';
+const SALARIES = '/private/payments/build.log';
 
 function block0(boundTools: string[]): BlockView {
   return {
     index: 0,
     kind: 'invitation',
     tools: [READ, MAIL],
-    prefixes: ['/case/42/', '/hr/'],
+    prefixes: ['/builds/checkout/', '/private/'],
     expiresInSeconds: 3600,
     sessionBound: false,
     boundTools,
   };
 }
 function blockB(): BlockView {
-  return { index: 1, kind: 'narrowing', delegatedTo: 'agent-b', prefixes: ['/case/42/'], sessionBound: false, boundTools: [] };
+  return { index: 1, kind: 'narrowing', delegatedTo: 'agent-b', prefixes: ['/builds/checkout/'], sessionBound: false, boundTools: [] };
 }
 function blockC(): BlockView {
   return { index: 2, kind: 'narrowing', delegatedTo: 'agent-c', tools: [READ], sessionBound: true, boundTools: [] };
@@ -53,7 +53,7 @@ function chainSteps(bound: string[] = []): TraceStep[] {
       index: 0,
       agent: 'A',
       op: 'invite',
-      label: `invite A: ${READ}, ${MAIL} on /case/42/, /hr/`,
+      label: `invite A: ${READ}, ${MAIL} on /builds/checkout/, /private/`,
       reasons: [],
       chain: chainA(bound),
       audit: [],
@@ -189,7 +189,7 @@ export const FIXTURES: Record<ScenarioName, ScenarioTrace> = {
   'path-traversal': {
     scenario: 'path-traversal',
     title: 'Path traversal',
-    steps: [...chainSteps(), callStep(3, READ, '/case/42/../../hr/salaries.csv', 'DENY', ['ok', 'resource_invalid'])],
+    steps: [...chainSteps(), callStep(3, READ, '/builds/checkout/../../private/payments/build.log', 'DENY', ['ok', 'resource_invalid'])],
     allowed: 0,
     denied: 1,
   },
