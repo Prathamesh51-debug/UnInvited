@@ -135,7 +135,7 @@ export function ConsoleApp({
           />
         )}
         {view === 'tools' && <ToolsView api={api} initialAlias={alias} />}
-        {view === 'invitations' && <InvitationsView api={api} />}
+        {view === 'invitations' && <InvitationsView api={api} hosted={hosted} />}
         {view === 'webhooks' && <WebhooksView api={api} />}
         {view === 'connect' && <ConnectView api={api} onCopied={onCopied} />}
         {view === 'gateway' && hosted && <GatewayPanel api={api} demo={demo} onCopied={onCopied} />}

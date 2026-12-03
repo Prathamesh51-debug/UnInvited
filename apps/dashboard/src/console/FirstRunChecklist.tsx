@@ -144,7 +144,7 @@ export function FirstRunChecklist({
   const steps = [
     { id: 'server', done: progress.server, text: hosted ? 'Add the demo server (Gateway tab)' : 'Add a server (Servers tab)' },
     { id: 'approved', done: progress.approved, text: 'Approve its identity and tools (Tools tab)' },
-    { id: 'mapped', done: progress.mapped, text: 'Map a resource argument to each tool (Tools tab)' },
+    { id: 'mapped', done: progress.mapped, text: 'Map a resource argument to at least one tool (Tools tab)' },
     { id: 'invited', done: progress.invited, text: 'Create an invitation (Invitations tab)' },
     { id: 'copied', done: flags.copied, text: `Copy the Kiro entry (${hosted ? 'Gateway' : 'Connect'} tab)` },
   ];

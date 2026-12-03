@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const GATEWAY_URL = 'https://uninvited.example/mcp/abc';
 
-function hostedFake(ephemeral: boolean, demo = { present: false, changed: false }): FakeConsoleApi {
+function hostedFake(ephemeral: boolean, demo = { available: true, present: false, changed: false }): FakeConsoleApi {
   const fake = makeFakeConsoleApi();
   fake.info = async () =>
     ({
@@ -116,7 +116,7 @@ describe('demo controls', () => {
 
   it('flips the changeling and explains the effect', async () => {
     const demo = fakeDemo();
-    open(hostedFake(true, { present: true, changed: false }), demo);
+    open(hostedFake(true, { available: true, present: true, changed: false }), demo);
     fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
     const box = await screen.findByRole('checkbox', { name: /Changeling/ });
     expect(document.body.textContent).toContain('Not who you invited');
@@ -124,6 +124,52 @@ describe('demo controls', () => {
     await waitFor(() => expect(demo.calls).toEqual(['changeling true']));
   });
 
+  it('says re-approving in the Tools view clears the quarantine', async () => {
+    open(hostedFake(true, { available: true, present: true, changed: false }));
+    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    await screen.findByRole('checkbox', { name: /Changeling/ });
+    expect(document.body.textContent).toMatch(/Re-approve the tool in the Tools view/);
+    expect(document.body.textContent).not.toMatch(/Turn it off/);
+  });
+
+  it('stays ticked while the update is in flight and after the reload (B4)', async () => {
+    let changed = false;
+    let releasePut: () => void = () => undefined;
+    const base = hostedFake(true, { available: true, present: true, changed: false });
+    const real = base.info;
+    base.info = async () => {
+      const value = await real();
+      return { ...value, hosted: { ...value.hosted!, demo: { available: true, present: true, changed } } };
+    };
+    const demo: DemoApi = {
+      addDemo: async () => undefined,
+      setChangeling: (c) =>
+        new Promise<void>((resolve) => {
+          releasePut = () => {
+            changed = c;
+            resolve();
+          };
+        }),
+    };
+    open(base, demo);
+    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    const box = (await screen.findByRole('checkbox', { name: /Changeling/ })) as HTMLInputElement;
+    fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    releasePut();
+    await waitFor(() => expect(box.disabled).toBe(false));
+    expect(box.checked).toBe(true);
+  });
+
+  it('goes back to the server value when the update fails', async () => {
+    const demo: DemoApi = { addDemo: async () => undefined, setChangeling: async () => Promise.reject(new Error('down')) };
+    open(hostedFake(true, { available: true, present: true, changed: false }), demo);
+    fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));
+    const box = (await screen.findByRole('checkbox', { name: /Changeling/ })) as HTMLInputElement;
+    fireEvent.click(box);
+    await screen.findByText('The service could not be reached.');
+    expect(box.checked).toBe(false);
+  });
   it('sends the documented requests', async () => {
     const fetchFn = vi.fn(async () => new Response('{}', { status: 200 }));
     const api = createDemoApi({ key: KEY, fetch: fetchFn as unknown as typeof fetch });
@@ -177,7 +223,7 @@ describe('live in hosted mode', () => {
 describe('accessibility', () => {
   it.each([375, 1280])('has zero axe violations at %i px', async (width) => {
     setWidth(width);
-    const { container } = open(hostedFake(true, { present: true, changed: false }));
+    const { container } = open(hostedFake(true, { available: true, present: true, changed: false }));
     await screen.findByTestId('ephemeral-banner');
     expect(await axeViolations(container)).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Gateway' }));

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConnectEntries, WorkspaceInfo } from '@uninvited/gateway/console-types';
 import { ConnectEntriesPanel, CopyButton } from '../ConnectView';
 import { describeError, type ConsoleApi } from '../consoleApi';
@@ -16,7 +16,10 @@ function DemoControls({
 }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const state = info.hosted?.demo ?? { present: false, changed: false };
+  // The value the user just picked, shown until the update and its reload settle. Without it the controlled
+  // checkbox snaps back to the old info value for the whole PUT + reload round trip (bug B4).
+  const [pending, setPending] = useState<boolean | null>(null);
+  const state = info.hosted?.demo ?? { available: false, present: false, changed: false };
 
   const run = async (action: () => Promise<void>) => {
     setError('');
@@ -27,6 +30,7 @@ function DemoControls({
     } catch (err) {
       setError(describeHostedError(err));
     } finally {
+      setPending(null);
       setBusy(false);
     }
   };
@@ -49,16 +53,20 @@ function DemoControls({
           <label className="check">
             <input
               type="checkbox"
-              checked={state.changed}
+              checked={pending ?? state.changed}
               disabled={busy}
-              onChange={(e) => void run(() => demo.setChangeling(e.target.checked))}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setPending(next);
+                void run(() => demo.setChangeling(next));
+              }}
             />
             Changeling: change the demo tool
           </label>
           <p className="cap">
             Approve the demo tools first. Then turn this on: the demo server swaps a tool for a changed copy, and your
             next call is refused with &quot;Not who you invited&quot; because the tool no longer matches what you approved.
-            Turn it off to go back to the approved tool.
+            Re-approve the tool in the Tools view to clear the quarantine.
           </p>
         </>
       )}
@@ -77,13 +85,19 @@ export function GatewayPanel({ api, demo, onCopied }: { api: ConsoleApi; demo?: 
   const [entries, setEntries] = useState<ConnectEntries | null>(null);
   const [error, setError] = useState('');
 
+  // Each load takes a ticket. Only the newest ticket may write state, so a slow load that started
+  // before a Changeling update cannot land afterwards and put the old changed value back.
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     try {
       const [i, e] = await Promise.all([api.info(), api.connectEntries()]);
+      if (seq !== loadSeq.current) return;
       setInfo(i);
       setEntries(e);
       setError('');
     } catch (err) {
+      if (seq !== loadSeq.current) return;
       setError(describeError(err));
     }
   }, [api]);

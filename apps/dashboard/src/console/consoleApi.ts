@@ -75,7 +75,7 @@ const MESSAGES: Record<string, string> = {
   key_unavailable: 'The authority key could not be loaded.',
   registry_unreadable: 'The invitation registry could not be read.',
   usage_unreadable: 'The usage store could not be read.',
-  tools_invalid: 'Check the tool names. Use alias/tool, one per line.',
+  tools_invalid: 'Check the tool names. Use alias/tool or alias__tool, one per line.',
   prefix_invalid: 'Check the path prefixes. Each must be an absolute path.',
   expiry_invalid: 'Check the expiry. Use a duration such as 1h or 30m.',
   window_invalid: 'Check the time window. Use HH:MM-HH:MM in UTC.',

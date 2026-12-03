@@ -11,7 +11,9 @@ import type { HostedDemo } from '@uninvited/gateway/hosted';
  *
  * `changeling` true calls `triggerDescriptionChange()` before the client connects, so the very
  * first listing already carries the changed `read_file` description and therefore a different
- * fingerprint than the one pinned while the flag was false.
+ * fingerprint than the one pinned while the flag was false. A remote server's identity hashes its
+ * URL plus every tool fingerprint (tool-identity spec, Requirement 6), so any tool change is a
+ * server-level `identity_changed`, whatever the timing of the flip.
  */
 export function createDemoUpstream(): HostedDemo {
   return {

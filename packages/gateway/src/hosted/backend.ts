@@ -422,6 +422,7 @@ export function createHostedBackend(o: HostedBackendOptions): HostedBackend {
     async info(): Promise<WorkspaceInfo> {
       const rec = await o.store.find(id);
       if (rec === undefined) throw new ConsoleError('not_found', 404);
+      const hasDemoServer = (await stored()).servers.some((s) => s.url === DEMO_SERVER_URL);
       return {
         id,
         kind: 'hosted',
@@ -431,7 +432,7 @@ export function createHostedBackend(o: HostedBackendOptions): HostedBackend {
           gatewayUrl: `${baseUrl}/mcp/${id}`,
           ephemeral: o.ephemeral,
           session: rec.session,
-          demo: { present: demo !== undefined, changed: rec.demoChanged },
+          demo: { available: demo !== undefined, present: hasDemoServer, changed: rec.demoChanged },
           quotas,
         },
       };

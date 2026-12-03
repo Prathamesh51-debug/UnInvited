@@ -12,7 +12,7 @@ import { chmod, open, rename, rm } from 'node:fs/promises';
 import * as z from 'zod/v4';
 import { InvitationError } from '@uninvited/authority';
 import type { ArgConstraint, Authority, Invitation, NarrowSpec } from '@uninvited/authority';
-import { SpecInputError, buildInvitation, parseArgConstraints, parseExpires, parseFingerprintPairs, parseMaxCalls, parseWindow } from '../../invitation-spec.js';
+import { SpecInputError, buildInvitation, normalizeToolKey, parseArgConstraints, parseExpires, parseFingerprintPairs, parseMaxCalls, parseWindow } from '../../invitation-spec.js';
 import type { RuleSpec } from '../../invitation-spec.js';
 import type { RevocationStore } from '../../revocation-store.js';
 import { ConsoleError } from '../types.js';
@@ -322,6 +322,7 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
 
     async create(input) {
       checkLabel(input.label);
+      const toolKeys = mapped('tools_invalid', () => input.tools.map(normalizeToolKey));
       const at = now();
       const expiresAt = mapped('expiry_invalid', () => parseExpires(input.expires, at));
       const { rules, argConstraints } = parseRules(input);
@@ -343,7 +344,7 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
           authority,
           privateKey,
           {
-            tools: input.tools,
+            tools: toolKeys,
             resourcePrefixes: input.prefixes,
             expiresAt,
             ...(input.session === undefined ? {} : { session: input.session }),
@@ -361,7 +362,7 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
         label: input.label,
         createdAt: at.toISOString(),
         expiresAt: expiresAt.toISOString(),
-        tools: [...input.tools],
+        tools: [...toolKeys],
         prefixes: [...input.prefixes],
         rules: ruleSummary({ ...rules, ...(argConstraints === undefined ? {} : { argConstraints }) }, { session: input.session, fingerprints }),
         revocationIds: [...token.revocationIds],
@@ -373,6 +374,7 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
 
     async narrow(input) {
       checkLabel(input.label);
+      const toolKeys = input.tools === undefined ? undefined : mapped('tools_invalid', () => input.tools!.map(normalizeToolKey));
       const at = now();
       const registry = await loadRegistry();
       const parent = registry.items.find((r) => r.id === input.parentId);
@@ -406,7 +408,7 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
       const expiresAt = input.expires === undefined ? undefined : mapped('expiry_invalid', () => parseExpires(input.expires!, at));
       const { rules, argConstraints } = parseRules(input);
       const spec: NarrowSpec = {
-        ...(input.tools === undefined ? {} : { tools: input.tools }),
+        ...(toolKeys === undefined ? {} : { tools: toolKeys }),
         ...(input.prefixes === undefined ? {} : { resourcePrefixes: input.prefixes }),
         ...(expiresAt === undefined ? {} : { expiresAt }),
         ...(input.session === undefined ? {} : { session: input.session }),
@@ -441,7 +443,7 @@ export function createInvitationService(opts: InvitationServiceOptions): Invitat
         label: input.label,
         createdAt: at.toISOString(),
         expiresAt: (expiresAt !== undefined && expiresAt < parentExpiry ? expiresAt : parentExpiry).toISOString(),
-        tools: input.tools === undefined ? [...parent.tools] : [...input.tools],
+        tools: toolKeys === undefined ? [...parent.tools] : [...toolKeys],
         prefixes: input.prefixes === undefined ? [...parent.prefixes] : [...input.prefixes],
         rules: summary,
         parentId: parent.id,

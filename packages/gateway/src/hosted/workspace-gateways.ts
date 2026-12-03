@@ -204,6 +204,7 @@ export function createWorkspaceGateways(o: WorkspaceGatewaysOptions): WorkspaceG
       now: () => clock(),
     });
     const gateway = createGateway({
+      hosted: true,
       config,
       connector: connectorFor(id),
       lockStore,

@@ -80,9 +80,11 @@ function CreationDialog({
 
 function CreateForm({
   api,
+  hosted,
   onCreated,
 }: {
   api: ConsoleApi;
+  hosted: boolean;
   onCreated: (token: string, kept: boolean) => void;
 }) {
   const [label, setLabel] = useState('');
@@ -110,7 +112,7 @@ function CreateForm({
       if (windowText.trim() !== '') input.window = windowText.trim();
       if (maxCalls.trim() !== '') input.maxCalls = Number(maxCalls);
       if (once) input.once = true;
-      if (keep) input.keepToken = true;
+      if (keep && !hosted) input.keepToken = true;
       const created = await api.createInvitation(input);
       setLabel('');
       setTools('');
@@ -119,7 +121,7 @@ function CreateForm({
       setMaxCalls('');
       setOnce(false);
       setKeep(false);
-      onCreated(created.token, keep);
+      onCreated(created.token, created.view.tokenKept);
     } catch (err) {
       setError(describeError(err));
     } finally {
@@ -135,7 +137,7 @@ function CreateForm({
         <input value={label} onChange={(e) => setLabel(e.target.value)} autoComplete="off" required />
       </label>
       <label>
-        Tools, one per line (alias/tool)
+        Tools, one per line (alias/tool or alias__tool)
         <textarea value={tools} onChange={(e) => setTools(e.target.value)} rows={3} spellCheck={false} />
       </label>
       <label>
@@ -165,10 +167,12 @@ function CreateForm({
         <input type="checkbox" checked={once} onChange={(e) => setOnce(e.target.checked)} />
         Single use
       </label>
-      <label className="check">
-        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
-        Keep this token (saves a copy on this machine so the console can narrow it later)
-      </label>
+      {!hosted && (
+        <label className="check">
+          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+          Keep this token (saves a copy on this machine so the console can narrow it later)
+        </label>
+      )}
       <div className="form-actions">
         <button type="submit" className="plain-btn primary" disabled={busy}>
           Create invitation
@@ -186,10 +190,12 @@ function CreateForm({
 function NarrowForm({
   api,
   invitations,
+  hosted,
   onCreated,
 }: {
   api: ConsoleApi;
   invitations: InvitationView[];
+  hosted: boolean;
   onCreated: (token: string, kept: boolean) => void;
 }) {
   const [parentId, setParentId] = useState('');
@@ -219,7 +225,7 @@ function NarrowForm({
       if (p.length > 0) input.prefixes = p;
       if (expires.trim() !== '') input.expires = expires.trim();
       if (maxCalls.trim() !== '') input.maxCalls = Number(maxCalls);
-      if (keep) input.keepToken = true;
+      if (keep && !hosted) input.keepToken = true;
       const created = await api.narrowInvitation(input);
       setParentToken('');
       setLabel('');
@@ -228,7 +234,7 @@ function NarrowForm({
       setExpires('');
       setMaxCalls('');
       setKeep(false);
-      onCreated(created.token, keep);
+      onCreated(created.token, created.view.tokenKept);
     } catch (err) {
       setParentToken('');
       setError(describeError(err));
@@ -286,10 +292,12 @@ function NarrowForm({
         Lower call limit (optional)
         <input value={maxCalls} onChange={(e) => setMaxCalls(e.target.value)} type="number" min={1} step={1} />
       </label>
-      <label className="check">
-        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
-        Keep this token (saves a copy on this machine)
-      </label>
+      {!hosted && (
+        <label className="check">
+          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+          Keep this token (saves a copy on this machine)
+        </label>
+      )}
       <div className="form-actions">
         <button type="submit" className="plain-btn primary" disabled={busy || parent === undefined}>
           Narrow invitation
@@ -304,7 +312,7 @@ function NarrowForm({
   );
 }
 
-export function InvitationsView({ api }: { api: ConsoleApi }) {
+export function InvitationsView({ api, hosted = false }: { api: ConsoleApi; hosted?: boolean }) {
   const [list, setList] = useState<InvitationView[] | null>(null);
   const [error, setError] = useState('');
   const [revoking, setRevoking] = useState<string | null>(null);
@@ -391,8 +399,8 @@ export function InvitationsView({ api }: { api: ConsoleApi }) {
       </section>
       <section className="card servers" aria-labelledby="inv-new-h">
         <h2 id="inv-new-h">New invitation</h2>
-        <CreateForm api={api} onCreated={done} />
-        <NarrowForm api={api} invitations={list ?? []} onCreated={done} />
+        <CreateForm api={api} hosted={hosted} onCreated={done} />
+        <NarrowForm api={api} invitations={list ?? []} hosted={hosted} onCreated={done} />
       </section>
     </>
   );

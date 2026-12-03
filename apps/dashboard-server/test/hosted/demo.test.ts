@@ -92,7 +92,7 @@ describe('in-process demo upstream', () => {
         dir,
       );
       async function open() {
-        const gateway = createGateway({ config, connector });
+        const gateway = createGateway({ config, connector, hosted: true });
         await gateway.start();
         const [a, b] = InMemoryTransport.createLinkedPair();
         await gateway.connect(b);
@@ -110,7 +110,10 @@ describe('in-process demo upstream', () => {
       const second = await open();
       const res = await second.agent.callTool({ name: 'demo__read_file', arguments: { path: '/case/42/notes.md' } });
       expect(res.isError).toBe(true);
-      expect(JSON.stringify(res.content)).toContain('Not who you invited');
+      const denyText = JSON.stringify(res.content);
+      expect(denyText).toContain('Not who you invited');
+      expect(denyText).toContain('Tools view');
+      expect(denyText).not.toContain('uninvited diff');
       expect((await second.agent.listTools()).tools.map((t) => t.name)).not.toContain('demo__read_file');
       await second.close();
 

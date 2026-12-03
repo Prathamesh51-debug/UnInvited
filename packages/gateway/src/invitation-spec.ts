@@ -11,6 +11,15 @@ type RootKey = Parameters<Authority['invite']>[0];
 export class SpecInputError extends Error {}
 
 
+const TOOL_KEY_RE = /^([a-z][a-z0-9]{0,15})(?:__|\/)([A-Za-z0-9_.-]{1,100})$/;
+
+/** Accepts `alias/tool` or `alias__tool`; always returns the canonical `alias__tool` form. */
+export function normalizeToolKey(raw: string): string {
+  const m = typeof raw === 'string' ? TOOL_KEY_RE.exec(raw) : null;
+  if (m === null) throw new SpecInputError('tools_invalid');
+  return `${m[1]}__${m[2]}`;
+}
+
 export type RuleSpec = {
   argConstraints?: ArgConstraint[];
   window?: { startMinute: number; endMinute: number };

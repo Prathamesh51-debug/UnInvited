@@ -215,7 +215,7 @@ describe('createHostedBackend', () => {
     expect(view).toMatchObject({ alias: 'demo', status: 'connected' });
     await b.approveIdentity('demo', view.identityId!);
     await b.setDemoChanged(true);
-    expect((await b.info()).hosted!.demo).toEqual({ present: true, changed: true });
+    expect((await b.info()).hosted!.demo).toEqual({ available: true, present: true, changed: true });
     expect((await b.listServers())[0]!.status).toBe('identity_changed');
     expect(seenHeaders).toEqual([]); // the demo never goes through the https connector
     expect(await code(backend({ demo: undefined }).addDemoServer())).toBe('policy_denied');

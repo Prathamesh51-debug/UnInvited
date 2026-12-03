@@ -52,7 +52,7 @@ export interface HostedWorkspaceInfo {
   /** True unless the operator declared persistent storage. Data is then lost on restart or redeploy. */
   ephemeral: boolean;
   session: string;
-  demo: { present: boolean; changed: boolean };
+  demo: { available: boolean; present: boolean; changed: boolean };
   quotas: { servers: number; tools: number; invitations: number };
 }
 

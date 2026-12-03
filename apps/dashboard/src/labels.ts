@@ -10,12 +10,19 @@ export function chainLine(chain: ChainSummary): string {
   return `Invitation (Biscuit token): ${chain.blocks} blocks${to}`;
 }
 
+/** Denied-call labels by reason code. A code with no entry here uses the generic denied label. */
+export const REASON_LABELS: Record<string, string> = {
+  authority_denied: 'UnInvited (denied)',
+  budget_exhausted: 'UnInvited (call budget used up)',
+};
+
 function verdictLabel(verdict: 'ALLOW' | 'DENY', reasons: string[]): { label: string; tone: Tone } {
   if (verdict === 'ALLOW') return { label: 'Allowed', tone: 'allow' };
   if (reasons.some((r) => IDENTITY_REASONS.has(r))) {
     return { label: 'Not who you invited (fingerprint changed)', tone: 'changed' };
   }
-  return { label: 'UnInvited (denied)', tone: 'deny' };
+  const specific = reasons.find((r) => r !== 'authority_denied' && r in REASON_LABELS);
+  return { label: (specific && REASON_LABELS[specific]) || REASON_LABELS['authority_denied']!, tone: 'deny' };
 }
 
 /**
