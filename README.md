@@ -19,7 +19,9 @@ In the recorded demo, Kiro connects to the deployed UnInvited gateway with permi
 | `/builds/checkout/build.log` | **Allowed** | The sample log, which reports a failed checkout build. The read itself succeeds. |
 | `/private/payments/build.log` | **Denied** | `authority_denied`. The private file contents stay on the server. |
 
-![Kiro tool call showing UnInvited denying the private payments log with authority_denied](docs/assets/kiro-payments-denied.png)
+| Checkout read allowed | Payments read denied |
+| --- | --- |
+| ![Kiro successfully reads the checkout log, which records a failed build](docs/assets/kiro-checkout-allowed.png) | ![Kiro shows UnInvited denying the private payments read with authority_denied](docs/assets/kiro-payments-denied.png) |
 
 ## Try it
 
