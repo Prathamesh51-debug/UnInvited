@@ -12,12 +12,14 @@ Built for **Kiroween 2026** in the **Frankenstein** category.
 
 ## One invitation, two requests
 
-In the recorded demo, Kiro connects to the deployed UnInvited gateway with permission to read only the checkout build log. Both requests use the same MCP file reader and invitation.
+I asked Kiro to find out why the checkout build failed. I gave it permission to read the checkout build log, then used the same MCP file reader and invitation to request the private payments log.
 
 | File requested in Kiro | Gateway outcome | What Kiro receives |
 | --- | --- | --- |
 | `/builds/checkout/build.log` | **Allowed** | The sample log, which reports a failed checkout build. The read itself succeeds. |
 | `/private/payments/build.log` | **Denied** | `authority_denied`. The private file contents stay on the server. |
+
+**The checkout read succeeded.** The words 'Build failed' are the contents of the log I asked Kiro to retrieve. They explain why the checkout tests failed to run.
 
 | Checkout read allowed | Payments read denied |
 | --- | --- |
