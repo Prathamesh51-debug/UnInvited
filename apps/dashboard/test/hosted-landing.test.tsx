@@ -10,10 +10,10 @@ import { fakeHostedApi, KEY, memoryStorage } from './hosted-fake';
 afterEach(cleanup);
 
 describe('landing', () => {
-  it('offers Create workspace and Watch the demo', () => {
+  it('offers Create workspace and Back to home', () => {
     render(<HostedApp storage={memoryStorage()} api={fakeHostedApi()} makeConsoleApi={() => makeFakeConsoleApi()} />);
     expect(screen.getByRole('button', { name: 'Create workspace' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Watch the demo' }).getAttribute('href')).toBe(HOSTED_ROUTES.watch);
+    expect(screen.getByRole('link', { name: 'Back to home' }).getAttribute('href')).toBe(HOSTED_ROUTES.watch);
   });
 
   it('omits the tracker link when the status says tracker is false', async () => {

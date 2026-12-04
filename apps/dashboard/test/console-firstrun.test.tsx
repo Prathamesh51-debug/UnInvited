@@ -48,6 +48,7 @@ describe('first-run checklist', () => {
     render(<ConsoleApp api={makeFakeConsoleApi()} hosted />);
     await screen.findByRole('button', { name: 'Tools of crypt' });
     expect(screen.getByRole('link', { name: 'Setup Guide' }).getAttribute('href')).toBe('/setup-guide.html');
+    expect(screen.getByRole('link', { name: 'Back to home' }).getAttribute('href')).toBe('/watch');
   });
 
   it('opens invitation review directly for an existing server', async () => {

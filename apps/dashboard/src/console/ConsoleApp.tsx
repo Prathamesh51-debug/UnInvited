@@ -12,7 +12,7 @@ import { ApprovalsView } from './ApprovalsView';
 import { ApprovalRulesView } from './ApprovalRulesView';
 import { createApprovalsApi, type ApprovalsApi } from './approvalsApi';
 import { GatewayPanel } from './hosted/GatewayPanel';
-import type { DemoApi } from './hosted/hostedApi';
+import { HOSTED_ROUTES, type DemoApi } from './hosted/hostedApi';
 import { FirstRunChecklist } from './FirstRunChecklist';
 
 const PRIMARY_VIEWS = [
@@ -114,6 +114,7 @@ export function ConsoleApp({
         {actions}
       </header>
       <nav aria-label="Console views" className="views">
+        {hosted && <a className="view-tab" href={HOSTED_ROUTES.watch}>Back to home</a>}
         {PRIMARY_VIEWS.filter((v) => hosted ? v.id === 'servers' || v.id === 'gateway' : v.id !== 'gateway').map(tab)}
         {hosted ? (
           <select

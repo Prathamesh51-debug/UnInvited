@@ -52,7 +52,7 @@ export function Landing({
               Create workspace
             </button>
             <a className="plain-btn" href={HOSTED_ROUTES.watch}>
-              Watch the demo
+              Back to home
             </a>
             {tracker && (
               <a className="plain-btn" href={HOSTED_ROUTES.tracker}>
