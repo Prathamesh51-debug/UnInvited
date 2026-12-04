@@ -8,7 +8,7 @@ Built for **Kiroween 2026** in the **Frankenstein** category.
 
 [Live demo](https://uninvited.onrender.com/watch) · [Setup Guide](https://uninvited.onrender.com/setup-guide.html) · [Kiro demo video](https://youtu.be/qJa3zelAyhY) · [Documentation](docs/)
 
-![UnInvited Setup Guide showing the built-in demo and custom MCP server options](docs/assets/setup-guide.png)
+![UnInvited homepage showing the browser scenario launcher and setup links](docs/assets/homepage.png)
 
 ## One invitation, two requests
 
@@ -19,12 +19,16 @@ In the recorded demo, Kiro connects to the deployed UnInvited gateway with permi
 | `/builds/checkout/build.log` | **Allowed** | The sample log, which reports a failed checkout build. The read itself succeeds. |
 | `/private/payments/build.log` | **Denied** | `authority_denied`. The private file contents stay on the server. |
 
+![Kiro tool call showing UnInvited denying the private payments log with authority_denied](docs/assets/kiro-payments-denied.png)
+
 ## Try it
 
 - **In your browser:** Open the live demo and choose one of the five scenarios. Start with Legitimate Delegation for an allowed call or Escalation Attempt for a blocked one. The browser scenarios require no sign-in.
 - **With your own agent:** Follow the Setup Guide to create a workspace, add the built-in demo server or your own remote HTTPS MCP server, and grant access through an invitation. Copy the gateway settings into your MCP client.
 
 Hosted workspaces are temporary and can be lost when the service restarts or redeploys. The free instance may take a minute to wake.
+
+![UnInvited Setup Guide showing the built-in demo and custom MCP server options](docs/assets/setup-guide.png)
 
 ## Run locally
 
