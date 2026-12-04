@@ -86,7 +86,7 @@ TypeScript 7, Node 24, pnpm, Biscuit (`@biscuit-auth/biscuit-wasm`), the MCP SDK
 
 ## Video
 
-TODO(author): add the YouTube link (under 3 minutes). The script is `docs/video-script.md`.
+TODO(author): add the YouTube link (under 3 minutes).
 
 ## Student details
 

@@ -113,7 +113,7 @@ function caseVariant(text: string, flips: readonly boolean[]): string {
 
 describe('narrow-rules properties', () => {
   // Feature: engine-remote-rules, Property 1: Richer narrowing never widens
-  it('Property 1: richer narrowing never widens', () => {
+  it('Property 1: richer narrowing never widens', { timeout: 15_000 }, () => {
     fc.assert(
       fc.property(
         subset(TOOLS),

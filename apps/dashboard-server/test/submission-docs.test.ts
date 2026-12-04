@@ -14,23 +14,11 @@ const MARKER = 'TODO(author):';
 const readme = read('README.md');
 const writeup = read('docs/kiro-writeup.md');
 const posts = read('docs/post-drafts.md');
-const video = read('docs/video-script.md');
 
 function socialDraft(text: string): string {
   const section = text.split(/^## Social draft$/m)[1] ?? '';
   const match = /```text\r?\n([\s\S]*?)\r?\n```/.exec(section);
   return match?.[1] ?? '';
-}
-
-/** Seconds from the second column of the "Timed segments" table. */
-function segmentSeconds(text: string): number[] {
-  const section = text.split(/^## Timed segments$/m)[1]?.split(/^## /m)[0] ?? '';
-  const seconds: number[] = [];
-  for (const line of section.split(/\r?\n/)) {
-    const cells = line.split('|').map((c) => c.trim());
-    if (/^\d+$/.test(cells[1] ?? '') && /^\d+$/.test(cells[2] ?? '')) seconds.push(Number(cells[2]));
-  }
-  return seconds;
 }
 
 /** script name sets keyed by package name; the root package has the name "". */
@@ -134,13 +122,5 @@ describe('post drafts', () => {
     expect(draft.startsWith(HASHTAG)).toBe(true);
     expect(draft.length).toBeLessThanOrEqual(279);
     expect(draft).toContain(LIVE_URL);
-  });
-});
-
-describe('video script', () => {
-  it('has segments that sum to at most 170 seconds', () => {
-    const seconds = segmentSeconds(video);
-    expect(seconds.length).toBeGreaterThan(0);
-    expect(seconds.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(170);
   });
 });

@@ -193,6 +193,6 @@ flowchart LR
 
 ## Where the protection applies
 
-UnInvited enforces permissions on calls routed through the gateway. Direct connections, local file tools, and other ways an agent can send data are outside this boundary. Tool results can contain misleading text, and an allowed read can still be shared later. The control shown here is the gateway's ability to allow or deny an individual tool call based on a reviewed definition and a scoped invitation.
+UnInvited enforces invitations on calls routed through the gateway when authority is enabled. The hosted demo enforces invitations. Local gateways require them by default and can be configured to turn the authority check off. Direct connections, local file tools, and other ways an agent can send data are outside this boundary. Tool results can contain misleading text, and an allowed read can still be shared later. The control shown here is the gateway's ability to allow or deny an individual tool call based on a reviewed definition and a scoped invitation.
 
 The [published regression results](attack-results.md) record the outcomes of 52 sandbox cases. For more detail about the security boundary, see [limitations](limits.md). For local setup and CLI options, see the [command reference](usage.md).
