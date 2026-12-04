@@ -6,9 +6,9 @@ UnInvited is a security gateway for the Model Context Protocol (MCP). It sits be
 
 Built for **Kiroween 2026** in the **Frankenstein** category.
 
-[![Website](https://img.shields.io/badge/Website-1F6B35?style=for-the-badge)](https://uninvited.onrender.com/)
-[![Setup Guide](https://img.shields.io/badge/Setup%20Guide-945C0B?style=for-the-badge)](https://uninvited.onrender.com/setup-guide.html)
-[![Documentation](https://img.shields.io/badge/Documentation-483D8B?style=for-the-badge)](docs/)
+[![Website](https://img.shields.io/badge/Website-1F6B35?style=flat-square)](https://uninvited.onrender.com/)
+[![Setup Guide](https://img.shields.io/badge/Setup%20Guide-945C0B?style=flat-square)](https://uninvited.onrender.com/setup-guide.html)
+[![Documentation](https://img.shields.io/badge/Documentation-483D8B?style=flat-square)](docs/)
 
 [![Built with Kiro](https://img.shields.io/badge/Built%20with-Kiro-6842A6?style=flat-square)](https://kiro.dev/)
 ![MCP](https://img.shields.io/badge/MCP-3C3C4A?style=flat-square)
