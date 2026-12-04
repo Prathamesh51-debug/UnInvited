@@ -1,58 +1,47 @@
 # UnInvited
 
-UnInvited is an MCP security gateway that blocks a tool call if the tool has changed since you approved it, or if the caller's invitation (a capability token that agents can narrow but never widen) doesn't cover the call.
+**Give AI agents access to just what the job needs.**
 
-In folklore, a vampire can't enter your home unless you invite it, and it can only go where the invitation allows. Your AI agents should work the same way.
+UnInvited is a security gateway for the Model Context Protocol (MCP). It sits between an AI agent and its MCP servers. Before forwarding a tool call, it checks that the tool still matches the approved definition and that the agent's invitation covers the requested tool and resource.
 
-**Live site:** [uninvited.onrender.com](https://uninvited.onrender.com) (scripted replay of five scenarios; the free instance may take a minute to wake).
+Built for **Kiroween 2026** in the **Frankenstein** category.
 
-## What it blocks
+[Live demo](https://uninvited.onrender.com/watch) · [Setup Guide](https://uninvited.onrender.com/setup-guide.html) · [Kiro demo video](https://youtu.be/qJa3zelAyhY) · [Documentation](docs/)
 
-Every `tools/call` must pass two checks: tool identity (fingerprint and server match `uninvited.lock`) and authority (a Biscuit invitation that covers the tool and resource). Anything else is denied.
+![UnInvited Setup Guide showing the built-in demo and custom MCP server options](docs/assets/setup-guide.png)
 
-The attack suite runs 52 named cases against the real gateway code with no network: 52 match their declared result and 0 mismatch. 45 are blocked, 2 are allowed controls, and 5 are documented expected misses that the gateway does not stop (an allowed read that leaks data downstream, a shell command that bypasses the write hook, a tool approved after a person accepted a scanner finding, a base64-encoded secret, a link the model writes itself). Full table: [docs/attack-results.md](docs/attack-results.md).
+## One invitation, two requests
+
+In the recorded demo, Kiro connects to the deployed UnInvited gateway with permission to read only the checkout build log. Both requests use the same MCP file reader and invitation.
+
+| File requested in Kiro | Gateway outcome | What Kiro receives |
+| --- | --- | --- |
+| `/builds/checkout/build.log` | **Allowed** | The sample log, which reports a failed checkout build. The read itself succeeds. |
+| `/private/payments/build.log` | **Denied** | `authority_denied`. The private file contents stay on the server. |
 
 ## Try it
 
-Node 24.11.1 or later. Run from the repo root in PowerShell.
+- **In your browser:** Open the live demo and choose one of the five scenarios. Start with Legitimate Delegation for an allowed call or Escalation Attempt for a blocked one. The browser scenarios require no sign-in.
+- **With your own agent:** Follow the Setup Guide to create a workspace, add the built-in demo server or your own remote HTTPS MCP server, and grant access through an invitation. Copy the gateway settings into your MCP client.
 
-```powershell
-node scripts/setup.mjs                                  # install, build, starter config, approve demo servers, mint a demo invitation
-pnpm --filter @uninvited/dashboard build:console; node packages/gateway/bin/uninvited.mjs ui   # local console on 127.0.0.1
-pnpm attack-suite                                       # run the attack suite, rewrite docs/attack-results.md
-```
+Hosted workspaces are temporary and can be lost when the service restarts or redeploys. The free instance may take a minute to wake.
 
-## Use with Kiro
+## Run locally
 
-`setup.mjs` prints the `mcp.json` entry for Kiro; paste it into `.kiro/settings/mcp.json` by hand. The steps, the optional write hook, per-task invitations, and the Kiro Power are in [docs/usage.md](docs/usage.md#use-with-kiro) and [docs/kiro-demo.md](docs/kiro-demo.md). The `.kiro/` folder holds this project's specs, steering files, and hooks.
+Use Node.js 24.11.1 or later. From the repo root:
 
-## Limits
+    node scripts/setup.mjs
 
-- No information-flow control: an allowed read can still leak data through the agent.
-- The write hook guards Kiro's `write` tool only; `shell` is not protected.
-- Remote code is not pinned, and local remote-upstream checks have no private-address blocklist.
-- The live site runs scripted agents; hosted self-serve mode is on only when the deployment enables it.
+The setup script installs and builds the project, prepares the demo servers, and prints the MCP connection settings. It also prints the entry you can add to your Kiro MCP configuration.
 
-All limits: [docs/limits.md](docs/limits.md).
+## Built with Kiro
 
-## More docs
+The tracked `.kiro` directory contains specs, steering rules, and hooks used during development. The repository also includes an UnInvited Power. The recorded demo uses Kiro IDE as the MCP client.
 
-| Topic | File |
-|---|---|
-| What is real vs scripted, what it does, try-it | [docs/overview.md](docs/overview.md) |
-| CLI usage: Kiro setup, write hook, per-task invitations, invitations, narrowing rules, revocation, remote upstreams, serving over HTTP | [docs/usage.md](docs/usage.md) |
-| Local console (`uninvited ui`) | [docs/console.md](docs/console.md) |
-| Human approval gate | [docs/approval.md](docs/approval.md) |
-| Hosted mode | [docs/hosted.md](docs/hosted.md) |
-| Scripted scenarios and dashboard | [docs/scenarios.md](docs/scenarios.md) |
-| Webhooks, `diff --ci`, tracker | [docs/change-watch.md](docs/change-watch.md) |
-| Non-goals and limitations | [docs/limits.md](docs/limits.md) |
-| Where it fits (diagrams) | [docs/where-it-fits.md](docs/where-it-fits.md) |
-| Response guards (taint, secrets, hidden text, links) | [docs/response-guards.md](docs/response-guards.md) |
-| Real upstream (filesystem server) | [docs/real-upstream.md](docs/real-upstream.md) |
-| Deploy (Docker, Fly.io, Render) | [docs/deploy.md](docs/deploy.md) |
-| Kiro demo and manual checklist | [docs/kiro-demo.md](docs/kiro-demo.md) |
+**Stack:** Kiro · MCP · TypeScript · Node.js · React · Vite · Biscuit · SQLite · Vitest · Docker · Render
 
-## License
+## Scope
 
-MIT. See [LICENSE](LICENSE).
+The gateway enforces invitations on calls routed through it. A tool used directly by the agent is outside that boundary. An allowed read can still be shared downstream by the agent. Tool fingerprints cover the reviewed definition and do not prove that a remote server's implementation is unchanged.
+
+[MIT License](LICENSE)
