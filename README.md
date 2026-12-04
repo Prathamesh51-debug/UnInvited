@@ -6,7 +6,7 @@ UnInvited is a security gateway for the Model Context Protocol (MCP). It sits be
 
 Built for **Kiroween 2026** in the **Frankenstein** category.
 
-[![Live demo](https://img.shields.io/badge/Live%20Demo-1F6B35?style=for-the-badge)](https://uninvited.onrender.com/watch)
+[![Live Website](https://img.shields.io/badge/Live%20Website-1F6B35?style=for-the-badge)](https://uninvited.onrender.com/)
 [![Setup Guide](https://img.shields.io/badge/Setup%20Guide-945C0B?style=for-the-badge)](https://uninvited.onrender.com/setup-guide.html)
 [![Documentation](https://img.shields.io/badge/Documentation-483D8B?style=for-the-badge)](docs/)
 
@@ -29,7 +29,7 @@ I asked Kiro to find out why the checkout build failed. I gave it permission to 
 
 ## Try it
 
-- **In your browser:** Open the live demo and choose one of the five scenarios. Start with Legitimate Delegation for an allowed call or Escalation Attempt for a blocked one. The browser scenarios require no sign-in.
+- **In your browser:** Open the live website and choose one of the five scenarios. Start with Legitimate Delegation for an allowed call or Escalation Attempt for a blocked one. The browser scenarios require no sign-in.
 - **With your own agent:** Follow the Setup Guide to create a workspace, add the built-in demo server or your own remote HTTPS MCP server, and grant access through an invitation. Copy the gateway settings into your MCP client.
 
 Hosted workspaces are temporary and can be lost when the service restarts or redeploys. The free instance may take a minute to wake.
