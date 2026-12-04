@@ -6,7 +6,9 @@ UnInvited is a security gateway for the Model Context Protocol (MCP). It sits be
 
 Built for **Kiroween 2026** in the **Frankenstein** category.
 
-[Live demo](https://uninvited.onrender.com/watch) · [Setup Guide](https://uninvited.onrender.com/setup-guide.html) · [Kiro demo video](https://youtu.be/qJa3zelAyhY) · [Documentation](docs/)
+[![Live demo](https://img.shields.io/badge/Live%20Demo-1F6B35?style=for-the-badge)](https://uninvited.onrender.com/watch)
+[![Setup Guide](https://img.shields.io/badge/Setup%20Guide-945C0B?style=for-the-badge)](https://uninvited.onrender.com/setup-guide.html)
+[![Documentation](https://img.shields.io/badge/Documentation-483D8B?style=for-the-badge)](docs/)
 
 ![UnInvited homepage showing the browser scenario launcher and setup links](docs/assets/homepage.png)
 
@@ -46,7 +48,18 @@ The setup script installs and builds the project, prepares the demo servers, and
 
 The tracked `.kiro` directory contains specs, steering rules, and hooks used during development. The repository also includes an UnInvited Power. The recorded demo uses Kiro IDE as the MCP client.
 
-**Stack:** Kiro · MCP · TypeScript · Node.js · React · Vite · Biscuit · SQLite · Vitest · Docker · Render
+![Kiro IDE](https://img.shields.io/badge/Kiro%20IDE-6842A6?style=flat-square)
+![MCP](https://img.shields.io/badge/MCP-3C3C4A?style=flat-square)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-356A38?style=flat-square&logo=node.js&logoColor=white)
+![React](https://img.shields.io/badge/React-1D5366?style=flat-square&logo=react&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-6554C0?style=flat-square&logo=vite&logoColor=white)
+
+![Biscuit](https://img.shields.io/badge/Biscuit-875017?style=flat-square)
+![SQLite](https://img.shields.io/badge/SQLite-206184?style=flat-square&logo=sqlite&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-536725?style=flat-square&logo=vitest&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-1D63A6?style=flat-square&logo=docker&logoColor=white)
+![Render](https://img.shields.io/badge/Render-46418D?style=flat-square&logo=render&logoColor=white)
 
 ## Scope
 
