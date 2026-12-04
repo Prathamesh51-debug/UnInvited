@@ -36,13 +36,14 @@ describe('deploy files', () => {
     }
   });
 
-  it('README links the live URL early, links the limits doc, and summarizes the attack suite', () => {
+  it('README links the website early and the guide links limits and regression results', () => {
     const readme = read('README.md');
-    const head = readme.split('\n').slice(0, 10).join('\n');
-    expect(head).toContain('](https://uninvited.onrender.com)');
-    expect(readme).toContain('](docs/limits.md)');
-    expect(readme).toContain('](docs/attack-results.md)');
-    expect(readme).toMatch(/attack suite runs \d+ named cases/);
+    const head = readme.split('\n').slice(0, 12).join('\n');
+    const guide = read('docs/how-uninvited-works.md');
+    expect(head).toMatch(/\]\(https:\/\/uninvited\.onrender\.com\/?\)/);
+    expect(head).toContain('](docs/how-uninvited-works.md)');
+    expect(guide).toContain('](limits.md)');
+    expect(guide).toContain('](attack-results.md)');
   });
 
   it('every docs/*.md link in the README resolves to an existing file', () => {

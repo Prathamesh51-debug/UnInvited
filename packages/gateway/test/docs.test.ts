@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const read = (rel: string): string => readFileSync(root + rel, 'utf8');
 // The command reference moved from the README into docs/usage.md.
 const docs = ['docs/usage.md', 'docs/kiro-demo.md'];
-const secretScanned = ['README.md', ...docs];
+const secretScanned = ['README.md', 'docs/how-uninvited-works.md', ...docs];
 
 describe('Kiro docs', () => {
   for (const file of docs) {
@@ -43,8 +43,9 @@ describe('Kiro docs', () => {
     expect(text).toMatch(/private, link-local/);
   });
 
-  it('README links the usage doc that holds the command reference', () => {
-    expect(read('README.md')).toContain('](docs/usage.md');
+  it('README links the guide and the guide links the command reference', () => {
+    expect(read('README.md')).toContain('](docs/how-uninvited-works.md)');
+    expect(read('docs/how-uninvited-works.md')).toContain('](usage.md)');
   });
 
   it('steering files record the new import paths and invariants', () => {
