@@ -13,6 +13,7 @@ export default defineConfig({
       input: {
         index: fileURLToPath(new URL('index.html', import.meta.url)),
         app: fileURLToPath(new URL('app.html', import.meta.url)),
+        setupGuide: fileURLToPath(new URL('setup-guide.html', import.meta.url)),
       },
     },
   },

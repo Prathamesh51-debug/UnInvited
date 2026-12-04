@@ -230,8 +230,10 @@ export function ServersView({
   api,
   onOpenTools,
   hosted = false,
+  setup = null,
 }: {
   api: ConsoleApi;
+  setup?: string | null;
   onOpenTools: (alias: string) => void;
   /** Hosted workspace: no stdio form, and header values are literals. */
   hosted?: boolean;
@@ -254,6 +256,21 @@ export function ServersView({
     void load();
   }, [load]);
 
+  const setupServer = setup === 'demo-invitation'
+    ? servers?.find((server) => server.alias === 'demo')
+    : setup === 'invitation' && servers?.length === 1 ? servers[0] : undefined;
+
+  const invitationServer = guided ?? setupServer;
+
+  useEffect(() => {
+    if (invitationServer) {
+      document.getElementById('guided-invitation')?.scrollIntoView?.();
+    } else if (setup === 'server' || (setup === 'invitation' && servers?.length === 0)) {
+      document.getElementById('add-h')?.scrollIntoView?.();
+    } else if (setup === 'invitation') {
+      document.getElementById('servers-h')?.scrollIntoView?.();
+    }
+  }, [setup, invitationServer, servers?.length]);
   const act = async (fn: () => Promise<unknown>) => {
     try {
       await fn();
@@ -268,6 +285,12 @@ export function ServersView({
     <>
       <section className="card servers" aria-labelledby="servers-h">
         <h2 id="servers-h">Servers</h2>
+        {setup === 'demo-invitation' && servers !== null && !setupServer && (
+          <p>Add the <a href="/connect?setup=demo">demo server</a> before reviewing its invitation.</p>
+        )}
+        {setup === 'invitation' && (servers?.length ?? 0) > 1 && !guided && (
+          <p>Choose Review invitation beside the server you want to connect.</p>
+        )}
         {error !== '' && (
           <p className="notice" role="alert">
             {error}
@@ -293,10 +316,7 @@ export function ServersView({
                 <p className={s.status === 'connected' ? 'status ok' : 'status bad'}>Status: {STATUS_TEXT[s.status]}</p>
                 <div className="form-actions">
                   {hosted && (
-                    <button type="button" className="plain-btn primary" onClick={() => {
-                      setGuided(s);
-                      requestAnimationFrame(() => document.getElementById('guided-invitation')?.scrollIntoView());
-                    }}>
+                    <button type="button" className="plain-btn primary" onClick={() => setGuided(s)}>
                       Review invitation
                     </button>
                   )}
@@ -342,7 +362,10 @@ export function ServersView({
         }} />
         {!hosted && <AddStdioForm api={api} onAdded={() => void load()} />}
       </section>
-      {guided && <GuidedInvitation key={guided.alias} api={api} server={guided} />}
+      {invitationServer && (
+        <GuidedInvitation key={invitationServer.alias} api={api} server={invitationServer}
+          demoSetup={setup === 'demo-invitation' && invitationServer.alias === 'demo'} />
+      )}
     </>
   );
 }

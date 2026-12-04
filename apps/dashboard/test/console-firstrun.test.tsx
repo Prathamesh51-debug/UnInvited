@@ -43,18 +43,22 @@ async function settle(api: FakeConsoleApi): Promise<void> {
 }
 
 describe('first-run checklist', () => {
-  it('opens the hosted setup guide directly even after a prior dismissal', async () => {
+  it('links hosted workspaces to the dedicated setup guide even after a prior dismissal', async () => {
     window.localStorage.setItem(KEY + 'w', JSON.stringify({ dismissed: true, copied: false }));
-    const api = makeFakeConsoleApi();
-    render(<ConsoleApp api={api} hosted />);
-    const guide = screen.getByText('Setup guide for your own server').closest('details')!;
-    expect(guide.open).toBe(false);
-    fireEvent.click(guide.querySelector('summary')!);
-    expect(guide.open).toBe(true);
-    const panel = within(guide);
-    await panel.findByRole('heading', { name: 'Getting started' });
-    expect(panel.getAllByRole('listitem')).toHaveLength(5);
-    expect(panel.queryByRole('button', { name: 'Show setup guide' })).toBeNull();
+    render(<ConsoleApp api={makeFakeConsoleApi()} hosted />);
+    await screen.findByRole('button', { name: 'Tools of crypt' });
+    expect(screen.getByRole('link', { name: 'Setup Guide' }).getAttribute('href')).toBe('/setup-guide.html');
+  });
+
+  it('opens invitation review directly for an existing server', async () => {
+    const previous = window.location.href;
+    window.history.replaceState(null, '', '/connect?setup=invitation');
+    try {
+      render(<ConsoleApp api={makeFakeConsoleApi()} hosted />);
+      expect(await screen.findByRole('heading', { name: 'Review invitation' })).toBeTruthy();
+    } finally {
+      window.history.replaceState(null, '', previous);
+    }
   });
 
   it('derives step progress from API state and marks the first open step as current', async () => {

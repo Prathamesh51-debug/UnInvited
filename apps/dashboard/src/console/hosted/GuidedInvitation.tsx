@@ -5,10 +5,14 @@ import { describeError, type ConsoleApi } from '../consoleApi';
 
 const FILE_READERS = new Set(['read_file', 'read_text_file']);
 
-export function GuidedInvitation({ api, server }: { api: ConsoleApi; server: ServerView }) {
+export function GuidedInvitation({ api, server, demoSetup = false }: {
+  api: ConsoleApi;
+  server: ServerView;
+  demoSetup?: boolean;
+}) {
   const [tools, setTools] = useState<ToolView[] | null>(null);
   const [selected, setSelected] = useState('');
-  const [path, setPath] = useState('');
+  const [path, setPath] = useState(demoSetup ? '/builds/checkout/build.log' : '');
   const [argument, setArgument] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -90,7 +94,8 @@ export function GuidedInvitation({ api, server }: { api: ConsoleApi; server: Ser
       {entry ? (
         <>
           <p>Your invitation is ready. It covers one tool and one file for one hour.</p>
-          <CopyButton label="Copy connection settings" text={entry} />
+                    <CopyButton label="Copy connection settings" text={entry} />
+          <p><a href="/setup-guide.html#connect-client">Next: connect your AI agent</a></p>
           <details>
             <summary>Show connection settings</summary>
             <textarea className="entry-text" aria-label="Connection settings JSON" readOnly value={entry} />

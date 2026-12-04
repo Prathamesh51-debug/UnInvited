@@ -280,6 +280,7 @@ export function createApp(opts: AppOptions): App {
       note.route = 'static';
       let filePath = rawPath;
       if (rawPath === '/watch') filePath = '/index.html';
+      if (rawPath === '/setup-guide') filePath = '/setup-guide.html';
       if (rawPath === '/connect') filePath = hosted === undefined ? '/connect-unavailable.html' : '/app.html';
       if (!(await serveStatic(config.dashboardDist, filePath, method === 'HEAD', res))) fail(res, 404, 'not_found');
       return;

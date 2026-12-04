@@ -186,6 +186,7 @@ export function Board({ events, scenarios, running, notice, onRun, onReset }: Bo
             <form action="/connect" method="get">
               <button type="submit">Connect your MCP server</button>
             </form>
+            <a href="/setup-guide.html">Setup Guide</a>
           </div>
         </div>
       </header>

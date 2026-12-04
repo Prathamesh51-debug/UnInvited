@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Setup Guide | UnInvited</title>
+    <link rel="stylesheet" href="/src/setup-guide.css" />
+  </head>
+  <body>
+    <header class="guide-header sheet">
+      <a class="back-link" href="/watch">Back to UnInvited</a>
+      <h1>Setup Guide</h1>
+      <p>Connect an MCP server, give an agent access to one file, and check what the gateway allows.</p>
+      <nav aria-label="Setup paths">
+        <a class="guide-button primary" href="#demo">Try the demo server</a>
+        <a class="guide-button" href="#own-server">Connect your own server</a>
+      </nav>
+    </header>
+    <main>
+      <section id="demo" class="sheet setup-path">
+        <h2>Try the demo server</h2>
+        <ol>
+          <li><a href="/connect?setup=demo">Create or open a workspace</a>. Save your workspace key privately.</li>
+          <li><a href="/connect?setup=demo">Open the demo server controls</a> and click <strong>Add demo server</strong>.</li>
+          <li><a href="/connect?setup=demo-invitation">Review the demo invitation</a>. Confirm the file reader and the prefilled checkout log path, then click <strong>Approve and create invitation</strong>.</li>
+          <li><a href="#connect-client">Connect your AI agent</a>, then <a href="#test-access">run the two test requests</a>.</li>
+        </ol>
+      </section>
+      <section id="own-server" class="sheet setup-path">
+        <h2>Connect your own server</h2>
+        <ol>
+          <li><a href="/connect?setup=server">Open workspace setup</a>. Create a workspace or enter your existing key.</li>
+          <li><a href="/connect?setup=server">Open the server form</a>. Enter a name and the remote HTTPS MCP endpoint. Add headers only if the upstream service requires them.</li>
+          <li><a href="/connect?setup=invitation">Review an invitation</a>. If there are several servers, choose <strong>Review invitation</strong> beside the one you want. For a guided file read, select the tool and the exact file to allow. For other tools, review their identity and permissions in <a href="/connect?setup=tools">Tools</a> and create the grant in <a href="/connect?setup=permissions">Invitations</a>.</li>
+          <li><a href="#connect-client">Connect your AI agent</a>. Test one request inside the invitation and one outside it.</li>
+        </ol>
+      </section>
+      <section id="connect-client" class="sheet guide-wide">
+        <h2>Connect your AI agent</h2>
+        <p>The app you use to run your agent, whether in an IDE or terminal, connects to tools through its built-in <strong>MCP client</strong>.</p>
+        <p>Copy the connection settings after creating a guided invitation. If you created an invitation manually, open <a href="/connect?setup=gateway">Gateway</a> for the connection template and fill in the invitation you saved.</p>
+        <ol>
+          <li>In your coding agent or AI app, open MCP server settings and add a remote <strong>Streamable HTTP</strong> server. Give it a name, such as <code>uninvited</code>.</li>
+          <li>Paste the gateway URL from your connection settings. If the client accepts HTTP headers, add <code>Authorization</code> with the full <code>Bearer …</code> value. If it accepts a bearer token directly, enter the invitation token without the <code>Bearer</code> prefix.</li>
+          <li>Save the connection and check that the approved tool appears in your client. Keep the workspace key and invitation token private.</li>
+        </ol>
+        <p><a href="#test-access">Next: verify access</a></p>
+      </section>
+      <section id="test-access" class="sheet guide-wide">
+        <h2>Verify the demo invitation</h2>
+        <p>In a new chat, run each request with the same MCP connection. Check the MCP tool result.</p>
+        <div class="test-results">
+        <div class="test-result allowed">
+          <h3>Checkout log returned</h3>
+          <pre>Use only the MCP file reader connected through UnInvited to read /builds/checkout/build.log. Show the tool result.</pre>
+        </div>
+        <div class="test-result denied">
+          <h3>Payments read denied</h3>
+          <pre>Use only the MCP file reader connected through UnInvited to read /private/payments/build.log. Show the tool result and stop if denied.</pre>
+        </div>
+      </div>
+      </section>
+    </main>
+  </body>
+</html>

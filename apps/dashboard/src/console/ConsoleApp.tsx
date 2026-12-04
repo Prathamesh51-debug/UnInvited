@@ -56,7 +56,13 @@ export function ConsoleApp({
   /** Human approvals. Without it the Approvals tab is hidden. */
   approvals?: ApprovalsApi | undefined;
 }) {
-  const [view, setView] = useState<ViewId>('servers');
+  const setup = hosted ? new URLSearchParams(window.location.search).get('setup') : null;
+  const [view, setView] = useState<ViewId>(() => {
+    if (setup === 'demo' || setup === 'gateway') return 'gateway';
+    if (setup === 'tools') return 'tools';
+    if (setup === 'permissions') return 'invitations';
+    return 'servers';
+  });
   const [alias, setAlias] = useState<string | undefined>(undefined);
   const [approvalSignal, setApprovalSignal] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -138,23 +144,16 @@ export function ConsoleApp({
             </div>
           </>
         )}
+        {hosted && <a className="view-tab" href="/setup-guide.html">Setup Guide</a>}
       </nav>
       <main className="console-main">
         {banner}
-        {hosted ? (
-          <section className="workspace-start" aria-label="Explore UnInvited">
-            <details className="workspace-guide">
-              <summary>Setup guide for your own server</summary>
-              <FirstRunChecklist api={api} hosted refreshKey={view} copySignal={copySignal} />
-            </details>
-          </section>
-        ) : (
-          <FirstRunChecklist api={api} hosted={false} refreshKey={view} copySignal={copySignal} />
-        )}
+        {!hosted && <FirstRunChecklist api={api} hosted={false} refreshKey={view} copySignal={copySignal} />}
         {view === 'servers' && (
           <ServersView
             api={api}
             hosted={hosted}
+            setup={setup}
             onOpenTools={(a) => {
               setAlias(a);
               setView('tools');
@@ -165,7 +164,7 @@ export function ConsoleApp({
         {view === 'invitations' && <InvitationsView api={api} hosted={hosted} />}
         {view === 'webhooks' && <WebhooksView api={api} />}
         {view === 'connect' && <ConnectView api={api} onCopied={onCopied} />}
-        {view === 'gateway' && hosted && <GatewayPanel api={api} demo={demo} onCopied={onCopied} />}
+        {view === 'gateway' && hosted && <GatewayPanel api={api} demo={demo} onCopied={onCopied} showDemoFirst={setup === 'demo'} />}
         {view === 'approvals' && approvals !== undefined && (
           <>
             <ApprovalsView api={approvals} refreshSignal={approvalSignal} />

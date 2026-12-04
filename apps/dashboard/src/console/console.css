@@ -39,6 +39,17 @@ h1.plain {
   background: var(--color-sticky-hi);
   box-shadow: var(--shadow-sticky);
 }
+a.view-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  text-decoration: none;
+}
+a.view-tab:focus-visible {
+  outline: 3px solid var(--color-border);
+  outline-offset: 3px;
+}
 .view-tab.on,
 .plain-btn.primary {
   background: var(--deco-sticky);

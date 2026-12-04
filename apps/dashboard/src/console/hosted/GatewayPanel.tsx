@@ -50,6 +50,7 @@ function DemoControls({
         </div>
       ) : (
         <>
+          <p><a href="/connect?setup=demo-invitation">Review demo invitation</a></p>
           <label className="check">
             <input
               type="checkbox"
@@ -80,7 +81,12 @@ function DemoControls({
 }
 
 /** The personal gateway URL, the Kiro mcp.json entry, and the demo controls. */
-export function GatewayPanel({ api, demo, onCopied }: { api: ConsoleApi; demo?: DemoApi | undefined; onCopied?: (() => void) | undefined }) {
+export function GatewayPanel({ api, demo, onCopied, showDemoFirst = false }: {
+  api: ConsoleApi;
+  demo?: DemoApi | undefined;
+  onCopied?: (() => void) | undefined;
+  showDemoFirst?: boolean;
+}) {
   const [info, setInfo] = useState<WorkspaceInfo | null>(null);
   const [entries, setEntries] = useState<ConnectEntries | null>(null);
   const [error, setError] = useState('');
@@ -107,6 +113,9 @@ export function GatewayPanel({ api, demo, onCopied }: { api: ConsoleApi; demo?: 
   }, [load]);
 
   const url = info?.hosted?.gatewayUrl;
+  const demoControls = info !== null && demo !== undefined
+    ? <DemoControls info={info} demo={demo} onChanged={load} />
+    : null;
 
   return (
     <section className="card servers" aria-labelledby="gateway-h">
@@ -120,6 +129,7 @@ export function GatewayPanel({ api, demo, onCopied }: { api: ConsoleApi; demo?: 
           {error}
         </p>
       )}
+      {showDemoFirst && demoControls}
       {url !== undefined && (
         <div className="item">
           <h3>Gateway URL</h3>
@@ -141,7 +151,7 @@ export function GatewayPanel({ api, demo, onCopied }: { api: ConsoleApi; demo?: 
           </p>
         </>
       )}
-      {info !== null && demo !== undefined && <DemoControls info={info} demo={demo} onChanged={load} />}
+      {!showDemoFirst && demoControls}
     </section>
   );
 }
